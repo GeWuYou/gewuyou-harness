@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou PR Create"
+  short_description: "Create or reconcile the current guarded pull request"
+  default_prompt: "Use $gewuyou-pr-create to author an evidence-based description and idempotently create or reconcile the current branch PR."

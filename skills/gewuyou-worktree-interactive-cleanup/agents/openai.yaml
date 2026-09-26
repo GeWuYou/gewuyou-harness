@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Worktree Cleanup"
+  short_description: "Safely classify and clean selected worktree slots"
+  default_prompt: "Use $gewuyou-worktree-interactive-cleanup to classify selected numbered worktrees and clean only explicitly confirmed integrated slots."

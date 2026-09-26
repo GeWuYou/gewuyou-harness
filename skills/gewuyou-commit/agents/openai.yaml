@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Commit"
+  short_description: "Create validated, ownership-safe scoped commits"
+  default_prompt: "Use $gewuyou-commit to inventory, validate, and commit only the authorized Aruhaia task scope."

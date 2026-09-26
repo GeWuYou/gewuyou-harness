@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Multi-Agent Task"
+  short_description: "Run one bounded delegated worker round"
+  default_prompt: "Use $gewuyou-multi-agent-task to execute this bounded Aruhaia worker round and return evidence to the outer controller."

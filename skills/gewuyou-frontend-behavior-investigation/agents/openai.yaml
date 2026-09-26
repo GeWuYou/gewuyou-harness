@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Frontend Behavior Investigation"
+  short_description: Investigate Vue behavior with bounded evidence
+  default_prompt: "Use $gewuyou-frontend-behavior-investigation. Investigate this Aruhaia frontend behavior using static evidence first, then a minimal Vue or browser probe only if needed."

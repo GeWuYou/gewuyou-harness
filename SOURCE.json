@@ -1,0 +1,22 @@
+{
+  "project": "Aruhaia",
+  "revision": "fb101859ebe6948413ee4bef76fda23636b7d763",
+  "skills": [
+    "gewuyou-commit",
+    "gewuyou-frontend-behavior-investigation",
+    "gewuyou-frontend-page-builder",
+    "gewuyou-frontend-responsive",
+    "gewuyou-gitea-pipeline-diagnosis",
+    "gewuyou-multi-agent-batch",
+    "gewuyou-multi-agent-loop",
+    "gewuyou-multi-agent-task",
+    "gewuyou-openapi-contract-review",
+    "gewuyou-pr-create",
+    "gewuyou-push",
+    "gewuyou-shared-asset-reuse",
+    "gewuyou-skill-intake",
+    "gewuyou-typescript-dx-audit",
+    "gewuyou-worktree-interactive-cleanup",
+    "gewuyou-worktree-manager"
+  ]
+}

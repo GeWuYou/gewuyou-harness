@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou TypeScript DX Audit"
+  short_description: Audit Vue and TypeScript boundaries
+  default_prompt: "Use $gewuyou-typescript-dx-audit. Audit this Aruhaia frontend change for inference, unknown narrowing, OpenAPI adapter boundaries, and Vue composable ergonomics."

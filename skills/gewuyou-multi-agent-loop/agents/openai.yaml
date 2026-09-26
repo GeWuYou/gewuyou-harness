@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Multi-Agent Loop"
+  short_description: "Run budgeted topic-completion worker loops"
+  default_prompt: "Use $gewuyou-multi-agent-loop in topic-completion-loop mode to run this Aruhaia task through bounded worker rounds until acceptance passes or a governed stop condition is reached."

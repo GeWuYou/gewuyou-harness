@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Multi-Agent Batch"
+  short_description: "Coordinate disjoint implementation slices safely"
+  default_prompt: "Use $gewuyou-multi-agent-batch to coordinate this Aruhaia implementation wave across disjoint write sets while keeping integration with the main agent."

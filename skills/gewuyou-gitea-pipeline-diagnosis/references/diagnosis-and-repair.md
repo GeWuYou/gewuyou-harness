@@ -1,0 +1,44 @@
+# Diagnosis and repair procedure
+
+## Target and tools
+
+1. Resolve the requested commit with `git rev-parse --verify '<input>^{commit}'`; default to `HEAD`. Retain the spelling and full SHA. Do not checkout or reset the user's worktree.
+2. Verify the current official Tea CLI using `command -v tea` / `Get-Command tea`, `tea --version`, `tea actions runs --help`, and `tea api --help`. Do not infer installation from stale inventory. A GUI editor or missing commands is a command collision; do not use it for remote queries.
+3. Use an existing named login. Check identity with `tea logins list` or `tea api --login NAME /user`; report username only, never configuration or tokens. Resolve repository slug from explicit `--repo OWNER/REPO`, `GITEA_REPO`, or the local Gitea `origin`.
+4. Missing Tea/login prevents remote evidence, not local validation. Use `--no-remote` for offline or sensitive work.
+
+## Helper modes
+
+For an authorized repair of the current checkout:
+
+```bash
+.ai/venv/bin/python <harness>/skills/gewuyou-gitea-pipeline-diagnosis/scripts/diagnose_pipeline.py --sha HEAD
+```
+
+For a non-mutating diagnosis, including all explicit read-only requests:
+
+```bash
+.ai/venv/bin/python <harness>/skills/gewuyou-gitea-pipeline-diagnosis/scripts/diagnose_pipeline.py --sha HEAD --read-only
+```
+
+Append `--repo OWNER/REPO --login NAME` only when the target/login are known. Append `--no-remote` to either command to restrict evidence to the checkout. For a non-mutating repair preview of another commit or dirty workflow paths, use `--snapshot-only --no-remote`; it transforms a temporary archive and never writes the checkout.
+
+Current-worktree repair requires the target to resolve to `HEAD` and all existing `.gitea/workflows/*.yaml` / `*.yml` paths to be clean. The helper reports `blocked` without writing if either precondition fails. It only applies known deterministic transformations, such as explicit Bash shell declarations and safe architecture-aware cache key fixes, then reports exact changed paths and before/after validator results. A pre-existing workflow edit never authorizes overwriting another owner's changes. Other clean, task-owned source repairs may continue after separating ownership.
+
+`not_applicable` means no known helper transformation matched; it does not prove CI is healthy. The helper cannot repair runner scheduling, application behavior, E2E journeys or security findings automatically. Follow their evidence into the owning source paths when repair is authorized.
+
+## Evidence and repair loop
+
+Inspect the first actionable failure before downstream effects:
+
+- Missing run or SHA mismatch: verify Gitea ref, event, manual `expected_sha`, checkout and Actions enablement.
+- Failed setup: inspect runner image, private action resolution or pinned toolchain before product tests.
+- Failed governance: use the existing repository validator and its precise finding.
+- Failed backend/frontend/Compose/E2E/security job: fetch only its failure-centered log excerpt, reproduce the affected check locally, repair the owning source/config path, then validate.
+- Skipped `required-checks`: treat as an upstream failure consequence.
+
+Fetch only implicated jobs with `tea actions runs logs RUN_ID --job JOB_ID`; redact secrets and retain bounded excerpts. Do not dump all jobs or rerun remotely while diagnosing.
+
+For authorized repair, continue safe workflow, shell, path, cache, environment, test, application, Dockerfile, Compose and pinned-tool corrections until affected gates pass or a concrete blocker is established. A failing job alone does not make a local fix high-risk. Demonstrate stale/flaky expectations before changing tests, preserve meaningful assertions, and validate the affected journey. Security scan fixes must preserve explicit runtime/deployment behavior and must not silently change authentication or authorization policy. Pinned tool corrections must preserve existing lock/checksum and validation contracts; broad upgrades require a separate concrete proposal.
+
+Local validation is not evidence that a remote job has passed. Report missing remote evidence explicitly; do not rerun, dispatch or deploy merely to obtain it without the corresponding authorization. Reuse applicable validation evidence and close out according to `docs/development/agent-validation.md`.

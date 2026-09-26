@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Worktree Manager"
+  short_description: "Manage reusable numbered agent worktrees safely"
+  default_prompt: "Use $gewuyou-worktree-manager to inspect, acquire, close out, or release an Aruhaia worktree pool slot."

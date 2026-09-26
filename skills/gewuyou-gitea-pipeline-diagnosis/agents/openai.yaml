@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou Gitea Pipeline Diagnosis"
+  short_description: "Diagnose Gitea CI and repair authorized defects"
+  default_prompt: "Use $gewuyou-gitea-pipeline-diagnosis to inspect the current branch or a specified commit in Gitea Actions."

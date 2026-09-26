@@ -1,0 +1,10 @@
+# Aruhaia profile
+
+These skills currently target Aruhaia. Read the target checkout's AGENTS.md and relevant docs before working.
+Project commands, HTTP contracts and release policies belong to that checkout, not this harness.
+Run helpers from the target checkout; the worktree manager also accepts --repo-dir.
+Environment collection and pipeline diagnosis accept GEWUYOU_PROJECT_ROOT when launched elsewhere.
+worktree-shared.json supplies optional links when no legacy project manifest exists.
+Existing aruhaia-worktree-manager lease/lock filenames and aruhaia-pr-create managed markers are deliberately retained as a compatibility protocol.
+
+Personal preferences: use the gewuyou commit/push/PR skills for explicitly authorized publication, and the worktree manager for numbered slots. Use batch/loop only for authorized delegation. Do not start services or live migrations in numbered slots.
