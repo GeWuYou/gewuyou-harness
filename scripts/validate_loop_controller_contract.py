@@ -14,7 +14,7 @@ from typing import Any
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SKILL_ROOT = REPO_ROOT / "skills"
+SKILL_ROOT = REPO_ROOT / ".agents/skills"
 OUTER_REQUIRED_FIELDS = frozenset(
     {
         "closeout_status",

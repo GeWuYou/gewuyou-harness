@@ -13,14 +13,9 @@ from typing import Any
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-ROOT_DIR = Path(
-    subprocess.run(
-        ["git", "-C", os.environ.get("GEWUYOU_PROJECT_ROOT", os.getcwd()), "rev-parse", "--show-toplevel"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-)
+from project import resolve_project
+ROOT_DIR = resolve_project(os.environ.get("GEWUYOU_PROJECT_ROOT"))
+
 RAW_PATH = SCRIPT_DIR.parent / ".local" / "environment" / "tools.raw.yaml"
 AI_PATH = SCRIPT_DIR.parent / ".local" / "environment" / "tools.ai.yaml"
 

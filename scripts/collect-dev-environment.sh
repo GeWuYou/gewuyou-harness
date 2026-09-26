@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(git -C "${GEWUYOU_PROJECT_ROOT:-$PWD}" rev-parse --show-toplevel)"
+ROOT_DIR="$(PYTHONPATH="$SCRIPT_DIR" python3 -c 'from project import resolve_project; import os; print(resolve_project(os.environ.get("GEWUYOU_PROJECT_ROOT")))')"
 OUTPUT_PATH="${SCRIPT_DIR}/../.local/environment/tools.raw.yaml"
 MODE="${1:---check}"
 

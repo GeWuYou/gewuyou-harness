@@ -12,10 +12,10 @@ args = parser.parse_args()
 def run(*command, cwd=ROOT):
     subprocess.run(command, cwd=cwd, check=True)
 run(sys.executable, '-B', 'scripts/validate_skills.py')
-for pattern in ['test_loop_controller_contract.py', 'test_install_skills.py']:
+for pattern in ['test_loop_controller_contract.py', 'test_workspace.py']:
     run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'scripts', '-p', pattern)
 for skill in ['gewuyou-worktree-manager', 'gewuyou-pr-create']:
-    run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', f'skills/{skill}/scripts')
+    run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', f'.agents/skills/{skill}/scripts')
 run(sys.executable, '-B', 'scripts/validate_loop_controller_contract.py')
 if args.project:
     os.environ['GEWUYOU_PROJECT_ROOT'] = str(args.project.resolve())

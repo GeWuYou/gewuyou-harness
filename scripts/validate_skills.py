@@ -5,7 +5,7 @@ import re
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ROOT / 'skills'
+SKILLS = ROOT / '.agents/skills'
 
 def validate():
     findings = []
