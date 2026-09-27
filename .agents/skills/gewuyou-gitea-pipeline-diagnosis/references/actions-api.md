@@ -15,11 +15,6 @@ contains a `jobs` array; use `conclusion` and the nested step conclusions to ide
 first actionable failure. A skipped aggregate job such as `Required checks passed` is
 downstream evidence, not an independent root cause.
 
-The Gitea authority and source-revision contract is defined in
-`docs/architecture/adr-001-github-gitea-authority.md`. Gitea push directly starts CI.
-For manual CI execution, optional `expected_sha` must be a full SHA matching both
-`gitea.sha` and the checked-out revision; an empty value trusts the selected Gitea ref.
-CI must not dispatch deployment workflows. Write endpoints and rerun/dispatch commands
-require action-specific authorization; existing authorization remains valid unless the
-target, scope or material risk changes. A diagnostic or local repair request alone does
-not grant it.
+Workflow triggers, revision assertions and deployment policy belong to the selected
+repository. Inspect that repository before interpreting a manual run. Adapter
+membership does not authorize reruns, dispatches or deployment.

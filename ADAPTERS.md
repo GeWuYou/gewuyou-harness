@@ -1,0 +1,64 @@
+# Adapter schema 1
+
+An adapter is data describing repository composition, relationships, capability
+mappings and cross-repository workflows. Member repositories own their source,
+AGENTS.md, skills, design and engineering rules. Neither core nor adapter copies
+those rules. Core code must not branch on product names. New product variation
+must become a generic parameter or stay in its owning repository.
+
+## Manifest
+
+`workspace.toml` accepts only these tables; unknown fields and unsupported versions fail.
+
+- `workspace`: required `schema = 1`, `id`; optional `default_member`,
+  stable operational `marker_prefix` and publication `default_base_branch`.
+- `members.<id>`: one distinct Git checkout per member, with `role`, optional
+  `required_files` relative to its root, optional `repository` remote identity.
+  Remote identities normalize HTTPS/SSH transport, without contacting the remote.
+- `capabilities.<id>`: required `member`, nonempty string-array `argv`,
+  `effect` (`check`, `generate`, `service`, `publish`, `deploy`), optional
+  repository-relative `cwd` (default root). Arguments are passed directly,
+  without shell interpolation, eval, templating or imported adapter code.
+- `[[relations]]`: `from`, `to`, `kind`; endpoints must be distinct declared
+  repositories. It describes topology, not an automatic scheduler.
+- `workflows.<id>.steps`: an ordered array of capability names. Invoked only
+  explicitly; stops at the first nonzero status and returns that status.
+  No automatic retry, rollback, multi-repository commit or background service.
+- `worktree`: optional `base_ref` and `shared_links` (source/target pairs).
+  Used only by the opt-in legacy pool helper. Links are optional and bounded
+  to repository-relative paths; no built-in product file list.
+
+Capabilities are trusted local commands, like scripts in a checked-out repository.
+Parsing does not execute them. An effect label informs the agent; it does not
+grant authorization or provide an OS sandbox. Review an adapter before running it.
+
+The optional `ci-report` capability supplies a JSON findings array and accepts
+an appended workflow-directory argument for the Gitea diagnosis helper. Other
+projects need not declare or implement it.
+
+## Local binding and context
+
+The ignored targets file maps each workspace id to an adapter path, and each
+member id to a checkout root. Paths resolve relative to that file. Default
+selection is local convenience; the resolved identity and HEAD appear in context.
+Missing mappings, mismatched ids/remotes, duplicate checkouts, missing required
+files, invalid references and path escapes fail without selecting another target.
+
+`workspace context` emits topology, entrypoints and instruction paths, not file
+contents. The agent reads relevant repository instructions, including nested
+ones, before editing. Plain multi-root editor files do not load skills or grant
+access. If the client cannot access a configured sibling checkout, add that
+workspace through the client's normal mechanism; do not bypass its permissions.
+
+## Example and validation
+
+Copy `adapters/gewuyou-example-adapter` to a separate directory, initialize its
+own repository, and edit its manifest to point at existing repository entrypoints.
+Put machine bindings in `.local/targets.toml`; run `validate` without product
+checkouts, then `workspace doctor` with local checkouts, and finally a focused
+declared check. The template contains no product-specific files.
+
+Validation rejects adapter skill catalogs and instruction files. This catches
+structural mistakes, not arbitrary prose semantics; review still ensures README
+text does not duplicate business or engineering rules. It does not ban README
+documentation about topology, capability mapping or workflow usage.

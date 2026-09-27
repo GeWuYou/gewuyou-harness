@@ -1,11 +1,11 @@
 ---
 name: gewuyou-worktree-manager
-description: Manage Aruhaia's reusable numbered agent worktree pool with guarded status, diagnosis, acquisition, closeout, release, repair, reconciliation, and relocation commands.
+description: Manage selected workspace's reusable numbered agent worktree pool with guarded status, diagnosis, acquisition, closeout, release, repair, reconciliation, and relocation commands.
 ---
 
-# Aruhaia Worktree Manager
+# Worktree Manager
 
-Use the deterministic helper for reusable agent worktrees; do not manage the normal lifecycle with ad hoc `git worktree` commands. Root `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
+Use the deterministic helper for reusable agent worktrees; do not manage the normal lifecycle with ad hoc `git worktree` commands. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
 
 ## Pool Model
@@ -13,12 +13,12 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 - The primary checkout is the developer's integration and review workspace and is never switched, reset, or released by this manager.
 - `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
-- Each acquired task uses one unique branch matching `(feature|fix|refactor|docs|chore|build|ci)/<lowercase-kebab-topic>`.
-- Operational leases, lock files, and marker ownership retain legacy `aruhaia-worktree-manager` names under the Git common directory. They are local metadata and must not be committed or pushed.
+- Each acquired task uses one unique legal branch following the member repository's naming policy.
+- Operational lease and lock filenames use the adapter-supplied marker prefix under the Git common directory. Keep the prefix stable for an existing pool; never create a second lock domain. They are local metadata and must not be committed or pushed.
 
 ## Commands
 
-Run from any checkout of the repository:
+Run through the harness bridge with the selected member; it exports the marker prefix and shared-link mapping. An explicit `--repo-dir` selects a checkout but does not invent a namespace:
 
 ```bash
 python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py status
@@ -33,7 +33,7 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 
 `status` is read-only; `doctor` includes concrete broken-slot reasons. `acquire` serializes allocation, fetches `origin`, refreshes the lowest clean reusable slot, safely recovers the lowest ancestor marker, or lazily creates the lowest missing slot. Any broken directory/registration evidence or divergent marker blocks allocation.
 
-`closeout` requires an acquired, clean task worktree and records its exact HEAD as release-ready. `release` previews first; mutation requires `--confirm-integrated <ref>`, a clean release-ready lease (or explicitly reported legacy-untracked branch), and proof that the task branch is an ancestor of the confirmation ref. It then restores `main-XX` at current `origin/main` and deletes only the local task branch.
+`closeout` requires an acquired, clean task worktree and records its exact HEAD as release-ready. `release` previews first; mutation requires `--confirm-integrated <ref>`, a clean release-ready lease (or explicitly reported legacy-untracked branch), and proof that the task branch is an ancestor of the confirmation ref. It then restores `main-XX` at current the adapter-declared pool base (or configured origin/HEAD) and deletes only the local task branch.
 
 `repair --confirm` restores only a safely recoverable ancestor marker. `reconcile --confirm` refreshes selected clean idle slots. `relocate --confirm` is a one-time guarded move from legacy sibling `<repo>-wt-XX` paths and preflights all affected slots and shared links before mutation.
 
@@ -43,5 +43,5 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 - Never release dirty, conflicted, unintegrated, mismatched-lease, or unconfirmed task branches.
 - Numbered worktrees are non-runtime environments: do not start backend/frontend servers, Compose stacks, browser QA, or long-running processes there.
 - Do not apply live migrations or state-changing database operations there. Static validation, tests, builds, code generation, and `docker compose config` are allowed when they do not target live services.
-- Shared links come from the harness `profiles/aruhaia/worktree-shared.json`, with an existing project `.worktree-shared.json` taking precedence for compatibility; every listed entry is optional and limited to `.env`, `backend/.env`, `frontend/.env.development`, `.idea`, and `.run`.
+- Shared links come from the selected workspace adapter through `GEWUYOU_SHARED_LINKS`, with an existing member `.worktree-shared.json` taking precedence when supported. The harness does not prescribe member-specific environment or IDE paths.
 - Final merge or cherry-pick remains developer-controlled unless the user explicitly authorizes the exact integration operation.

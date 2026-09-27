@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Small workspace bridge: resolve, describe, and call repository-owned entrypoints."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from workspace import (ROOT, head, load_workspace, member_for, local_config,
+                       validate_manifest, contained)
+
+def environment(ws, member):
+    env={key:value for key,value in os.environ.items() if not key.startswith("GEWUYOU_")}
+    env.update(GEWUYOU_WORKSPACE=ws.name, GEWUYOU_MEMBER=member.name,
+               GEWUYOU_PROJECT_ROOT=str(member.path), GEWUYOU_ADAPTER_ROOT=str(ws.adapter),
+               GEWUYOU_MARKER_PREFIX=ws.marker_prefix,
+               GEWUYOU_SHARED_LINKS=json.dumps(ws.shared_links),
+               GEWUYOU_DEFAULT_BASE_BRANCH=ws.default_base_branch or "",
+               GEWUYOU_POOL_BASE_REF=ws.data.get("worktree",{}).get("base_ref",""))
+    # Optional CI report capability is an interface, not a hardcoded task runner.
+    report=ws.data.get("capabilities",{}).get("ci-report")
+    if report and report["member"]==member.name:
+        env["GEWUYOU_CI_REPORT_ARGV"]=json.dumps(report["argv"])
+    return env
+
+def context(ws, selected=None):
+    return {
+        "workspace": ws.name, "adapter": str(ws.adapter), "manifest": str(ws.manifest),
+        "members": [{"name": m.name, "role": m.role, "checkout": str(m.path),
+                     "head": head(m.path), "instructions": str(m.path/"AGENTS.md"),
+                     "instructions_exist": (m.path/"AGENTS.md").is_file()}
+                    for m in ws.members.values() if selected is None or m.name==selected],
+        "relations": ws.data.get("relations",[]),
+        "capabilities": ws.data.get("capabilities",{}),
+        "workflows": ws.data.get("workflows",{}),
+        "rule": "Before editing, read applicable repository AGENTS.md files including nested instructions. Mapping does not grant publication or deployment authority."
+    }
+
+def execute(ws, member, argv, cwd=".", dry_run=False):
+    directory=contained(member.path,cwd)
+    if not directory.is_dir(): raise ValueError("command cwd is missing")
+    print(f"workspace={ws.name} member={member.name} checkout={member.path} head={head(member.path)}", file=sys.stderr)
+    if dry_run:
+        print(json.dumps({"cwd":str(directory),"argv":argv}))
+        return 0
+    return subprocess.run(argv,cwd=directory,env=environment(ws,member)).returncode
+
+def parser():
+    root=argparse.ArgumentParser(description=__doc__)
+    commands=root.add_subparsers(dest="operation", required=True)
+    work=commands.add_parser("workspace").add_subparsers(dest="action",required=True)
+    work.add_parser("list")
+    for name in ("doctor","context"):
+        p=work.add_parser(name); p.add_argument("workspace",nargs="?")
+        p.add_argument("--member")
+    p=commands.add_parser("validate")
+    p.add_argument("adapter",type=Path)
+    p=commands.add_parser("run")
+    p.add_argument("--workspace"); p.add_argument("--member")
+    p.add_argument("--capability"); p.add_argument("--dry-run",action="store_true")
+    p.add_argument("command",nargs=argparse.REMAINDER)
+    p=commands.add_parser("workflow")
+    p.add_argument("name"); p.add_argument("--workspace"); p.add_argument("--dry-run",action="store_true")
+    p=commands.add_parser("editor")
+    p.add_argument("--workspace")
+    return root
+
+def main():
+    args=parser().parse_args()
+    try:
+        if args.operation=="validate":
+            data=validate_manifest(args.adapter)
+            print(f"Valid adapter: {data['workspace']['id']} (schema 1)")
+            return 0
+        if args.operation=="workspace" and args.action=="list":
+            _,data=local_config()
+            for name in data["workspaces"]:
+                print(json.dumps(context(load_workspace(name)),indent=2))
+            return 0
+        ws=load_workspace(args.workspace)
+        if args.operation=="workspace":
+            selected=member_for(ws,args.member).name if args.member else None
+            print(json.dumps(context(ws,selected),indent=2))
+            return 0
+        if args.operation=="editor":
+            folder=ROOT/".local"
+            folder.mkdir(exist_ok=True)
+            output=folder/f"{ws.name}.code-workspace"
+            if output.exists(): raise ValueError(f"workspace already exists; preserve local edits: {output}")
+            data={"folders":[{"name":m.name,"path":str(m.path)} for m in ws.members.values()]
+                            +[{"name":"adapter","path":str(ws.adapter)},{"name":"harness","path":str(ROOT)}],
+                  "settings":{"terminal.integrated.cwd":str(member_for(ws).path)}}
+            output.write_text(json.dumps(data,indent=2)+"\n")
+            print(output)
+            return 0
+        caps=ws.data.get("capabilities",{})
+        if args.operation=="workflow":
+            flow=ws.data.get("workflows",{}).get(args.name)
+            if flow is None: raise ValueError("unknown workflow")
+            # Validate all execution directories before the first side effect.
+            for name in flow["steps"]:
+                cap=caps[name]
+                if not contained(ws.members[cap["member"]].path,cap.get("cwd",".")).is_dir():
+                    raise ValueError("workflow cwd is missing")
+            for name in flow["steps"]:
+                cap=caps[name]
+                result=execute(ws,ws.members[cap["member"]],cap["argv"],cap.get("cwd","."),args.dry_run)
+                if result: return result
+            return 0
+        command=args.command[1:] if args.command[:1]==["--"] else args.command
+        if args.capability:
+            if command or args.member: raise ValueError("capability owns member and argv; do not combine overrides")
+            cap=caps.get(args.capability)
+            if cap is None: raise ValueError("unknown capability")
+            return execute(ws,ws.members[cap["member"]],cap["argv"],cap.get("cwd","."),args.dry_run)
+        if not command: raise ValueError("provide --capability or a command after --")
+        return execute(ws,member_for(ws,args.member),command,dry_run=args.dry_run)
+    except (ValueError,OSError,subprocess.CalledProcessError) as error:
+        print(f"harness: {error}",file=sys.stderr)
+        return 2
+
+if __name__=="__main__":
+    raise SystemExit(main())

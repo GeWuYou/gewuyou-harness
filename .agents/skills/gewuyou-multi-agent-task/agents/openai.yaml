@@ -1,7 +1,7 @@
 interface:
   display_name: "Gewuyou Multi-Agent Task"
   short_description: "Advanced explicit-only worker round protocol"
-  default_prompt: "Use $gewuyou-multi-agent-task to execute this bounded Aruhaia worker round and return evidence to the outer controller."
+  default_prompt: "Use $gewuyou-multi-agent-task to execute this bounded selected workspace worker round and return evidence to the outer controller."
 
 policy:
   allow_implicit_invocation: false

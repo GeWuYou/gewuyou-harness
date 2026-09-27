@@ -1,23 +1,53 @@
 # Gewuyou harness
 
-Personal workflows live here; application contracts and checks belong to the target project. Keep skills repo-scoped under `.agents/skills`, project defaults under `profiles`, and machine state under ignored `.local`. Do not install skills globally or inject links into projects.
+This repository contains personal workflow code. A selected product workspace
+adapter describes which independent repositories belong together; those
+repositories remain the authority for source, contracts, engineering rules,
+tests, CI, and release behavior. The harness must stay product-neutral. No project-name-driven branches are
+allowed. Adapter data covers composition, relations, capability mappings and
+cross-repository workflows; single-repository rules remain in that repository.
+Generic capabilities encountering a product exception must take a generic
+parameter or defer to its owning repository.
 
-## Target and scope
+## Workspace boundary
 
-Select a checkout explicitly: `python3 scripts/project.py --project <checkout> -- <command>`. Read that checkout's AGENTS.md once, then only task-relevant guidance it references. The project owns shared skill routing; this harness does not require particular shared skills or their installation paths. Never infer a target from this repository's location.
+- At the start of a product task, run `python3 scripts/harness.py workspace context`
+  once to resolve the local default; explicit user targets take precedence.
+- Resolve a workspace through `scripts/harness.py` and the ignored local mapping
+  in `.local/targets.toml`.
+- Never infer a repository from the harness location or a sibling directory.
+- Before editing a member, read that member's `AGENTS.md`, applicable nested
+  instructions, and only the guidance
+  relevant to the task.
+- Run commands through the selected member's declared entrypoint. Do not copy
+  member rules, source files, contracts, or architecture documents here.
+- Reject missing, ambiguous, or self-referential targets before running tools.
 
-Preserve user changes and existing action-specific authorization. Repair failures caused by the requested change; report unrelated existing failures separately without widening the task or calling them passes. Reuse valid check results. Project development does not require running this harness's tests.
+## Daily work
 
-## Native parallel work
+Use one agent unless the user requests delegation. A request such as “frontend
+and backend in parallel” uses native subagents, not an advanced state machine.
+Agree on interfaces, target members, exclusive write scopes, dependencies, and
+acceptance checks before dispatching. Workers do not stage or commit in a shared
+checkout; the parent agent integrates and verifies cross-boundary behavior.
 
-Use one agent unless the user requests delegation. A request such as "frontend and backend in parallel" uses native subagents, not the advanced loop/batch/task skills. Agree on the interface and shared-file owner first. Give each worker the objective, target checkout, exclusive write scope, dependencies and relevant acceptance checks; pass a compact task brief instead of the entire chat when possible.
+The three multi-agent protocol skills are explicit advanced workflows. They are
+not prerequisites for ordinary parallel work and must not be loaded implicitly.
 
-Parallel workers may share a checkout only for disjoint files. A single owner changes contracts, generated files, dependencies and shared configuration. Serialize overlapping edits or use an isolated checkout when necessary. Workers in a shared checkout do not stage or commit. Return concise changes, verification and blockers; keep detailed logs out of the parent context unless needed. The parent integrates and verifies cross-boundary behavior. Keep a short handoff only for long-running work that needs it.
+## Core safety
 
-The three `gewuyou-multi-agent-*` skills are explicit advanced protocols. Load them only when the user names a skill or requests that legacy protocol, not merely because work is complex. Native parallel work needs no controller JSON or protocol validation.
+- Keep personal skills repo-scoped; never install them globally or inject them
+  into a member repository.
+- Keep machine paths, credentials, leases, and runtime state under ignored
+  `.local/` or environment variables.
+- Harness hooks and helpers are guardrails, not replacements for repository CI.
+- Preserve user changes and action-specific authorization. Do not commit, push,
+  publish, deploy, or clean a member repository without that operation being
+  authorized for the current scope.
 
-## Maintenance and operational tools
+## Validation
 
-Use the numbered-worktree manager only for its existing pool. Preserve legacy leases, locks and PR markers; never re-register or clean existing worktrees as incidental maintenance. Publication and destructive operations retain their action-specific authorization boundaries.
-
-After harness changes run `.venv/bin/python scripts/check.py`; `--project <checkout>` adds optional environment probes. The advanced protocol validator and tests remain maintenance checks, not project-development prerequisites. Exercise publication/destructive helpers only in disposable fixtures. Preserve sources and licenses; never commit credentials, machine configuration or runtime state.
+Run `python3 scripts/check.py` after harness changes. Run the selected adapter's
+manifest checks and the member repository's own validation through its declared
+entrypoints. A member must remain independently usable when the harness or
+adapter is absent.

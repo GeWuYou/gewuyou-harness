@@ -1,4 +1,4 @@
-"""Regression tests for the aruhaia-pr-create helper."""
+"""Regression tests for the workspace-pr-create helper."""
 
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ class UpstreamTests(unittest.TestCase):
         with self.assertRaisesRegex(ensure_pr.PrCreateError, "no configured upstream") as error:
             ensure_pr.get_upstream_branch("feature/pr-helper")
 
-        self.assertIn("$aruhaia-push", error.exception.diagnostics[0])
+        self.assertIn("$gewuyou-push", error.exception.diagnostics[0])
 
 
 class BranchProtectionTests(unittest.TestCase):
@@ -114,8 +114,9 @@ class BranchProtectionTests(unittest.TestCase):
 
 
 class BaseBranchTests(unittest.TestCase):
-    def test_choose_base_branch_defaults_to_test(self) -> None:
-        self.assertEqual(ensure_pr.choose_base_branch(None), "test")
+    def test_choose_base_branch_defaults_to_repository_default(self) -> None:
+        with patch.object(ensure_pr, "get_repo_info", return_value={"default_branch": "main"}):
+            self.assertEqual(ensure_pr.choose_base_branch(None), "main")
 
     def test_choose_base_branch_honors_explicit_main_override(self) -> None:
         self.assertEqual(ensure_pr.choose_base_branch("main"), "main")
@@ -138,10 +139,11 @@ class RepositoryDiscoveryTests(unittest.TestCase):
         self.assertEqual(info["name_with_owner"], "example/fork")
         run_tea_json.assert_called_once_with("/repos/example/fork")
 
-    def test_branch_contract_accepts_only_approved_type_topic_names(self) -> None:
-        self.assertIsNotNone(ensure_pr.ALLOWED_BRANCH.fullmatch("feature/pr-helper"))
-        self.assertIsNone(ensure_pr.ALLOWED_BRANCH.fullmatch("feat/pr-helper"))
-        self.assertIsNone(ensure_pr.ALLOWED_BRANCH.fullmatch("feature/PR-helper"))
+    def test_branch_syntax_without_product_naming_policy(self):
+        for branch in ("feature/pr-helper", "feat/pr-helper", "team/PR-helper"):
+            self.assertTrue(ensure_pr.valid_task_branch(branch))
+        for branch in ("", "-danger", "bad..name", "two words"):
+            self.assertFalse(ensure_pr.valid_task_branch(branch))
 
 
 class MergeMethodTests(unittest.TestCase):
@@ -179,10 +181,10 @@ class ResultRenderingTests(unittest.TestCase):
         block = ensure_pr.render_managed_block(
             head_branch="feat/test",
             base_branch="main",
-            repo_info={"name_with_owner": "example/Aruhaia"},
+            repo_info={"name_with_owner": "example/selected workspace"},
             diagnostics=["needs checks"],
         )
-        self.assertIn("repository: example/Aruhaia", block)
+        self.assertIn("repository: example/selected workspace", block)
         self.assertIn("- diagnostics:", block)
         self.assertIn("  - needs checks", block)
         self.assertNotIn("- closeout:", block)

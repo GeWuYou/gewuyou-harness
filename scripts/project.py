@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""Run an explicitly selected application's command from its Git checkout."""
+"""Compatibility bridge for running a command in one explicit checkout."""
 import argparse
 import os
-from pathlib import Path
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
-
-def resolve_project(value):
-    if not value:
-        raise ValueError("--project is required; the harness is not an application checkout")
-    path = Path(value).expanduser().resolve(strict=True)
-    repo = Path(subprocess.check_output(
-        ["git", "-C", str(path), "rev-parse", "--show-toplevel"], text=True
-    ).strip()).resolve()
-    if repo == ROOT or ROOT in repo.parents:
-        raise ValueError("Target must be an application checkout outside the harness")
-    if not (repo / "Justfile").is_file() or not (repo / "AGENTS.md").is_file():
-        raise ValueError("Target is missing Aruhaia project entrypoints")
-    return repo
+from workspace import resolve_project
+from workspace import ROOT
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

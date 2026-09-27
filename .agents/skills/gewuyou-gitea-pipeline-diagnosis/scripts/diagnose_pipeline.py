@@ -72,7 +72,14 @@ def extract_snapshot(sha: str, destination: Path) -> None:
 
 
 def workflow_findings(workflow_dir: Path) -> list[dict[str, str]]:
-    result = subprocess.run(['just', 'check-ci-report', str(workflow_dir)], cwd=ROOT, text=True, capture_output=True)
+    try:
+        argv = json.loads(os.environ.get("GEWUYOU_CI_REPORT_ARGV", "null"))
+    except json.JSONDecodeError as error:
+        raise RuntimeError("Invalid CI report capability") from error
+    if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
+        raise RuntimeError("Select an adapter ci-report capability before policy diagnosis")
+    result = subprocess.run([*argv, str(workflow_dir)], cwd=workflow_dir.parent.parent,
+                            text=True, capture_output=True)
     if result.returncode not in (0, 1):
         raise RuntimeError('Project workflow validation entrypoint failed: ' + result.stderr)
     try:
@@ -85,7 +92,7 @@ def workflow_findings(workflow_dir: Path) -> list[dict[str, str]]:
 
 
 def local_findings(sha: str) -> list[dict[str, str]]:
-    with tempfile.TemporaryDirectory(prefix="aruhaia-gitea-diagnosis-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="workspace-gitea-diagnosis-") as temporary:
         snapshot = Path(temporary)
         extract_snapshot(sha, snapshot)
         return workflow_findings(snapshot / ".gitea/workflows")
@@ -256,7 +263,7 @@ def repair_workflow(path: Path, *, write: bool = True) -> list[dict[str, str]]:
 
 
 def repair_snapshot(sha: str) -> dict[str, Any]:
-    with tempfile.TemporaryDirectory(prefix="aruhaia-gitea-repair-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="workspace-gitea-repair-") as temporary:
         snapshot = Path(temporary)
         extract_snapshot(sha, snapshot)
         workflow_dir = snapshot / ".gitea/workflows"
