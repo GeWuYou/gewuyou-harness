@@ -5,9 +5,8 @@ description: Plan, implement, or review Aruhaia reader and creator pages with Vu
 
 # Aruhaia Frontend Page Builder
 
-Use `frontend/docs/README.md` to select the relevant page authority. Apply `gewuyou-frontend-responsive` for page adaptation, `naive-ui` for the components involved, and `ui-ux-pro-max` for visual or interaction decisions according to root `AGENTS.md`; reuse preflight already completed for this task. A new page follows the existing visual system unless the task calls for a new overall direction. For planning or review, inspect the relevant contract and acceptance evidence without requiring implementation steps.
+Use the target project AGENTS.md to find applicable frontend, component and design guidance. A new page follows the existing visual system unless the task asks for a new direction. Read only guidance relevant to the affected page; planning and review do not require implementation steps.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Declare the page contract
 

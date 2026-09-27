@@ -7,7 +7,6 @@ description: Safely publish an already committed Aruhaia task branch. Use when t
 
 Push only with explicit user authorization, including existing authorization for the same target, scope, and risk. Root `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Preconditions
 
@@ -23,7 +22,7 @@ Project context: these skills currently target Aruhaia. Read the target checkout
 - Never force push, delete a remote branch, amend history, or publish another ref unless the user explicitly requests that exact operation and the state justifies it.
 - Diagnose hook, authentication, network, protection, and non-fast-forward failures without weakening checks or inventing commits.
 - Reuse valid gate evidence and handle local failures according to agent validation (`docs/development/agent-validation.md` in the target project); a push request does not authorize an incidental repair commit.
-- The pre-push hook runs full validation for the actual pushed SHAs in disposable checkouts. Do not manually pre-run `just check` or full domain suites solely to push, and do not run the stdin-driven pre-push executor a second time. Preserve CI requirements and use focused checks for failure diagnosis.
+- Follow the target project’s installed hook profile and CI policy. The light profile delegates full acceptance to required CI; the compatibility profile still validates pushed snapshots. Do not pre-run full suites just to push or run a snapshot executor twice. A pushed SHA is not evidence that CI passed.
 - After a successful push, run `git ls-remote --exit-code origin refs/heads/<branch>` and require its SHA to equal local `git rev-parse HEAD`. A successful process exit alone is not publication proof.
 
 Report branch/upstream and matching local/remote SHA, or the concrete blocker and retry step. Stop before push when ownership, validation, destination, or required history rewriting is unresolved.

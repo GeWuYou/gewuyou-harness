@@ -7,7 +7,6 @@ description: Manage Aruhaia's reusable numbered agent worktree pool with guarded
 
 Use the deterministic helper for reusable agent worktrees; do not manage the normal lifecycle with ad hoc `git worktree` commands. Root `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Pool Model
 

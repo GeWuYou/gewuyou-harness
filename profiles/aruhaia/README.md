@@ -7,4 +7,4 @@ Environment collection and pipeline diagnosis accept GEWUYOU_PROJECT_ROOT when l
 worktree-shared.json supplies optional links when no legacy project manifest exists.
 Existing aruhaia-worktree-manager lease/lock filenames and aruhaia-pr-create managed markers are deliberately retained as a compatibility protocol.
 
-Personal preferences: use the gewuyou commit/push/PR skills for explicitly authorized publication, and the worktree manager for numbered slots. Use batch/loop only for authorized delegation. Do not start services or live migrations in numbered slots.
+Personal preferences: use the gewuyou commit/push/PR skills for explicitly authorized publication, and the worktree manager for numbered slots. Use native subagents for explicitly requested parallel work; load batch/loop/task protocols only when explicitly selected. Shared skill routing belongs solely to the project AGENTS.md. Do not start services or live migrations in numbered slots.

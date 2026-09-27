@@ -7,7 +7,6 @@ description: Create safe, logically scoped commits for Aruhaia after explicit co
 
 Commit only when the user explicitly asks for it or an authorized Aruhaia closeout workflow delegates that exact action. Root `AGENTS.md` remains authoritative for ownership and validation. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Freeze The Authorized Scope
 
@@ -22,7 +21,7 @@ Read Git status columns precisely: `M ` is staged and ` M` is unstaged. IDE sele
 
 Use agent validation (`docs/development/agent-validation.md` in the target project) for gate selection and equivalent fallbacks. Reuse evidence for unchanged relevant code/configuration/dependencies; do not rerun successful suites merely to prepare a commit or install another task runner. When the HTTP contract changes, verify generated artifacts came from `openapi/openapi.yaml`.
 
-After exact staging, inspect the staged inventory and confirm it covers the intended slice. The commit hook runs `just check-staged` against an isolated snapshot of the actual index; `just check-staged-plan` previews its scope. Do not manually run `check-staged` again immediately before the hook, or run `just check`, `check-changed`, domain-wide checks, or `bun run check` solely to prepare a local commit. Use focused checks to diagnose changes or hook failures. Local implementation/commit completion does not establish merge readiness; full publication gates belong to pre-push and CI. Use the documented direct equivalents when Just is unavailable.
+After exact staging, inspect the staged inventory and intended slice. Check the installed hook profile with `git config --get core.hooksPath`: the project’s light profile runs fast staged-text checks, while its standard profile runs the isolated `just check-staged` checks. Follow the target project AGENTS.md and validation guide rather than assuming a profile. Do not manually duplicate the checks a hook will run, or run full suites solely to prepare a commit. Reuse valid evidence; local completion does not establish CI or merge readiness.
 
 Stage exact owned paths or hunks for one slice. Before each commit, inspect `git diff --cached --name-status` and `git diff --cached`; never use `git add -A` or `git add .` unless the frozen inventory is wholly owned, still unchanged in membership, and intentionally forms one slice.
 

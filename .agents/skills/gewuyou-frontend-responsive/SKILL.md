@@ -5,9 +5,8 @@ description: Plan, implement, or review responsive Aruhaia frontend pages and la
 
 # Aruhaia Frontend Responsive
 
-Read `frontend/docs/responsive-design-guidelines.md`; use `frontend/docs/README.md` to select page or visual/interaction authorities when relevant. Follow root task-based skill routing, reusing completed reading and searches. Apply `gewuyou-frontend-page-builder` for page-level changes; for planning or review, assess the same responsive contract without executing implementation steps.
+Use the target project AGENTS.md to locate responsive guidance. Inspect the affected page and its responsive contract directly; do not invoke another page-building workflow as a prerequisite.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Workflow
 

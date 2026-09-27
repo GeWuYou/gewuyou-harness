@@ -9,7 +9,6 @@ Adapted from `../Graft/.agents/skills/graft-typescript-dx-audit` for Aruhaia's V
 
 Use this skill for focused TypeScript audits and evidenced boundary problems in Aruhaia's Vue frontend, not as a full audit prerequisite for ordinary development. Read the owning engineering or contract guidance; non-visual type work does not require UI skills. Review-only requests produce findings without editing or executing the implementation workflow.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Audit rules
 

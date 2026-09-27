@@ -12,7 +12,7 @@ The 16 personal skills live in `.agents/skills` and require no installation. Ord
 
 Run application commands through `python3 scripts/project.py --project ../Aruhaia -- just <recipe>`. It requires an explicit checkout, rejects this repository, runs in the selected checkout and exports `GEWUYOU_PROJECT_ROOT`. Pass a selected worktree path explicitly for isolated work. Any machine-specific workspace/path overrides belong in ignored `.local`, never in shared configuration.
 
-Read the target checkout's AGENTS.md and relevant shared skills before working. Its CI, contracts, migrations and delivery rules remain authoritative. This harness does not grant publication, deployment or cleanup permission.
+Read the target checkout's AGENTS.md; let it route task-relevant shared guidance. Its CI, contracts, migrations and delivery rules remain authoritative. This harness does not grant publication, deployment or cleanup permission.
 
 ## Maintenance
 
@@ -27,3 +27,11 @@ Migrated from Aruhaia at the revision recorded in SOURCE.json. Original license 
 The installed VS Code extension's Codex app-server skill discovery returned 16 repo-scoped personal skills for this harness and none for the Aruhaia checkout after legacy user cleanup. Other user skills were left alone. Workspace task/debug paths were inspected; interactive VS Code folder selection still depends on the extension UI, so the separate harness-window fallback remains available. The global CLI on this workstation could not parse its custom model catalog; no user model configuration was changed.
 
 Harness validation covers 19 controller, 3 workspace/cleanup, 28 worktree, 18 PR, and 11 optional environment tests. The project bridge requires explicit selection; workflow diagnosis uses the target project's `just check-ci-report` interface rather than importing private validator paths.
+
+## Lightweight daily work
+
+Shared project skills remain in Aruhaia and are routed by its AGENTS.md; personal skills do not depend on their names or locations. No harness test, environment inventory, worktree allocation or full audit is a prerequisite for application edits.
+
+Ask for “frontend and backend in parallel” to use native subagents with separate context and disjoint ownership after agreeing on the interface. This does not load the advanced state machine. Explicitly select `gewuyou-multi-agent-loop`, `gewuyou-multi-agent-batch` or `gewuyou-multi-agent-task` for the retained advanced protocol. Their metadata disables implicit invocation; selecting a legacy workflow permits its internal protocol calls within the same scope.
+
+These choices follow [OpenAI’s GPT-6 Astra guidance](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra) and [native subagent guidance](https://learn.chatgpt.com/docs/agent-configuration/subagents). They reduce prescribed process, not project acceptance standards. Performance improvement requires matched task/model measurements; fewer instructions alone do not prove faster or better results.

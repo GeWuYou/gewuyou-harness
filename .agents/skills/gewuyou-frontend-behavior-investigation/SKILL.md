@@ -9,7 +9,6 @@ Adapted from `../Graft/.agents/skills/graft-frontend-behavior-investigation`; ev
 
 Use this skill to explain observable Vue 3 behavior before changing it. Start with static source, unit tests, browser DOM state, router lifecycle, and the Naive UI contract. Read only the relevant references in `references/` for the probe or handoff being used.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Evidence gate
 
