@@ -1,9 +1,11 @@
 ---
 name: gewuyou-multi-agent-batch
-description: Coordinate one authorized Aruhaia implementation wave with at least two disjoint, independently reviewable worker write sets.
+description: Advanced explicit-only protocol for a governed parallel implementation wave. Use only when the user selects this skill or its legacy workflow.
 ---
 
 # Aruhaia Multi-Agent Batch
+
+This is an explicit advanced workflow. Ordinary parallel requests use the native collaboration guidance in the harness AGENTS.md without loading this protocol. Once the user selects the legacy workflow, its internal loop/batch/task calls share that authorization within the same scope.
 
 Use only when delegation is authorized and at least two file-level write sets are mutually exclusive, independently
 reviewable, and bounded by an objective, owned/forbidden scope, and validation. Otherwise use a single-agent workflow.
@@ -17,7 +19,6 @@ Workers retain their slices until closeout or the intervention conditions in the
 defaults to false and requires explicit dispatch authorization plus an independent task worktree. Worker success or
 retry exhaustion is evidence for the caller, never completion of an enclosing loop.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Operation references
 

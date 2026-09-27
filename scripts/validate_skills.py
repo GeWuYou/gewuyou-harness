@@ -23,6 +23,9 @@ def validate():
             prompt = data.get('interface', {}).get('default_prompt', '')
             if prompt and '$' + name not in prompt:
                 findings.append(f'{name}: stale default prompt')
+            if name in {'gewuyou-multi-agent-loop', 'gewuyou-multi-agent-task', 'gewuyou-multi-agent-batch'}:
+                if data.get('policy', {}).get('allow_implicit_invocation') is not False:
+                    findings.append(f'{name}: advanced protocol must disable implicit invocation')
         for source in root.rglob('*.md'):
             for target in re.findall(r'\[[^\]]+\]\(([^)]+)\)', source.read_text()):
                 target = target.split('#')[0]

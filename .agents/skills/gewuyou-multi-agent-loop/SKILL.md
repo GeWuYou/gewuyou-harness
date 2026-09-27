@@ -1,9 +1,11 @@
 ---
 name: gewuyou-multi-agent-loop
-description: Run authorized Aruhaia delegated work across bounded serial rounds with main-agent acceptance, budgets, and recovery.
+description: Advanced explicit-only protocol for multi-round delegation and recovery. Use only when the user selects this skill or its legacy workflow.
 ---
 
 # Aruhaia Multi-Agent Loop
+
+This is an explicit advanced workflow. Ordinary parallel requests use the native collaboration guidance in the harness AGENTS.md without loading this protocol. Once the user selects the legacy workflow, its internal loop/batch/task calls share that authorization within the same scope.
 
 Use when delegated work needs multiple rounds under one acceptance boundary. Root `AGENTS.md` governs the work.
 The outer main agent exclusively owns topology, loop state, integration, acceptance, recovery, and terminal decisions;
@@ -13,7 +15,6 @@ workers return evidence only. Do not create a second orchestration path or fresh
 or budget is reached. `checkpoint-loop` is opt-in and hands back state after one accepted batch. Worker success,
 commit success, an empty pending list, and retry exhaustion cannot establish completion by themselves.
 
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
 
 ## Operation references
 

@@ -1,9 +1,11 @@
 ---
 name: gewuyou-multi-agent-task
-description: Execute one bounded Aruhaia worker round for a loop controller or an explicitly delegated slice.
+description: Advanced explicit-only worker protocol for a selected legacy multi-agent workflow. Not required for ordinary subagent tasks.
 ---
 
 # Aruhaia Multi-Agent Task
+
+This is an explicit advanced workflow. Ordinary parallel requests use the native collaboration guidance in the harness AGENTS.md without loading this protocol. Once the user selects the legacy workflow, its internal loop/batch/task calls share that authorization within the same scope.
 
 This is the worker bridge for `$gewuyou-multi-agent-loop`. Root `AGENTS.md` governs the work. Accept the caller's
 objective, exclusive owned/forbidden scope, validation, remaining budget, and immutable dispatch context. Keep blocking
@@ -23,5 +25,3 @@ integration and final acceptance. Continue the same round after a health checkpo
 
 After changing this bridge or its contracts, run `python3 <harness>/scripts/validate_loop_controller_contract.py` and apply
 repository validation guidance (`docs/development/agent-validation.md` in the target project).
-
-Project context: these skills currently target Aruhaia. Read the target checkout’s `AGENTS.md`; project-relative paths refer to that checkout, and `<harness>` means this repository’s root. Shared `naive-ui` and `ui-ux-pro-max` skills come from the target project. Run executable helpers from the target checkout. Skills are discovered only from the harness workspace. Pass the target checkout explicitly through `<harness>/scripts/project.py --project <checkout> -- <command>`; it runs the command in that checkout and exports GEWUYOU_PROJECT_ROOT. Never infer the application checkout from the harness working directory.
