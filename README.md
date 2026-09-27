@@ -83,7 +83,13 @@ New adapters are independent repositories; copying the example does not create
 a remote, install a skill, or grant publication rights. No submodules are required.
 
 The old product-specific environment inventory was retired. Use each repository's
-own setup and diagnostics. Existing managed pools and PRs require the same adapter
+own setup and diagnostics. Discover shared-asset indexes through the member's
+AGENTS.md and relevant guidance; the harness does not prescribe their location.
+Prepare dependencies and run validation through the member's documented public
+entrypoints, using the command bridge or an adapter capability. Retired local
+inventories belong in ignored archives and must not guide current setup.
+
+Existing managed pools and PRs require the same adapter
 marker prefix as before; the helpers refuse CLI operations without an explicit
 namespace. Changing a namespace is a migration, never incidental cleanup.
 
