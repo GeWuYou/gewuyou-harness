@@ -162,6 +162,20 @@ def repo_identity(value):
         return f"{url.hostname}{url.path}".lower()
     if "@" in value and ":" in value:
         host,path=value.split("@",1)[1].split(":",1)
+        # Git's scp-style remotes often use a local SSH Host alias while the
+        # adapter records the server's canonical address.
+        try:
+            ssh_config=subprocess.run(
+                ["ssh", "-G", host], capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            ssh_config=None
+        if ssh_config and ssh_config.returncode==0:
+            for line in ssh_config.stdout.splitlines():
+                key, _, resolved=line.partition(" ")
+                if key.lower()=="hostname" and resolved.strip():
+                    host=resolved.strip()
+                    break
         return f"{host}/{path}".lower()
     return value.lower()
 
