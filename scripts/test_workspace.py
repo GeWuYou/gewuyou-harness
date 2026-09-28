@@ -9,6 +9,26 @@ import uninstall_user_skills as uninstall
 import workspace
 
 class WorkspaceTests(unittest.TestCase):
+    def test_repo_identity_resolves_ssh_host_alias(self):
+        resolved = subprocess.CompletedProcess(
+            ['ssh', '-G', 'git-host'], 0, 'user git\nhostname 192.0.2.10\nport 2222\n', ''
+        )
+        with patch.object(workspace.subprocess, 'run', return_value=resolved) as run:
+            self.assertEqual(
+                workspace.repo_identity('git@git-host:team/example.git'),
+                workspace.repo_identity('http://192.0.2.10:3001/team/example.git'),
+            )
+        run.assert_called_once_with(
+            ['ssh', '-G', 'git-host'], capture_output=True, text=True, timeout=5,
+        )
+
+    def test_repo_identity_uses_literal_host_when_ssh_config_unavailable(self):
+        with patch.object(workspace.subprocess, 'run', side_effect=OSError):
+            self.assertEqual(
+                workspace.repo_identity('git@unresolved-host:team/example.git'),
+                'unresolved-host/team/example',
+            )
+
     def test_explicit_project_and_harness_rejection(self):
         with self.assertRaises(ValueError): project.resolve_project(None)
         with self.assertRaises(ValueError): project.resolve_project(project.ROOT)
