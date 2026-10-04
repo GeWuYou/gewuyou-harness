@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -22,11 +23,15 @@ def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 class WorktreeManagerTests(unittest.TestCase):
     def setUp(self) -> None:
+        env = mock.patch.dict(os.environ, {"GEWUYOU_MARKER_PREFIX": "workspace", "GEWUYOU_POOL_BASE_REF": "origin/main",
+                "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]])})
+        env.start()
+        self.addCleanup(env.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.base = Path(self.temp.name)
         self.remote = self.base / "remote.git"
         self.seed = self.base / "seed"
-        self.repo = self.base / "aruhaia"
+        self.repo = self.base / "workspace"
         run("git", "init", "--bare", str(self.remote), cwd=self.base)
         run("git", "init", "-b", "main", str(self.seed), cwd=self.base)
         run("git", "config", "user.email", "test@example.com", cwd=self.seed)
@@ -109,7 +114,7 @@ class WorktreeManagerTests(unittest.TestCase):
         git_mock.assert_called_once_with(
             self.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"
         )
-        self.assertTrue((git_dir / "aruhaia-worktree-manager.lock").exists())
+        self.assertTrue((git_dir / "workspace-worktree-manager.lock").exists())
 
     def test_acquire_reuses_stale_clean_detached_slot_after_fetch(self) -> None:
         worker = self.repo / ".worktrees" / "01"
@@ -374,7 +379,7 @@ class WorktreeManagerTests(unittest.TestCase):
         self.assertEqual(next(row for row in rows if row["path"] == str(worker))["lifecycle"], "release-ready")
 
     def test_relocate_moves_clean_legacy_pool_and_rebuilds_shared_links(self) -> None:
-        legacy = self.base / "aruhaia-wt-01"
+        legacy = self.base / "workspace-wt-01"
         run("git", "-C", str(self.repo), "worktree", "add", "--detach", str(legacy), "origin/main", cwd=self.repo)
         (self.repo / ".git" / "info" / "exclude").write_text(".env\n", encoding="utf-8")
         (self.repo / ".env").write_text("shared\n", encoding="utf-8")
@@ -394,7 +399,7 @@ class WorktreeManagerTests(unittest.TestCase):
         self.assertEqual(next(row for row in rows if row["path"] == str(worker))["state"], "available")
 
     def test_relocate_rolls_back_move_and_restores_old_links_when_rebuild_fails(self) -> None:
-        legacy = self.base / "aruhaia-wt-01"
+        legacy = self.base / "workspace-wt-01"
         run("git", "-C", str(self.repo), "worktree", "add", "--detach", str(legacy), "origin/main", cwd=self.repo)
         (self.repo / ".git" / "info" / "exclude").write_text(".env\n", encoding="utf-8")
         (self.repo / ".env").write_text("old\n", encoding="utf-8")
@@ -402,7 +407,7 @@ class WorktreeManagerTests(unittest.TestCase):
             json.dumps({"links": [{"source": ".env", "target": ".env", "required": False}]}),
             encoding="utf-8",
         )
-        (legacy / ".env").symlink_to("../aruhaia/.env")
+        (legacy / ".env").symlink_to("../workspace/.env")
 
         original_symlink_to = Path.symlink_to
         calls = 0
@@ -419,10 +424,10 @@ class WorktreeManagerTests(unittest.TestCase):
                 worktree_manager.relocate(self.repo, True)
 
         self.assertTrue(legacy.exists())
-        self.assertEqual((legacy / ".env").readlink(), Path("../aruhaia/.env"))
+        self.assertEqual((legacy / ".env").readlink(), Path("../workspace/.env"))
 
     def test_relocate_refuses_dirty_legacy_pool_without_moving_it(self) -> None:
-        legacy = self.base / "aruhaia-wt-01"
+        legacy = self.base / "workspace-wt-01"
         run("git", "-C", str(self.repo), "worktree", "add", "--detach", str(legacy), "origin/main", cwd=self.repo)
         (legacy / "scratch").write_text("dirty\n", encoding="utf-8")
 
@@ -434,7 +439,7 @@ class WorktreeManagerTests(unittest.TestCase):
         self.assertFalse((self.repo / ".worktrees" / "01").exists())
 
     def test_relocate_ignores_primary_checkout_changes(self) -> None:
-        legacy = self.base / "aruhaia-wt-01"
+        legacy = self.base / "workspace-wt-01"
         run("git", "-C", str(self.repo), "worktree", "add", "--detach", str(legacy), "origin/main", cwd=self.repo)
         (self.repo / "integration-scratch").write_text("local work\n", encoding="utf-8")
 
@@ -445,14 +450,21 @@ class WorktreeManagerTests(unittest.TestCase):
 
 
 class InstalledProfileTests(unittest.TestCase):
-    def test_packaged_profile_supplies_defaults_without_a_project_manifest(self):
+    def test_no_implicit_links_and_explicit_adapter_links(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            defaults = worktree_manager.load_links(root)
-            self.assertEqual({entry["source"] for entry in defaults},
-                             {".env", "backend/.env", "frontend/.env.development", ".idea", ".run"})
-            (root / ".worktree-shared.json").write_text('{"links": []}')
-            self.assertEqual(worktree_manager.load_links(root), [])
+            with mock.patch.dict(os.environ, {"GEWUYOU_SHARED_LINKS": "[]"}):
+                self.assertEqual(worktree_manager.load_links(root), [])
+            with mock.patch.dict(os.environ, {"GEWUYOU_SHARED_LINKS": '[[".env", ".env"]]'}):
+                self.assertEqual(worktree_manager.load_links(root),
+                    [{"source": ".env", "target": ".env", "required": False}])
+                (root / ".worktree-shared.json").write_text('{"links": []}')
+                self.assertEqual(worktree_manager.load_links(root), [])
+
+    def test_links_cannot_escape(self):
+        with mock.patch.dict(os.environ, {"GEWUYOU_SHARED_LINKS": '[["../secret", ".env"]]'}):
+            with self.assertRaises(worktree_manager.WorktreeManagerError):
+                worktree_manager.allowed_shared_links()
 
 
 if __name__ == "__main__":

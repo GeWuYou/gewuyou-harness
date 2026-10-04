@@ -1,0 +1,32 @@
+[workspace]
+id = "example"
+schema = 1
+default_member = "service"
+marker_prefix = "example"
+
+[members.service]
+role = "backend service"
+required_files = ["AGENTS.md"]
+
+[members.client]
+role = "user interface"
+required_files = ["AGENTS.md"]
+
+[[relations]]
+from = "client"
+to = "service"
+kind = "API consumer"
+
+# Replace these example commands with each repository's real stable entrypoint.
+[capabilities.service-check]
+member = "service"
+argv = ["python3", "scripts/check.py"]
+effect = "check"
+
+[capabilities.client-check]
+member = "client"
+argv = ["python3", "scripts/check.py"]
+effect = "check"
+
+[workflows.integration]
+steps = ["service-check", "client-check"]

@@ -1,0 +1,11 @@
+default_workspace = "example"
+
+[workspaces.example]
+adapter = "../adapters/gewuyou-example-adapter"
+default_member = "service"
+
+[workspaces.example.members.service]
+path = "../../example-service"
+
+[workspaces.example.members.client]
+path = "../../example-client"

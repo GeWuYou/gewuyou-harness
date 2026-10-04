@@ -1,0 +1,255 @@
+"""Data-only workspace adapters; repository rules remain authoritative."""
+from __future__ import annotations
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+import os
+import re
+import subprocess
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+LOCAL_CONFIG = ROOT / ".local/targets.toml"
+ID = re.compile(r"[a-z0-9][a-z0-9_-]*")
+EFFECTS = {"check", "generate", "service", "publish", "deploy"}
+
+def identifier(value):
+    if not isinstance(value, str) or ID.fullmatch(value) is None:
+        raise ValueError(f"invalid identifier: {value!r}")
+    return value
+
+def relative(value):
+    if not isinstance(value, str) or not value or "\\" in value or ":" in value:
+        raise ValueError(f"invalid relative path: {value!r}")
+    path = PurePosixPath(value)
+    if path.is_absolute() or ".." in path.parts or ".git" in path.parts:
+        raise ValueError(f"path escapes checkout: {value}")
+    return value
+
+def keys(table, allowed, label):
+    if not isinstance(table, dict) or set(table) - set(allowed):
+        raise ValueError(f"invalid or unknown fields in {label}")
+
+def read_toml(path):
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ValueError(f"invalid TOML configuration: {path}") from error
+
+def _git_root(path):
+    try:
+        return Path(subprocess.check_output(
+            ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+            text=True, stderr=subprocess.PIPE).strip()).resolve()
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(f"not a Git checkout: {path}") from error
+
+def resolve_project(value):
+    if not value:
+        raise ValueError("an explicit checkout is required")
+    path = Path(value).expanduser().resolve(strict=True)
+    root = _git_root(path)
+    if root == ROOT or ROOT in root.parents or root in ROOT.parents:
+        raise ValueError("target overlaps the harness")
+    if path != root:
+        raise ValueError("select the Git root; command cwd is a separate relative path")
+    return root
+
+def contained(root, value):
+    path = (root / relative(value)).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError(f"resolved path escapes checkout: {value}")
+    return path
+
+def validate_manifest(adapter):
+    adapter = Path(adapter).expanduser().resolve(strict=True)
+    data = read_toml(adapter / "workspace.toml")
+    keys(data, {"workspace","members","capabilities","relations","workflows","worktree"}, "manifest")
+    info = data.get("workspace")
+    keys(info, {"id","schema","default_member","marker_prefix","default_base_branch"}, "workspace")
+    if type(info.get("schema")) is not int or info["schema"] != 1:
+        raise ValueError("unsupported workspace schema")
+    identifier(info.get("id"))
+    identifier(info.get("marker_prefix", info["id"]))
+    if "default_base_branch" in info:
+        branch = info["default_base_branch"]
+        if not isinstance(branch, str) or subprocess.run(
+                ["git","check-ref-format","refs/heads/"+branch],
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
+            raise ValueError("invalid default base branch")
+    # Structural guard only; prose semantics still require review.
+    forbidden = {"AGENTS.md","SKILL.md",".agents",".codex","skills"}
+    for path in adapter.rglob("*"):
+        parts = path.relative_to(adapter).parts
+        if any(part in {".git",".local"} for part in parts):
+            continue
+        if path.name in forbidden:
+            raise ValueError(f"adapter contains project knowledge or agent configuration: {path.name}")
+    members = data.get("members")
+    if not isinstance(members,dict) or not members:
+        raise ValueError("declare at least one repository member")
+    for name,spec in members.items():
+        identifier(name)
+        keys(spec, {"role","required_files","repository"}, f"member {name}")
+        if not isinstance(spec.get("role"),str) or not spec["role"]:
+            raise ValueError("member role is required")
+        files=spec.get("required_files",[])
+        if not isinstance(files,list):
+            raise ValueError("required_files must be a list")
+        for path in files: relative(path)
+        if "repository" in spec and (not isinstance(spec["repository"],str) or not spec["repository"]):
+            raise ValueError("repository identity must be a nonempty string")
+    if info.get("default_member") and info["default_member"] not in members:
+        raise ValueError("unknown default member")
+    capabilities=data.get("capabilities",{})
+    if not isinstance(capabilities,dict):
+        raise ValueError("capabilities must be a table")
+    for name,spec in capabilities.items():
+        identifier(name)
+        keys(spec, {"member","argv","cwd","effect"}, f"capability {name}")
+        if spec.get("member") not in members:
+            raise ValueError("capability references an unknown member")
+        argv=spec.get("argv")
+        if not isinstance(argv,list) or not argv or not all(isinstance(a,str) and a and "\0" not in a for a in argv):
+            raise ValueError("capability argv must be nonempty strings")
+        relative(spec.get("cwd","."))
+        if spec.get("effect") not in EFFECTS:
+            raise ValueError("capability must declare its effect")
+    relations=data.get("relations",[])
+    if not isinstance(relations,list): raise ValueError("relations must be an array")
+    for relation in relations:
+        keys(relation, {"from","to","kind"}, "relation")
+        if relation.get("from") not in members or relation.get("to") not in members:
+            raise ValueError("relation references an unknown member")
+        if relation["from"] == relation["to"] or not isinstance(relation.get("kind"),str) or not relation["kind"]:
+            raise ValueError("relation must describe two distinct repositories")
+    workflows=data.get("workflows",{})
+    if not isinstance(workflows,dict): raise ValueError("workflows must be a table")
+    for name,spec in workflows.items():
+        identifier(name)
+        keys(spec, {"steps"}, f"workflow {name}")
+        steps=spec.get("steps")
+        if not isinstance(steps,list) or not steps or not all(isinstance(x,str) and x in capabilities for x in steps):
+            raise ValueError("workflow steps must reference declared capabilities")
+    worktree=data.get("worktree",{})
+    keys(worktree, {"shared_links", "base_ref"}, "worktree")
+    if "base_ref" in worktree:
+        base = worktree["base_ref"]
+        if not isinstance(base, str) or not base or base.startswith("-") or any(c.isspace() for c in base):
+            raise ValueError("invalid worktree base_ref")
+    links=worktree.get("shared_links",[])
+    if not isinstance(links,list): raise ValueError("shared_links must be an array")
+    seen=set()
+    for link in links:
+        if not isinstance(link,list) or len(link)!=2: raise ValueError("invalid shared link")
+        for value in link: relative(value)
+        if link[1] in seen: raise ValueError("duplicate shared-link target")
+        seen.add(link[1])
+    return data
+
+def _manifest(adapter):
+    return Path(adapter)/"workspace.toml", validate_manifest(adapter)
+
+def head(path):
+    result=subprocess.run(["git","-C",str(path),"rev-parse","--short","HEAD"],
+                          text=True,capture_output=True)
+    return result.stdout.strip() if result.returncode==0 else "(unborn)"
+
+def repo_identity(value):
+    value=value.rstrip("/").removesuffix(".git")
+    if "://" in value:
+        from urllib.parse import urlsplit
+        url=urlsplit(value)
+        return f"{url.hostname}{url.path}".lower()
+    if "@" in value and ":" in value:
+        host,path=value.split("@",1)[1].split(":",1)
+        # Git's scp-style remotes often use a local SSH Host alias while the
+        # adapter records the server's canonical address.
+        try:
+            ssh_config=subprocess.run(
+                ["ssh", "-G", host], capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            ssh_config=None
+        if ssh_config and ssh_config.returncode==0:
+            for line in ssh_config.stdout.splitlines():
+                key, _, resolved=line.partition(" ")
+                if key.lower()=="hostname" and resolved.strip():
+                    host=resolved.strip()
+                    break
+        return f"{host}/{path}".lower()
+    return value.lower()
+
+@dataclass(frozen=True)
+class Member:
+    workspace: str
+    name: str
+    role: str
+    path: Path
+
+@dataclass(frozen=True)
+class Workspace:
+    name: str
+    adapter: Path
+    data: dict
+    members: dict[str, Member]
+    default_member: str | None
+    @property
+    def manifest(self): return self.adapter/"workspace.toml"
+    @property
+    def marker_prefix(self): return self.data["workspace"].get("marker_prefix",self.name)
+    @property
+    def shared_links(self): return self.data.get("worktree",{}).get("shared_links",[])
+    @property
+    def default_base_branch(self): return self.data["workspace"].get("default_base_branch")
+
+def local_config(config_path=None):
+    path=Path(config_path or os.environ.get("GEWUYOU_TARGETS_FILE", LOCAL_CONFIG)).expanduser().resolve()
+    data=read_toml(path)
+    keys(data, {"default_workspace","workspaces"}, "local targets")
+    if not isinstance(data.get("workspaces"),dict) or not data["workspaces"]:
+        raise ValueError("local targets must define workspaces")
+    return path,data
+
+def load_workspace(name=None, config_path=None):
+    config_path,data=local_config(config_path)
+    selected=name or os.environ.get("GEWUYOU_WORKSPACE") or data.get("default_workspace")
+    identifier(selected)
+    raw=data["workspaces"].get(selected)
+    keys(raw, {"adapter","members","default_member"}, "workspace mapping")
+    def local_path(value):
+        if not isinstance(value,str) or not value: raise ValueError("a local path is required")
+        path=Path(value).expanduser()
+        return (path if path.is_absolute() else config_path.parent/path).resolve(strict=True)
+    adapter=local_path(raw.get("adapter"))
+    manifest=validate_manifest(adapter)
+    if manifest["workspace"]["id"]!=selected:
+        raise ValueError("adapter id does not match selected workspace")
+    mapped=raw.get("members")
+    if not isinstance(mapped,dict) or set(mapped)!=set(manifest["members"]):
+        raise ValueError("local member mapping must exactly match declared repositories")
+    members={}
+    roots=set()
+    for name,spec in manifest["members"].items():
+        keys(mapped[name], {"path"}, "local member")
+        root=resolve_project(local_path(mapped[name].get("path")))
+        if root==adapter or root in adapter.parents or adapter in root.parents:
+            raise ValueError("member overlaps adapter")
+        if root in roots: raise ValueError("declare a Git repository once; use capabilities for its components")
+        roots.add(root)
+        for required in spec.get("required_files",[]):
+            if not contained(root,required).is_file(): raise ValueError(f"{name}: missing required file {required}")
+        if spec.get("repository"):
+            remote=subprocess.run(["git","-C",str(root),"remote","get-url","origin"],capture_output=True,text=True)
+            if remote.returncode or repo_identity(remote.stdout.strip())!=repo_identity(spec["repository"]):
+                raise ValueError(f"{name}: repository identity mismatch")
+        members[name]=Member(selected,name,spec["role"],root)
+    default=raw.get("default_member") or manifest["workspace"].get("default_member")
+    if default is not None and default not in members: raise ValueError("unknown default member")
+    if default is None and len(members)==1: default=next(iter(members))
+    return Workspace(selected,adapter,manifest,members,default)
+
+def member_for(workspace, name=None):
+    selected=name or os.environ.get("GEWUYOU_MEMBER") or workspace.default_member
+    if selected not in workspace.members:
+        raise ValueError("select an explicit, declared member")
+    return workspace.members[selected]

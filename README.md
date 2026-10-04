@@ -1,37 +1,98 @@
 # Gewuyou harness
 
-Personal Aruhaia workflows in an independent repository. Requires Python 3.12+, Git and the target project's tools. Gitea helpers additionally require authenticated Tea. Credentials and local state are never tracked.
+The harness is a product-neutral personal workflow layer. A workspace adapter
+describes a system made from independent repositories; the repositories own
+their implementation rules and remain usable without this project.
 
-## Workspace and skill scope
+## Select a workspace
 
-Open `aruhaia.code-workspace` through VS Code Remote - WSL. It opens the sibling Aruhaia checkout first and this harness second. Edit, debug and run application tasks in Aruhaia; start personal AI sessions with this harness as their working directory. Multi-root folders do not automatically merge Codex skill catalogs. If the extension cannot choose the harness session directory, open the harness folder in a separate WSL window for AI work and keep the multi-root window for editing/debugging.
+Create a local, ignored `.local/targets.toml` from
+[`targets.toml.example`](targets.toml.example). It maps workspace and member
+names to the adapter and checkout paths on this machine. Relative paths resolve
+from the configuration file's directory, not the terminal cwd. Absolute machine
+paths never belong in tracked files.
 
-The 16 personal skills live in `.agents/skills` and require no installation. Ordinary Aruhaia sessions discover only its three shared skills. Do not install personal skills in user directories or link them into Aruhaia. After changing scope start a fresh session to verify discovery.
+Workspace selection: explicit argument > GEWUYOU_WORKSPACE > default_workspace.
+Member selection: explicit argument > GEWUYOU_MEMBER > configured default.
+Invalid explicit selections fail; there is no fallback to a different checkout.
+Set GEWUYOU_TARGETS_FILE to use a session-specific mapping for worktrees instead
+of changing the shared default while another session is active.
 
-## Target selection
+Inspect a workspace:
 
-Run application commands through `python3 scripts/project.py --project ../Aruhaia -- just <recipe>`. It requires an explicit checkout, rejects this repository, runs in the selected checkout and exports `GEWUYOU_PROJECT_ROOT`. Pass a selected worktree path explicitly for isolated work. Any machine-specific workspace/path overrides belong in ignored `.local`, never in shared configuration.
+```bash
+python3 scripts/harness.py workspace list
+python3 scripts/harness.py workspace doctor <workspace>
+python3 scripts/harness.py workspace context <workspace> --member <member>
+```
 
-Read the target checkout's AGENTS.md; let it route task-relevant shared guidance. Its CI, contracts, migrations and delivery rules remain authoritative. This harness does not grant publication, deployment or cleanup permission.
+Run a member command:
 
-## Maintenance
+```bash
+python3 scripts/harness.py run --workspace <workspace> --member <member> -- <command>
+```
 
-Prepare `python3 -m venv .venv` and `.venv/bin/python -m pip install -r requirements.txt`; run `.venv/bin/python scripts/check.py`. Add `--project ../Aruhaia` for optional environment probes. Environment inventory belongs in ignored `.local`.
+The older `scripts/project.py --project <checkout> -- <command>` bridge remains
+available for compatibility. The legacy bridge validates an explicit Git root and exports only
+GEWUYOU_PROJECT_ROOT; adapter mappings and managed helpers use the new bridge. Missing or invalid targets fail closed.
 
-The one-time legacy cleanup command is `python3 scripts/uninstall_user_skills.py --target <old-user-skills-directory>` (dry run); add `--apply` after checking the list. It refuses unknown links or edited copies and leaves unrelated skills untouched.
+Run a declared capability or an explicitly selected cross-repository sequence:
 
-Migrated from Aruhaia at the revision recorded in SOURCE.json. Original license and Graft attribution remain. Operational worktree lease/lock and PR marker identifiers are unchanged. See profiles/aruhaia/README.md for target-specific guidance.
+```bash
+python3 scripts/harness.py run --capability <capability>
+python3 scripts/harness.py workflow <workflow> --dry-run
+python3 scripts/harness.py workflow <workflow>
+python3 scripts/harness.py validate <adapter-directory>
+python3 scripts/harness.py editor
+```
 
-## Scope migration verification
+`editor` writes the selected members and adapter into an ignored local workspace;
+it refuses to overwrite an existing customized file. Members keep independent
+Git histories. Never treat one repository's frontend/backend folders as separate
+Git members: model their commands as capabilities of the same member.
 
-The installed VS Code extension's Codex app-server skill discovery returned 16 repo-scoped personal skills for this harness and none for the Aruhaia checkout after legacy user cleanup. Other user skills were left alone. Workspace task/debug paths were inspected; interactive VS Code folder selection still depends on the extension UI, so the separate harness-window fallback remains available. The global CLI on this workstation could not parse its custom model catalog; no user model configuration was changed.
+## Agent context
 
-Harness validation covers 19 controller, 3 workspace/cleanup, 28 worktree, 18 PR, and 11 optional environment tests. The project bridge requires explicit selection; workflow diagnosis uses the target project's `just check-ci-report` interface rather than importing private validator paths.
+Start the agent from this harness when personal workflow skills are needed. At the start of a product task, run
+`python3 scripts/harness.py workspace context` once. The local default removes
+the need to repeat a path in each prompt. Override the workspace/member or set `GEWUYOU_WORKSPACE` and
+`GEWUYOU_MEMBER` for the session. Before editing, the agent must read the
+selected member's `AGENTS.md`; a multi-root editor window does not merge
+instruction chains or skill catalogs.
 
-## Lightweight daily work
+The adapter contains only topology, relationships, capability mappings, and
+cross-repository workflow entrypoints. It does not copy member `AGENTS.md`
+files, skills, source, or architecture documents.
 
-Shared project skills remain in Aruhaia and are routed by its AGENTS.md; personal skills do not depend on their names or locations. No harness test, environment inventory, worktree allocation or full audit is a prerequisite for application edits.
+## Local maintenance
 
-Ask for “frontend and backend in parallel” to use native subagents with separate context and disjoint ownership after agreeing on the interface. This does not load the advanced state machine. Explicitly select `gewuyou-multi-agent-loop`, `gewuyou-multi-agent-batch` or `gewuyou-multi-agent-task` for the retained advanced protocol. Their metadata disables implicit invocation; selecting a legacy workflow permits its internal protocol calls within the same scope.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python scripts/check.py
+```
 
-These choices follow [OpenAI’s GPT-6 Astra guidance](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra) and [native subagent guidance](https://learn.chatgpt.com/docs/agent-configuration/subagents). They reduce prescribed process, not project acceptance standards. Performance improvement requires matched task/model measurements; fewer instructions alone do not prove faster or better results.
+The `.local/` directory, virtual environments, credentials, and runtime logs
+are ignored. No user-level skill installation is required.
+
+## Adapter contract and maintenance boundaries
+
+See [schema 1](ADAPTERS.md) and the
+[example adapter](adapters/gewuyou-example-adapter/README.md).
+New adapters are independent repositories; copying the example does not create
+a remote, install a skill, or grant publication rights. No submodules are required.
+
+The old product-specific environment inventory was retired. Use each repository's
+own setup and diagnostics. Discover shared-asset indexes through the member's
+AGENTS.md and relevant guidance; the harness does not prescribe their location.
+Prepare dependencies and run validation through the member's documented public
+entrypoints, using the command bridge or an adapter capability. Retired local
+inventories belong in ignored archives and must not guide current setup.
+
+Existing managed pools and PRs require the same adapter
+marker prefix as before; the helpers refuse CLI operations without an explicit
+namespace. Changing a namespace is a migration, never incidental cleanup.
+
+[SOURCE.json](SOURCE.json) records historical provenance, not runtime instructions.
+Original licenses and attribution are retained. The explicit advanced protocols
+and their tests remain available; their tests are harness maintenance checks only.

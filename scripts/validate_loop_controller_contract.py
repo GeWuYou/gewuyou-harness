@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Aruhaia multi-agent controller and worker contract invariants."""
+"""Validate generic multi-agent controller and worker contract invariants."""
 
 from __future__ import annotations
 
@@ -912,7 +912,7 @@ def run_validation() -> tuple[list[Finding], set[str]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate Aruhaia multi-agent loop controller contracts.")
+    parser = argparse.ArgumentParser(description="Validate multi-agent loop controller contracts.")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args()
 

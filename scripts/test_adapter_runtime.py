@@ -1,0 +1,174 @@
+"""Behavior tests use independent disposable repositories, no network or product checkout."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import workspace
+
+CLI=workspace.ROOT/"scripts/harness.py"
+
+class AdapterRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
+        self.adapter=self.root/"adapter"
+        self.adapter.mkdir()
+        self.repos={}
+        for name in ("alpha","beta"):
+            path=self.root/name
+            path.mkdir()
+            subprocess.run(["git","init","-q",str(path)],check=True)
+            (path/"AGENTS.md").write_text("Repository-owned instructions.")
+            self.repos[name]=path
+        self.manifest="""[workspace]
+id = "fixture"
+schema = 1
+default_member = "alpha"
+marker_prefix = "legacy"
+[members.alpha]
+role = "service"
+required_files = ["AGENTS.md"]
+[members.beta]
+role = "client"
+required_files = ["AGENTS.md"]
+[[relations]]
+from = "beta"
+to = "alpha"
+kind = "API consumer"
+[capabilities.first]
+member = "alpha"
+argv = ["python3", "-c", "import pathlib; pathlib.Path('ran').touch()"]
+effect = "check"
+[capabilities.fail]
+member = "alpha"
+argv = ["python3", "-c", "raise SystemExit(7)"]
+effect = "check"
+[capabilities.last]
+member = "beta"
+argv = ["python3", "-c", "import pathlib; pathlib.Path('ran').touch()"]
+effect = "check"
+[workflows.success]
+steps = ["first", "last"]
+[workflows.failure]
+steps = ["fail", "last"]
+"""
+        (self.adapter/"workspace.toml").write_text(self.manifest)
+        self.config=self.root/"targets.toml"
+        self.config.write_text(f"""default_workspace = "fixture"
+[workspaces.fixture]
+adapter = "{self.adapter}"
+[workspaces.fixture.members.alpha]
+path = "{self.repos['alpha']}"
+[workspaces.fixture.members.beta]
+path = "{self.repos['beta']}"
+""")
+        env=patch.dict(os.environ,{key:value for key,value in os.environ.items()
+                                  if not key.startswith("GEWUYOU_")},clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def cli(self,*args,extra_env=None):
+        return subprocess.run([sys.executable,str(CLI),*args],
+                              text=True,capture_output=True,
+                              env={**os.environ,"GEWUYOU_TARGETS_FILE":str(self.config),**(extra_env or {})})
+
+    def test_default_context_contains_topology_without_copied_instructions(self):
+        result=self.cli("workspace","context")
+        self.assertEqual(result.returncode,0,result.stderr)
+        data=json.loads(result.stdout)
+        self.assertEqual(len(data["members"]),2)
+        self.assertEqual(data["relations"][0]["from"],"beta")
+        self.assertNotIn("Repository-owned instructions.",result.stdout)
+        self.assertEqual(data["members"][0]["head"],"(unborn)")
+
+    def test_run_cwd_environment_and_namespace(self):
+        code="import os,json; print(json.dumps([os.getcwd(),os.environ['GEWUYOU_MEMBER'],os.environ['GEWUYOU_MARKER_PREFIX']]))"
+        result=self.cli("run","--member","beta","--",sys.executable,"-c",code)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads(result.stdout),[str(self.repos["beta"]),"beta","legacy"])
+
+    def test_parameter_wins_over_session_member_and_workspace(self):
+        result=self.cli("run","--workspace","fixture","--member","alpha","--","pwd",
+                        extra_env={"GEWUYOU_WORKSPACE":"wrong","GEWUYOU_MEMBER":"beta"})
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout.strip(),str(self.repos["alpha"]))
+
+    def test_invalid_session_selection_does_not_fall_back(self):
+        result=self.cli("workspace","context",extra_env={"GEWUYOU_WORKSPACE":"wrong"})
+        self.assertNotEqual(result.returncode,0)
+
+    def test_real_capabilities_and_cross_repository_workflow(self):
+        result=self.cli("workflow","success")
+        self.assertEqual(result.returncode,0,result.stderr)
+        for path in self.repos.values(): self.assertTrue((path/"ran").exists())
+
+    def test_failure_stops_later_workflow_steps(self):
+        result=self.cli("workflow","failure")
+        self.assertEqual(result.returncode,7,result.stderr)
+        self.assertFalse((self.repos["beta"]/"ran").exists())
+
+    def test_dry_run_does_not_execute_and_capability_rejects_override(self):
+        result=self.cli("workflow","success","--dry-run")
+        self.assertEqual(result.returncode,0,result.stderr)
+        for path in self.repos.values(): self.assertFalse((path/"ran").exists())
+        result=self.cli("run","--capability","first","--member","beta")
+        self.assertNotEqual(result.returncode,0)
+
+    def test_identity_mismatch(self):
+        manifest=self.manifest.replace('role = "service"','role = "service"\nrepository = "https://example.invalid/owner/app.git"')
+        (self.adapter/"workspace.toml").write_text(manifest)
+        result=self.cli("workspace","context")
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("identity mismatch",result.stderr)
+
+    def test_mismatched_id_unknown_field_and_schema_fail(self):
+        for change in (
+            self.manifest.replace('id = "fixture"','id = "other"'),
+            self.manifest.replace("schema = 1","schema = 2"),
+            self.manifest.replace('role = "service"','role = "service"\ncustom_business_rule = "bad"'),
+            self.manifest.replace('from = "beta"','from = "unknown"')):
+            (self.adapter/"workspace.toml").write_text(change)
+            self.assertNotEqual(self.cli("workspace","context").returncode,0)
+
+    def test_missing_member_and_duplicate_checkout_fail(self):
+        original=self.config.read_text()
+        self.config.write_text(original.replace(str(self.repos["beta"]),str(self.root/"absent")))
+        self.assertNotEqual(self.cli("workspace","context").returncode,0)
+        self.config.write_text(original.replace(str(self.repos["beta"]),str(self.repos["alpha"])))
+        self.assertNotEqual(self.cli("workspace","context").returncode,0)
+
+    def test_nested_skill_in_adapter_rejected(self):
+        path=self.adapter/"notes/SKILL.md"
+        path.parent.mkdir()
+        path.write_text("Do not duplicate repository instructions.")
+        self.assertNotEqual(self.cli("validate",str(self.adapter)).returncode,0)
+
+    def test_cwd_escape_and_symlink_escape_fail_before_execution(self):
+        path=self.adapter/"workspace.toml"
+        path.write_text(self.manifest.replace('effect = "check"','effect = "check"\ncwd = "../outside"',1))
+        self.assertNotEqual(self.cli("run","--capability","first").returncode,0)
+        (self.repos["alpha"]/"outside").symlink_to(self.root,target_is_directory=True)
+        path.write_text(self.manifest.replace('effect = "check"','effect = "check"\ncwd = "outside"',1))
+        self.assertNotEqual(self.cli("run","--capability","first").returncode,0)
+
+    def test_harness_and_adapter_cannot_be_members(self):
+        original=self.config.read_text()
+        for value in (workspace.ROOT,self.adapter):
+            self.config.write_text(original.replace(str(self.repos["alpha"]),str(value)))
+            self.assertNotEqual(self.cli("workspace","context").returncode,0)
+
+    def test_relative_bindings_are_relative_to_config_not_process_cwd(self):
+        self.config.write_text(self.config.read_text().replace(str(self.adapter),"adapter")
+                              .replace(str(self.repos["alpha"]),"alpha").replace(str(self.repos["beta"]),"beta"))
+        self.assertEqual(self.cli("workspace","context").returncode,0)
+
+    def test_required_files_and_workflow_capabilities_fail_closed(self):
+        (self.repos["alpha"]/"AGENTS.md").unlink()
+        self.assertNotEqual(self.cli("workspace","context").returncode,0)
+        (self.adapter/"workspace.toml").write_text(self.manifest.replace('["first", "last"]','["unknown"]'))
+        self.assertNotEqual(self.cli("validate",str(self.adapter)).returncode,0)

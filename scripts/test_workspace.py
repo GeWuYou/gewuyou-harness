@@ -6,8 +6,29 @@ import unittest
 from unittest.mock import patch
 import project
 import uninstall_user_skills as uninstall
+import workspace
 
 class WorkspaceTests(unittest.TestCase):
+    def test_repo_identity_resolves_ssh_host_alias(self):
+        resolved = subprocess.CompletedProcess(
+            ['ssh', '-G', 'git-host'], 0, 'user git\nhostname 192.0.2.10\nport 2222\n', ''
+        )
+        with patch.object(workspace.subprocess, 'run', return_value=resolved) as run:
+            self.assertEqual(
+                workspace.repo_identity('git@git-host:team/example.git'),
+                workspace.repo_identity('http://192.0.2.10:3001/team/example.git'),
+            )
+        run.assert_called_once_with(
+            ['ssh', '-G', 'git-host'], capture_output=True, text=True, timeout=5,
+        )
+
+    def test_repo_identity_uses_literal_host_when_ssh_config_unavailable(self):
+        with patch.object(workspace.subprocess, 'run', side_effect=OSError):
+            self.assertEqual(
+                workspace.repo_identity('git@unresolved-host:team/example.git'),
+                'unresolved-host/team/example',
+            )
+
     def test_explicit_project_and_harness_rejection(self):
         with self.assertRaises(ValueError): project.resolve_project(None)
         with self.assertRaises(ValueError): project.resolve_project(project.ROOT)
@@ -17,8 +38,99 @@ class WorkspaceTests(unittest.TestCase):
             (root / 'Justfile').touch()
             (root / 'AGENTS.md').touch()
             self.assertEqual(project.resolve_project(root), root.resolve())
-            (root / 'Justfile').unlink()
-            with self.assertRaises(ValueError): project.resolve_project(root)
+            (root / 'AGENTS.md').unlink()
+            self.assertEqual(project.resolve_project(root), root.resolve())
+
+    def test_workspace_manifest_resolves_independent_members(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            adapter = root / 'adapter'
+            adapter.mkdir()
+            (adapter / 'workspace.toml').write_text(
+                '[workspace]\n' \
+                'id = "fixture"\n' \
+                'schema = 1\n' \
+                'default_member = "service"\n' \
+                'marker_prefix = "fixture"\n\n' \
+                '[members.service]\n' \
+                'role = "service"\n' \
+                'required_files = ["AGENTS.md"]\n\n' \
+                '[members.client]\n' \
+                'role = "client"\n' \
+                'required_files = ["AGENTS.md"]\n',
+                encoding='utf-8',
+            )
+            subprocess.run(['git', 'init', '-q', str(adapter)], check=True)
+            service = root / 'service'
+            client = root / 'client'
+            for checkout in (service, client):
+                checkout.mkdir()
+                subprocess.run(['git', 'init', '-q', str(checkout)], check=True)
+                (checkout / 'AGENTS.md').touch()
+            config = root / 'targets.toml'
+            config.write_text(
+                'default_workspace = "fixture"\n\n'
+                '[workspaces.fixture]\n'
+                f'adapter = "{adapter}"\n'
+                'default_member = "service"\n\n'
+                '[workspaces.fixture.members.service]\n'
+                f'path = "{service}"\n\n'
+                '[workspaces.fixture.members.client]\n'
+                f'path = "{client}"\n',
+                encoding='utf-8',
+            )
+            selected = workspace.load_workspace(config_path=config)
+            self.assertEqual(selected.marker_prefix, 'fixture')
+            self.assertEqual(workspace.member_for(selected).name, 'service')
+            self.assertEqual(workspace.member_for(selected, 'client').role, 'client')
+
+    def test_workspace_rejects_missing_member_and_harness_targets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            config = root / 'targets.toml'
+            config.write_text(
+                'default_workspace = "missing"\n'
+                '[workspaces.missing]\n'
+                'adapter = "."\n', encoding='utf-8'
+            )
+            with self.assertRaises(ValueError): workspace.load_workspace(config_path=config)
+            with self.assertRaises(ValueError): workspace.resolve_project(workspace.ROOT)
+
+    def test_adapter_rejects_copied_project_knowledge(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            adapter = root / 'adapter'
+            adapter.mkdir()
+            (adapter / 'workspace.toml').write_text(
+                '[workspace]\nid = "fixture"\nschema = 1\n\n'
+                '[members.one]\nrole = "one"\nrequired_files = []\n',
+                encoding='utf-8',
+            )
+            (adapter / 'AGENTS.md').touch()
+            target = root / 'target'
+            target.mkdir()
+            subprocess.run(['git', 'init', '-q', str(adapter)], check=True)
+            subprocess.run(['git', 'init', '-q', str(target)], check=True)
+            (target / 'AGENTS.md').touch()
+            config = root / 'targets.toml'
+            config.write_text(
+                'default_workspace = "fixture"\n'
+                '[workspaces.fixture]\n'
+                f'adapter = "{adapter}"\n'
+                '[workspaces.fixture.members.one]\n'
+                f'path = "{target}"\n',
+                encoding='utf-8',
+            )
+            with self.assertRaisesRegex(ValueError, 'project knowledge'):
+                workspace.load_workspace(config_path=config)
+
+    def test_generic_example_adapter_contains_only_topology(self):
+        manifest_path, manifest = workspace._manifest(
+            workspace.ROOT / 'adapters' / 'gewuyou-example-adapter'
+        )
+        self.assertTrue(manifest_path.is_file())
+        self.assertEqual(manifest['workspace']['schema'], 1)
+        self.assertIn('service', manifest['members'])
 
     def test_uninstall_protects_local_edits_and_unrelated_skills(self):
         with tempfile.TemporaryDirectory() as temp:

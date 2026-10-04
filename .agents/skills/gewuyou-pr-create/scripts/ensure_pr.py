@@ -13,14 +13,12 @@ import sys
 import tempfile
 from typing import Any
 
-DESCRIPTION_BLOCK_START = "<!-- aruhaia-pr-create:description-start -->"
-DESCRIPTION_BLOCK_END = "<!-- aruhaia-pr-create:description-end -->"
-METADATA_BLOCK_START = "<!-- aruhaia-pr-create:managed-start -->"
-METADATA_BLOCK_END = "<!-- aruhaia-pr-create:managed-end -->"
-DEFAULT_BASE_BRANCH = "test"
-ALLOWED_BRANCH = re.compile(
-    r"^(feature|fix|refactor|docs|chore|build|ci)/[a-z0-9]+(?:-[a-z0-9]+)*$"
-)
+MARKER_PREFIX = os.environ.get("GEWUYOU_MARKER_PREFIX", "workspace")
+DESCRIPTION_BLOCK_START = f"<!-- {MARKER_PREFIX}-pr-create:description-start -->"
+DESCRIPTION_BLOCK_END = f"<!-- {MARKER_PREFIX}-pr-create:description-end -->"
+METADATA_BLOCK_START = f"<!-- {MARKER_PREFIX}-pr-create:managed-start -->"
+METADATA_BLOCK_END = f"<!-- {MARKER_PREFIX}-pr-create:managed-end -->"
+DEFAULT_BASE_BRANCH = os.environ.get("GEWUYOU_DEFAULT_BASE_BRANCH") or None
 
 
 class PrCreateError(RuntimeError):
@@ -76,10 +74,16 @@ def run_tea_json(endpoint: str, *, method: str = "GET", payload: dict[str, Any] 
     return json.loads(stdout)
 
 
+def valid_task_branch(branch: str) -> bool:
+    return bool(branch) and not branch.startswith("-") and subprocess.run(
+        ["git", "check-ref-format", "--branch", branch],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
 def get_current_branch() -> str:
     branch = run_command(["git", "branch", "--show-current"])
     if not branch:
-        raise PrCreateError("Detached HEAD is not supported for aruhaia-pr-create.")
+        raise PrCreateError("Detached HEAD is not supported for the workspace PR helper.")
     return branch
 
 
@@ -94,7 +98,7 @@ def get_upstream_branch(branch: str) -> tuple[str, str]:
     if not remote or not merge_ref:
         raise PrCreateError(
             f"Branch '{branch}' has no configured upstream.",
-            diagnostics=["Run $aruhaia-push first so the PR source branch is explicit."],
+            diagnostics=["Run $gewuyou-push first so the PR source branch is explicit."],
         )
     if not merge_ref.startswith("refs/heads/"):
         raise PrCreateError(
@@ -109,7 +113,7 @@ def get_head_subject() -> str:
 
 def choose_base_branch(base_override: str | None) -> str:
     """Use the Test integration branch unless the caller explicitly overrides it."""
-    return base_override or DEFAULT_BASE_BRANCH
+    return base_override or DEFAULT_BASE_BRANCH or get_repo_info()["default_branch"]
 
 
 def load_description_file(path: str) -> str:
@@ -123,7 +127,7 @@ def load_description_file(path: str) -> str:
         METADATA_BLOCK_END,
     )
     if any(marker in description for marker in reserved_markers):
-        raise PrCreateError("PR description file must not contain aruhaia-pr-create managed markers.")
+        raise PrCreateError("PR description file must not contain workspace-managed markers.")
     return description
 
 
@@ -194,7 +198,7 @@ def render_managed_block(
 ) -> str:
     lines = [
         METADATA_BLOCK_START,
-        "aruhaia-pr-create managed metadata",
+        "workspace PR helper managed metadata",
         f"- repository: {repo_info['name_with_owner']}",
         f"- head: {head_branch}",
         f"- base: {base_branch}",
@@ -231,9 +235,9 @@ def merge_managed_block(
     start_count = existing_body.count(start_marker)
     end_count = existing_body.count(end_marker)
     if start_count != end_count:
-        raise PrCreateError("Existing PR body has incomplete aruhaia-pr-create managed markers.")
+        raise PrCreateError("Existing PR body has incomplete workspace-managed markers.")
     if start_count > 1:
-        raise PrCreateError("Existing PR body has multiple aruhaia-pr-create managed blocks.")
+        raise PrCreateError("Existing PR body has multiple workspace-managed blocks.")
     if start_count:
         start_index = existing_body.index(start_marker)
         end_index = existing_body.index(end_marker) + len(end_marker)
@@ -280,7 +284,7 @@ def write_temp_body(content: str) -> Path:
     with tempfile.NamedTemporaryFile(
         mode="w",
         encoding="utf-8",
-        prefix="aruhaia-pr-create-body-",
+        prefix=f"{MARKER_PREFIX}-pr-create-body-",
         suffix=".md",
         delete=False,
     ) as handle:
@@ -400,18 +404,24 @@ def render_text(result: dict[str, Any]) -> str:
 def main() -> int:
     args = parse_args()
     try:
+        if not os.environ.get("GEWUYOU_MARKER_PREFIX") or re.fullmatch(r"[A-Za-z0-9_-]+", MARKER_PREFIX) is None:
+            raise PrCreateError("Select a valid adapter marker namespace before managing PR markers")
         target = os.environ.get("GEWUYOU_PROJECT_ROOT")
-        if not target or not (Path(target) / "Justfile").is_file():
-            raise PrCreateError("An explicit Aruhaia GEWUYOU_PROJECT_ROOT is required")
-        os.chdir(Path(target).resolve())
+        sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+        from workspace import resolve_project
+        try:
+            selected = resolve_project(target)
+        except (OSError, ValueError) as error:
+            raise PrCreateError(str(error)) from error
+        os.chdir(selected)
         branch = get_current_branch()
         status_lines = get_status_lines()
         repo_info = get_repo_info()
         if branch == repo_info["default_branch"]:
             raise PrCreateError("Current branch matches the repository default branch; refusing to create a PR.")
-        if ALLOWED_BRANCH.fullmatch(branch) is None:
+        if not valid_task_branch(branch):
             raise PrCreateError(
-                "Current branch must use an approved type and lowercase kebab-case topic."
+                "Current branch must be a valid Git branch."
             )
         _, upstream_branch = get_upstream_branch(branch)
         if upstream_branch != branch:

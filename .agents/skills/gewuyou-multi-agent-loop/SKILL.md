@@ -3,11 +3,11 @@ name: gewuyou-multi-agent-loop
 description: Advanced explicit-only protocol for multi-round delegation and recovery. Use only when the user selects this skill or its legacy workflow.
 ---
 
-# Aruhaia Multi-Agent Loop
+# Multi-Agent Loop
 
 This is an explicit advanced workflow. Ordinary parallel requests use the native collaboration guidance in the harness AGENTS.md without loading this protocol. Once the user selects the legacy workflow, its internal loop/batch/task calls share that authorization within the same scope.
 
-Use when delegated work needs multiple rounds under one acceptance boundary. Root `AGENTS.md` governs the work.
+Use when delegated work needs multiple rounds under one acceptance boundary. The selected repository's `AGENTS.md` governs the work.
 The outer main agent exclusively owns topology, loop state, integration, acceptance, recovery, and terminal decisions;
 workers return evidence only. Do not create a second orchestration path or fresh-session runner.
 
@@ -31,4 +31,4 @@ Worker commit authority defaults to false; explicit dispatch authorization and a
 required. The main agent retains final repository validation even when a worker may commit its slice.
 
 After changing the loop, batch, or task contracts, run `python3 <harness>/scripts/validate_loop_controller_contract.py` and apply
-repository validation guidance (`docs/development/agent-validation.md` in the target project).
+repository validation guidance (the selected repository's validation guidance in the target project).

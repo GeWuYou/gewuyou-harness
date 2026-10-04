@@ -1,4 +1,5 @@
 interface:
-  display_name: "Gewuyou Push"
-  short_description: "Safely publish a validated Aruhaia task branch"
-  default_prompt: "Use $gewuyou-push to validate and publish the current committed task branch, then verify the remote SHA."
+  display_name: Gewuyou Push
+  short_description: Safely publish a validated selected workspace task branch
+  default_prompt: Use $gewuyou-push for the selected repository and follow its own
+    instructions.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage Aruhaia's reusable, numbered AI-agent worktree pool."""
+"""Manage selected workspace's reusable, numbered AI-agent worktree pool."""
 
 from __future__ import annotations
 
@@ -19,17 +19,41 @@ from pathlib import Path
 POOL_SLOT = re.compile(r"(?P<slot>\d{2})$")
 LEGACY_POOL_SUFFIX = re.compile(r"-wt-(?P<slot>\d{2})$")
 POOL_BRANCH = re.compile(r"main-(?P<slot>\d{2})$")
-ALLOWED_BRANCH = re.compile(r"^(feature|fix|refactor|docs|chore|build|ci)/[a-z0-9]+(?:-[a-z0-9]+)*$")
-LEASE_FILE = "aruhaia-worktree-manager-leases.json"
+DEFAULT_MARKER_PREFIX = "workspace"
+
+
+def marker_prefix() -> str:
+    value = os.environ.get("GEWUYOU_MARKER_PREFIX", DEFAULT_MARKER_PREFIX)
+    if not value or not value.replace("-", "").replace("_", "").isalnum():
+        raise WorktreeManagerError("GEWUYOU_MARKER_PREFIX must contain only letters, digits, '-' or '_'")
+    return value
+
+
+def lease_file_name() -> str:
+    return f"{marker_prefix()}-worktree-manager-leases.json"
+
+
+def lock_file_name() -> str:
+    return f"{marker_prefix()}-worktree-manager.lock"
 MIN_POOL_SLOT = 1
 MAX_POOL_SLOT = 99
-ALLOWED_SHARED_LINKS = {
-    (".env", ".env"),
-    ("backend/.env", "backend/.env"),
-    ("frontend/.env.development", "frontend/.env.development"),
-    (".idea", ".idea"),
-    (".run", ".run"),
-}
+def allowed_shared_links() -> set[tuple[str, str]]:
+    try:
+        links = json.loads(os.environ.get("GEWUYOU_SHARED_LINKS", "[]"))
+    except json.JSONDecodeError as error:
+        raise WorktreeManagerError("GEWUYOU_SHARED_LINKS must be a JSON list") from error
+    if not isinstance(links, list):
+        raise WorktreeManagerError("GEWUYOU_SHARED_LINKS must be a JSON list")
+    result = set()
+    for link in links:
+        if not isinstance(link, list) or len(link) != 2 or not all(isinstance(item, str) for item in link):
+            raise WorktreeManagerError("Invalid shared link")
+        for item in link:
+            path = Path(item)
+            if path.is_absolute() or ".." in path.parts or not path.parts or ".git" in path.parts:
+                raise WorktreeManagerError("Shared links must stay within a checkout")
+        result.add(tuple(link))
+    return result
 
 
 class WorktreeManagerError(RuntimeError):
@@ -132,8 +156,20 @@ def changes(path: Path) -> int:
     return len([line for line in git(path, "status", "--porcelain").splitlines() if line])
 
 
+def pool_base(root: Path) -> str:
+    value = os.environ.get("GEWUYOU_POOL_BASE_REF")
+    if value:
+        if value.startswith("-") or any(c.isspace() for c in value):
+            raise WorktreeManagerError("Invalid pool base ref")
+        return value
+    value = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False)
+    if not value:
+        raise WorktreeManagerError("Declare worktree.base_ref or configure origin/HEAD")
+    return value
+
+
 def origin_main(root: Path) -> str:
-    return git(root, "rev-parse", "origin/main")
+    return git(root, "rev-parse", pool_base(root))
 
 
 def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
@@ -198,13 +234,13 @@ def inspect_slots(
         elif marker_head and is_ancestor(root, marker_head, current):
             kind, reason = "recoverable", "safe marker exists but worktree directory is absent"
         else:
-            kind, reason = "broken", "marker branch contains commits outside origin/main"
+            kind, reason = "broken", "marker branch contains commits outside the configured pool base"
         result.append(Slot(number, path, worktree, marker, marker_head, directory_exists, kind, reason))
     return result
 
 
 def lease_path(root: Path) -> Path:
-    return git_common_dir(root) / LEASE_FILE
+    return git_common_dir(root) / lease_file_name()
 
 
 def load_leases(root: Path) -> dict[str, dict[str, str]]:
@@ -350,7 +386,7 @@ def print_status(root: Path, as_json: bool, doctor: bool = False) -> None:
 
 @contextmanager
 def manager_lock(root: Path):
-    lock_path = git_common_dir(root) / "aruhaia-worktree-manager.lock"
+    lock_path = git_common_dir(root) / lock_file_name()
     with lock_path.open("w", encoding="utf-8") as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
@@ -373,11 +409,11 @@ def branch_exists(root: Path, branch: str) -> bool:
 
 def load_links(root: Path) -> list[dict[str, object]]:
     manifest = root / ".worktree-shared.json"
-    if not manifest.is_file():
-        manifest = Path(__file__).resolve().parents[1] / "assets/worktree-shared.json"
-    if not manifest.is_file():
-        return []
-    raw = json.loads(manifest.read_text(encoding="utf-8"))
+    if manifest.is_file():
+        raw = json.loads(manifest.read_text(encoding="utf-8"))
+    else:
+        raw = {"links": [{"source": source, "target": target, "required": False}
+                         for source, target in sorted(allowed_shared_links())]}
     links = raw.get("links", []) if isinstance(raw, dict) else None
     if not isinstance(links, list) or not all(isinstance(link, dict) for link in links):
         raise WorktreeManagerError(f"invalid shared-link manifest: {manifest}")
@@ -387,7 +423,7 @@ def load_links(root: Path) -> list[dict[str, object]]:
         source = link.get("source")
         target = link.get("target")
         pair = (source, target)
-        if not isinstance(source, str) or not isinstance(target, str) or pair not in ALLOWED_SHARED_LINKS:
+        if not isinstance(source, str) or not isinstance(target, str) or pair not in allowed_shared_links():
             raise WorktreeManagerError(f"shared resource is not allowed: {source!r} -> {target!r}")
         if link.get("required", False) is not False:
             raise WorktreeManagerError(f"shared resource must remain optional: {source}")
@@ -472,7 +508,7 @@ def sync_pool_slot(root: Path, target: Path, *, refresh_links: bool = False) -> 
         raise WorktreeManagerError(f"worktree has an active branch: {target}")
     if entry.branch is None and not is_ancestor(root, entry.head, origin_main(root)):
         raise WorktreeManagerError(f"detached worktree is not an old main baseline: {target}")
-    git(target, "switch", "-C", marker, "origin/main")
+    git(target, "switch", "-C", marker, pool_base(root))
     git(target, "branch", "--unset-upstream", check=False)
     if refresh_links:
         rebuild_links(root, target)
@@ -500,8 +536,10 @@ def recover_slot(root: Path, slot: Slot) -> Path:
 
 def acquire(root: Path, branch: str, owner: str | None) -> None:
     with manager_lock(root):
-        if ALLOWED_BRANCH.fullmatch(branch) is None:
-            raise WorktreeManagerError("branch must use an approved type and lowercase kebab-case name")
+        if branch.startswith("-") or POOL_BRANCH.fullmatch(branch) or subprocess.run(
+                ["git", "check-ref-format", "--branch", branch],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            raise WorktreeManagerError("invalid or reserved task branch")
         fetch(root)
         if branch_exists(root, branch):
             raise WorktreeManagerError(f"branch already exists locally or on origin: {branch}")
@@ -521,9 +559,9 @@ def acquire(root: Path, branch: str, owner: str | None) -> None:
                 number = first_free_slot(slots)
                 target = pool_path(root, number)
                 target.parent.mkdir(parents=True, exist_ok=True)
-                git(root, "worktree", "add", "--detach", str(target), "origin/main")
+                git(root, "worktree", "add", "--detach", str(target), pool_base(root))
         sync_pool_slot(root, target)
-        git(target, "switch", "-c", branch, "origin/main")
+        git(target, "switch", "-c", branch, pool_base(root))
         number = pool_slot(root, target)
         if number is None:
             raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
@@ -576,9 +614,9 @@ def release(root: Path, target: Path, confirmation: str | None) -> None:
         if lease is None:
             print("- lifecycle: legacy-untracked")
         print("- commits:")
-        print(git(target, "log", "--oneline", f"origin/main..{branch}") or "  - none")
+        print(git(target, "log", "--oneline", f"{pool_base(root)}..{branch}") or "  - none")
         print("- diff_stat:")
-        print(git(target, "diff", "--stat", f"origin/main...{branch}") or "  - none")
+        print(git(target, "diff", "--stat", f"{pool_base(root)}...{branch}") or "  - none")
         if confirmation is None:
             print("Awaiting developer integration confirmation; no worktree state changed.")
             return
@@ -586,7 +624,7 @@ def release(root: Path, target: Path, confirmation: str | None) -> None:
         git(root, "rev-parse", "--verify", confirmation)
         if not is_ancestor(root, branch, confirmation):
             raise WorktreeManagerError(f"confirmation ref does not contain task branch: {branch} -> {confirmation}")
-        git(target, "switch", "-C", pool_branch(slot.number), "origin/main")
+        git(target, "switch", "-C", pool_branch(slot.number), pool_base(root))
         git(target, "branch", "--unset-upstream", check=False)
         apply_links(root, target)
         git(root, "branch", "-D", branch)
@@ -657,7 +695,7 @@ def relocate(root: Path, confirmed: bool) -> None:
             if changes(item.path):
                 raise WorktreeManagerError(f"legacy pool worktree must be clean: {item.path}")
             if not at_main_baseline(item, root):
-                raise WorktreeManagerError(f"legacy pool worktree is not at origin/main: {item.path}")
+                raise WorktreeManagerError(f"legacy pool worktree is not at the configured pool base: {item.path}")
             target = pool_path(root, legacy_pool_slot(root, item.path) or 0)
             if target.exists() or target.is_symlink():
                 raise WorktreeManagerError(f"relocation destination already exists: {target}")
@@ -715,12 +753,17 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
+        if not os.environ.get("GEWUYOU_MARKER_PREFIX"):
+            raise WorktreeManagerError("Select an adapter marker namespace before managing an existing pool")
         target = args.repo_dir or os.environ.get("GEWUYOU_PROJECT_ROOT")
         if not target:
             raise WorktreeManagerError("--repo-dir or GEWUYOU_PROJECT_ROOT is required")
-        selected = Path(target).resolve()
-        if not selected.is_dir() or not (selected / "Justfile").is_file():
-            raise WorktreeManagerError("Target must be an Aruhaia checkout, not the harness")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+        from workspace import resolve_project
+        try:
+            selected = resolve_project(target)
+        except (OSError, ValueError) as error:
+            raise WorktreeManagerError(str(error)) from error
         root = repo_root(selected)
         if args.command == "status":
             print_status(root, args.json)

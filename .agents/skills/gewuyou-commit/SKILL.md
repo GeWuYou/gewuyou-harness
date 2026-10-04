@@ -1,39 +1,8 @@
 ---
 name: gewuyou-commit
-description: Create safe, logically scoped commits for Aruhaia after explicit commit authorization. Use when committing the current validated task slice without bundling unrelated or later-arriving changes.
+description: Create a scoped commit when the user authorizes committing changes.
 ---
 
-# Aruhaia Commit
+# Commit
 
-Commit only when the user explicitly asks for it or an authorized Aruhaia closeout workflow delegates that exact action. Root `AGENTS.md` remains authoritative for ownership and validation. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
-
-
-## Freeze The Authorized Scope
-
-1. Capture `git status --short`, `git diff --name-status`, and `git diff --cached --name-status` before staging.
-2. Treat that initial inventory as the upper boundary. Later-arriving paths are not authorized by the original request.
-3. Classify each path as task-owned, pre-existing user-owned, or ambiguous. Stop if mixed ownership cannot be separated by exact paths or reliable hunks.
-4. Group the owned inventory into independently meaningful, independently validated slices. Do not combine unrelated changes merely to empty the worktree.
-
-Read Git status columns precisely: `M ` is staged and ` M` is unstaged. IDE selections are not staging evidence.
-
-## Validate And Commit
-
-Use agent validation (`docs/development/agent-validation.md` in the target project) for gate selection and equivalent fallbacks. Reuse evidence for unchanged relevant code/configuration/dependencies; do not rerun successful suites merely to prepare a commit or install another task runner. When the HTTP contract changes, verify generated artifacts came from `openapi/openapi.yaml`.
-
-After exact staging, inspect the staged inventory and intended slice. Check the installed hook profile with `git config --get core.hooksPath`: the project’s light profile runs fast staged-text checks, while its standard profile runs the isolated `just check-staged` checks. Follow the target project AGENTS.md and validation guide rather than assuming a profile. Do not manually duplicate the checks a hook will run, or run full suites solely to prepare a commit. Reuse valid evidence; local completion does not establish CI or merge readiness.
-
-Stage exact owned paths or hunks for one slice. Before each commit, inspect `git diff --cached --name-status` and `git diff --cached`; never use `git add -A` or `git add .` unless the frozen inventory is wholly owned, still unchanged in membership, and intentionally forms one slice.
-
-Agent-authored ordinary commits must use:
-
-```text
-<type>(<scope>): <English summary>
-
-- concrete change or behavior
-- validation or important implementation detail
-```
-
-Allowed types are `feat`, `feature`, `fix`, `refactor`, `docs`, `chore`, `build`, and `ci`. Prefer `feat` for new feature commits; accept existing `feature` usage for compatibility. The scope is required. A normal agent commit must contain a real multiline body with at least one truthful `- ` bullet; do not pass literal `\n` text.
-
-After each commit, re-check status and continue only through the frozen, validated slices. Report titles/SHAs, material scope, validation evidence, and excluded changes. Follow the shared failure-repair policy for safe local hook failures; stop on ambiguous ownership, missing feasible validation, or changes outside that policy. Existing commit authorization remains valid within the same target, scope, and risk.
+Inspect the selected repository's instructions, branch, staged inventory and current changes. Stage only task-owned paths or hunks. Preserve unrelated work and existing commit authorization. Use the repository's message format and installed hooks; reuse still-valid validation evidence and do not pre-run hooks redundantly. Commit only the reviewed staged scope. A local commit does not establish CI success or authorize pushing.

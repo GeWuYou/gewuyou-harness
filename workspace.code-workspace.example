@@ -1,0 +1,22 @@
+{
+  "folders": [
+    { "name": "member-one", "path": "../member-one" },
+    { "name": "member-two", "path": "../member-two" },
+    { "name": "harness", "path": "." }
+  ],
+  "settings": {
+    "terminal.integrated.cwd": "${workspaceFolder:member-one}",
+    "files.exclude": {
+      "**/.git": true,
+      "**/node_modules": true,
+      "**/target": true,
+      "**/build": true
+    },
+    "files.watcherExclude": {
+      "**/.git/**": true,
+      "**/node_modules/**": true,
+      "**/target/**": true,
+      "**/build/**": true
+    }
+  }
+}
