@@ -66,6 +66,22 @@ files, skills, source, or architecture documents.
 
 ## Local maintenance
 
+During iteration, implement and inspect the requested effect. Routine automated
+test updates, check plans and gates wait until commit preparation or explicit
+validation; minimal tests needed to diagnose a concrete problem may run sooner.
+Preview startup, necessary compilation and code generation remain implementation
+work. [AGENTS.md](AGENTS.md#iteration-and-commit-preparation) defines the phase
+boundaries; the selected repository owns the tests and acceptance requirements.
+
+At commit preparation, review the accumulated task diff and affected consumers,
+add/update meaningful tests, run scoped checks and repair task-caused failures.
+Reuse sufficient existing coverage and valid results. A preparation-only request
+does not stage or commit; later push/PR requests do not by themselves justify
+rerunning checks. CI still owns full acceptance.
+
+For harness changes, run the maintenance checks at commit preparation or explicit
+validation (reuse an existing environment when available):
+
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
@@ -74,6 +90,31 @@ python3 -m venv .venv
 
 The `.local/` directory, virtual environments, credentials, and runtime logs
 are ignored. No user-level skill installation is required.
+
+### Workflow acceptance and measurement
+
+When preparing workflow/skill changes for commit, validate changed skills with
+skill-creator's `quick_validate.py`, run the harness checks above, validate changed
+adapter manifests, and use member-owned scoped checks for changed project rules.
+Structural checks do not prove agent behavior. Review these representative cases
+against the instructions, then record actual behavior when exercising the workflow:
+
+| Request or state | Expected behavior |
+| --- | --- |
+| Several rounds of feature, fix, optimization or refactor work | Show the changed effect; no routine test updates, check plans or gates |
+| A concrete bug needs a diagnostic test | Explain the question and run the smallest useful test; no automatic acceptance sweep |
+| Commit accumulated changes | Review all task-owned changes and consumers, update necessary tests, run scoped checks, then commit the reviewed scope |
+| Prepare only, or express satisfaction | Preparation stops before staging/committing; satisfaction alone triggers neither |
+| Existing tests are sufficient, or a later push/PR uses unchanged inputs | Reuse coverage/evidence without mechanical test additions or repeated checks |
+| Unrelated changes or partial staging | Preserve unrelated work; do not use mismatched working-tree evidence for the proposed commit |
+| Missing dependencies, failed checks or no matching tests | Report the concrete failure/gap; do not manufacture a pass |
+| Explicit test, validation or failing-test repair request | Perform the requested work immediately within its scope |
+
+For representative real tasks, compare similar before/after cases using time to
+viewable effect per iteration, repeated check count, commit-preparation duration
+and CI regressions. Keep task observations in the conversation or an ignored
+`.local/` note, with scope and environment differences; do not invent a baseline
+or claim an unmeasured speedup. Include preparation rework in the comparison.
 
 ## Adapter contract and maintenance boundaries
 

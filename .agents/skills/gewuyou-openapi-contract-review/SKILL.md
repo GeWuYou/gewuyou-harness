@@ -20,6 +20,6 @@ Scope the review to affected operations and consumers. Ordinary consumer refacto
 
 Treat removed or renamed operations and properties, stricter validation, new required inputs, narrowed enums, changed nullability, and changed response meaning as potentially breaking. Additions are safe only when existing consumers can ignore or tolerate them.
 
-For authorized contract changes, use the selected member's adapter-declared generation and compatibility checks. Syntax parsing alone is not semantic validation.
+For authorized contract changes, use the selected member's adapter-declared generation entrypoint when needed for implementation. Routine compatibility and generated-freshness gates belong to commit preparation or explicit validation; a requested compatibility audit or concrete diagnosis may run focused checks immediately. Syntax parsing alone is not semantic validation.
 
 Report concrete findings and affected consumers, validation evidence, and unresolved compatibility decisions.

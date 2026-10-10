@@ -34,6 +34,29 @@ checkout; the parent agent integrates and verifies cross-boundary behavior.
 The three multi-agent protocol skills are explicit advanced workflows. They are
 not prerequisites for ordinary parallel work and must not be loaded implicitly.
 
+## Iteration and commit preparation
+
+- Features, fixes, optimizations and refactors default to implementation and
+  observable feedback. Do not routinely add/update automated tests or run check
+  plans and gates at the end of each iteration. Report what was observed and
+  what remains unverified; a preview is not acceptance.
+- A minimal test or probe may run when it directly diagnoses the current
+  problem; state its purpose and keep it bounded. Preview startup, necessary
+  compilation and code generation may proceed as implementation work. Explicit
+  requests for tests, validation or failing-test repair take precedence.
+- A request to commit includes preparing the accumulated task-owned changes:
+  review the full diff and affected consumers, add/update meaningful tests,
+  run repository-owned scoped checks and repair task-caused failures. Reuse
+  sufficient existing coverage and still-valid results. Do not weaken checks.
+- "Prepare for commit" stops after preparation; satisfaction alone does not
+  authorize a commit. Stage and commit only the authorized scope. Ensure test
+  evidence applies to the staged content, including partial staging; report a
+  concrete blocker when it cannot be established, without staging unrelated work.
+- Keep deferred validation with the task, including a short handoff note when
+  needed; reconstruct it from the actual diff on resumption. Do not treat it as
+  indefinite test debt. Push/PR steps reuse valid evidence rather than rerunning
+  checks just because the phase changed. Full acceptance remains in repository CI.
+
 ## Core safety
 
 - Keep personal skills repo-scoped; never install them globally or inject them
@@ -47,7 +70,10 @@ not prerequisites for ordinary parallel work and must not be loaded implicitly.
 
 ## Validation
 
-Run `python3 scripts/check.py` after harness changes. Run the selected adapter's
-manifest checks and the member repository's own validation through its declared
-entrypoints. A member must remain independently usable when the harness or
-adapter is absent.
+At commit preparation or explicit validation, run `python3 scripts/check.py` for
+harness changes and the manifest checks for changed adapters. Validate changed
+skills with skill-creator's `quick_validate.py` and review representative task
+behavior; structural validation is not behavioral or performance evidence.
+Run the member repository's scoped validation through its declared entrypoints.
+Report missing prerequisites and failed checks without presenting them as a pass.
+A member must remain independently usable when the harness or adapter is absent.
