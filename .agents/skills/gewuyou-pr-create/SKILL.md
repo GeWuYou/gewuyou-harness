@@ -11,7 +11,7 @@ Use this skill only when the user requests PR creation, reconciliation, or diagn
 ## Prepare Evidence
 
 1. Inspect the branch, upstream, status, merge-base diff, commits, changed modules, the member root `AGENTS.md`, relevant repository documentation, and actual validation results.
-2. Require a pushed branch following the repository's naming policy. Detached HEAD and the repository default branch are rejected. The base comes from an explicit override, adapter mapping, or repository default.
+2. Require a pushed branch following the repository's naming policy. Apply [Push's branch-name preflight](../gewuyou-push/SKILL.md#branch-name-before-publication) before an authorized preparatory push: preserve a branch with an open PR, otherwise correct a stale task name before publication. If push is not authorized, report the prerequisite rather than pushing implicitly. Detached HEAD and the repository default branch are rejected. The base comes from an explicit override, adapter mapping, or repository default.
 3. Determine the committed scope from the current branch's commits relative to the selected PR base and its merge-base diff. Exclude uncommitted changes and unrelated history. Complete the issue workflow below before finalizing the PR description.
 
 ## Resolve Issues Before Creating The PR

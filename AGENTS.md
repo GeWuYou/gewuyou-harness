@@ -59,6 +59,11 @@ not prerequisites for ordinary parallel work and must not be loaded implicitly.
 
 ## PR issue linkage
 
+Before pushing, including before PR creation, follow the branch-name preflight
+in `.agents/skills/gewuyou-push/SKILL.md`: keep the source branch of an existing
+open PR; otherwise check the complete publication scope and rename stale task
+branches safely before publishing.
+
 When asked to create a PR, inspect related remote issues, reuse matching issues,
 and create issues for uncovered committed work using the target repository's
 issue templates and rules. Include closing references only for issues fully
