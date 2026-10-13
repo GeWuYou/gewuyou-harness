@@ -57,6 +57,17 @@ not prerequisites for ordinary parallel work and must not be loaded implicitly.
   indefinite test debt. Push/PR steps reuse valid evidence rather than rerunning
   checks just because the phase changed. Full acceptance remains in repository CI.
 
+## PR issue linkage
+
+When asked to create a PR, inspect related remote issues, reuse matching issues,
+and create issues for uncovered committed work using the target repository's
+issue templates and rules. Include closing references only for issues fully
+resolved by the PR. Try to assign reused and new issues to the remote user
+identified by local Git information; skip and report unresolved identities or
+assignment failures. These issue operations are part of the PR creation request,
+subject to explicit read-only, preview, or no-issue-creation constraints.
+Follow the detailed workflow in `.agents/skills/gewuyou-pr-create/SKILL.md`.
+
 ## Core safety
 
 - Keep personal skills repo-scoped; never install them globally or inject them
