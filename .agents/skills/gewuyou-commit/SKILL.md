@@ -5,6 +5,10 @@ description: Prepare accumulated task changes for a commit, or create a scoped c
 
 # Commit
 
+If the member provides structured execution reports, use them to distinguish
+passed checks, gaps and interrupted runs. Compare their input bindings before
+reusing evidence; a working-tree report never certifies different staged content.
+
 Use the selected repository's instructions and validation entrypoints. A commit
 request includes necessary test updates, scoped checks and repair of task-caused
 failures. A preparation-only request stops before staging or committing; user

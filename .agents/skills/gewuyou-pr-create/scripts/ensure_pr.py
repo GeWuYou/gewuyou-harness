@@ -111,9 +111,9 @@ def get_head_subject() -> str:
     return run_command(["git", "log", "-1", "--pretty=%s"])
 
 
-def choose_base_branch(base_override: str | None) -> str:
-    """Use the Test integration branch unless the caller explicitly overrides it."""
-    return base_override or DEFAULT_BASE_BRANCH or get_repo_info()["default_branch"]
+def choose_base_branch(base_override: str | None, existing_base: str | None = None) -> str:
+    """Preserve an existing PR target unless explicitly overridden."""
+    return base_override or existing_base or DEFAULT_BASE_BRANCH or get_repo_info()["default_branch"]
 
 
 def load_description_file(path: str) -> str:
@@ -175,7 +175,27 @@ def branch_has_protection(repo_info: dict[str, Any], branch: str) -> bool:
 
 
 def get_open_pull_requests(branch: str) -> list[dict[str, Any]]:
-    payload = run_tea_json(f"/repos/{get_repository_slug()}/pulls?state=open&head={branch}")
+    repository = get_repository_slug()
+    payload, seen = [], set()
+    for page in range(1, 10001):
+        items = run_tea_json(f"/repos/{repository}/pulls?state=open&limit=50&page={page}")
+        if not isinstance(items, list):
+            raise PrCreateError('Invalid PR inventory response')
+        if not items:
+            break
+        signature = json.dumps(items, sort_keys=True)
+        if signature in seen:
+            raise PrCreateError('PR pagination repeated; inventory is incomplete')
+        seen.add(signature)
+        for item in items:
+            source = item.get('head') or {}
+            source_repo = source.get('repo') or {}
+            if not source.get('ref') or not source_repo.get('full_name') or not (item.get('base') or {}).get('ref'):
+                raise PrCreateError('PR source identity is unavailable; inspect the remote before publication')
+            if source['ref'] == branch and source_repo['full_name'].casefold() == repository.casefold():
+                payload.append(item)
+    else:
+        raise PrCreateError('PR inventory exceeded its bounded pagination limit')
     return [
         {
             "number": item["number"],
@@ -377,6 +397,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--json-output", help="Write the JSON result to a file.")
+    parser.add_argument('--issue-plan', help='Reviewed issue plan; same dry-run flag guards issue and PR writes')
+    parser.add_argument('--issue-result', help='Durable issue journal outside the selected repository')
     return parser.parse_args()
 
 
@@ -414,6 +436,8 @@ def main() -> int:
         except (OSError, ValueError) as error:
             raise PrCreateError(str(error)) from error
         os.chdir(selected)
+        if args.enable_auto_merge:
+            raise PrCreateError('Auto-merge is unsupported; rejected before any issue or PR mutation.')
         branch = get_current_branch()
         status_lines = get_status_lines()
         repo_info = get_repo_info()
@@ -428,6 +452,10 @@ def main() -> int:
             raise PrCreateError(
                 f"Current branch '{branch}' pushes to '{upstream_branch}', which is not supported for PR creation.",
             )
+        remote_source = run_command(['git', 'ls-remote', '--exit-code', 'origin', 'refs/heads/' + branch]).splitlines()
+        local_head = run_command(['git', 'rev-parse', 'HEAD'])
+        if len(remote_source) != 1 or remote_source[0].split()[0] != local_head:
+            raise PrCreateError('Origin source SHA differs from local HEAD; complete the authorized push before PR writes.')
         base_branch = choose_base_branch(args.base)
         existing_prs = get_open_pull_requests(branch)
         if len(existing_prs) > 1:
@@ -436,7 +464,30 @@ def main() -> int:
                 diagnostics=[f"Matched PR numbers: {', '.join(str(pr['number']) for pr in existing_prs)}"],
             )
 
+        if existing_prs:
+            base_branch = choose_base_branch(args.base, existing_prs[0]['baseRefName'])
+
         description = load_description_file(args.description_file)
+        # Validate existing managed regions before any optional issue creation.
+        merge_body(existing_prs[0]['body'] if existing_prs else '',
+                   render_description_block(description),
+                   render_managed_block(head_branch=branch, base_branch=base_branch,
+                                        repo_info=repo_info, diagnostics=[]))
+        issue_result = None
+        if args.issue_plan:
+            from publication import Gitea, reconcile, Blocked
+            if not args.dry_run and not args.issue_result:
+                raise PrCreateError('--issue-result is required for reconciled issue writes')
+            if args.issue_result and Path(args.issue_result).resolve().is_relative_to(selected):
+                raise PrCreateError('Keep the issue journal outside the selected repository')
+            try:
+                issue_plan = json.loads(Path(args.issue_plan).read_text())
+                issue_plan['base'] = base_branch
+                issue_result = reconcile(selected, Gitea(selected), issue_plan, args.dry_run, args.issue_result)
+            except (Blocked, OSError, ValueError) as error:
+                raise PrCreateError(str(error)) from error
+            references = [item['reference'] for item in issue_result['issues'] if item.get('reference')]
+            description += ''.join('\n\n' + ref for ref in references if ref not in description.splitlines())
         diagnostics: list[str] = []
         action = "dry_run" if args.dry_run else "created"
         pr: dict[str, Any] | None = None
@@ -524,6 +575,8 @@ def main() -> int:
             diagnostics=diagnostics,
             status_lines=status_lines,
         )
+        if issue_result is not None:
+            result['issues'] = issue_result
         maybe_write_json(args.json_output, result)
         if args.format == "json":
             print(json.dumps(result, indent=2, ensure_ascii=False))

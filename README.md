@@ -53,6 +53,12 @@ Git members: model their commands as capabilities of the same member.
 
 ## Agent context
 
+See [architecture and maintenance](ARCHITECTURE.md). `workspace context --compact`
+shows the selected member's branch, dirty state and capability names. `workspace
+doctor` emits stable diagnostic codes and recovery suggestions without executing
+capabilities. A ready doctor result proves only local routing prerequisites,
+not running services or passing checks.
+
 Start the agent from this harness when personal workflow skills are needed. At the start of a product task, run
 `python3 scripts/harness.py workspace context` once. The local default removes
 the need to repeat a path in each prompt. Override the workspace/member or set `GEWUYOU_WORKSPACE` and

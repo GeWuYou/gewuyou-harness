@@ -9,6 +9,7 @@ import sys
 
 from workspace import (ROOT, head, load_workspace, member_for, local_config,
                        validate_manifest, contained)
+from diagnostics import compact_context, diagnose, finding
 
 def environment(ws, member):
     env={key:value for key,value in os.environ.items() if not key.startswith("GEWUYOU_")}
@@ -54,6 +55,8 @@ def parser():
     for name in ("doctor","context"):
         p=work.add_parser(name); p.add_argument("workspace",nargs="?")
         p.add_argument("--member")
+        if name == "context":
+            p.add_argument("--compact", action="store_true")
     p=commands.add_parser("validate")
     p.add_argument("adapter",type=Path)
     p=commands.add_parser("run")
@@ -81,7 +84,13 @@ def main():
         ws=load_workspace(args.workspace)
         if args.operation=="workspace":
             selected=member_for(ws,args.member).name if args.member else None
-            print(json.dumps(context(ws,selected),indent=2))
+            if args.action == "doctor":
+                report = diagnose(ws, selected)
+                print(json.dumps(report, indent=2))
+                return 0 if report['status'] == 'ready' else 2
+            result = (compact_context(ws, member_for(ws, args.member).name)
+                      if args.compact else context(ws, selected))
+            print(json.dumps(result,indent=2))
             return 0
         if args.operation=="editor":
             folder=ROOT/".local"
@@ -117,6 +126,11 @@ def main():
         if not command: raise ValueError("provide --capability or a command after --")
         return execute(ws,member_for(ws,args.member),command,dry_run=args.dry_run)
     except (ValueError,OSError,subprocess.CalledProcessError) as error:
+        if args.operation == 'workspace' and args.action == 'doctor':
+            print(json.dumps({'schema': 1, 'status': 'blocked', 'findings': [finding(
+                'WORKSPACE_INVALID', args.workspace or '(selected workspace)', 'missing', str(error),
+                'Repair the local binding or adapter; no alternative checkout was selected.')]}, indent=2))
+            return 2
         print(f"harness: {error}",file=sys.stderr)
         return 2
 

@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Explicit offline workflow measurement and command-event grading; never launches agents."""
+import argparse
+import json
+from pathlib import Path
+import re
+import statistics
+
+METRICS = ('first_feedback_seconds', 'elapsed_seconds', 'human_corrections',
+           'repeated_reads', 'repeated_checks', 'preparation_rework_seconds')
+
+
+def compare(samples):
+    groups = {}
+    for sample in samples:
+        key = (sample['case'], sample['model'], sample['environment'])
+        variant = sample['variant']
+        if variant not in {'before', 'after'}:
+            raise ValueError('variant must be before or after')
+        groups.setdefault(key, {}).setdefault(variant, []).append(sample)
+    output = []
+    for key, variants in groups.items():
+        result = dict(zip(('case', 'model', 'environment'), key), status='unmeasured', metrics={})
+        if any(s.get('passed') is False for rows in variants.values() for s in rows):
+            result['status'] = 'failed_cases'
+            output.append(result)
+            continue
+        complete = all(len(variants.get(v, [])) == 3 and len({s['repetition'] for s in variants[v]}) == 3
+                       and all(s.get('passed') is True for s in variants[v])
+                       for v in ('before', 'after'))
+        if complete:
+            for metric in METRICS:
+                values = {v: [s.get(metric) for s in variants[v]] for v in ('before', 'after')}
+                if all(type(x) in (float, int) and x >= 0 for vs in values.values() for x in vs):
+                    medians = {v: statistics.median(values[v]) for v in values}
+                    result['metrics'][metric] = {**medians, 'delta': medians['after'] - medians['before']}
+            result['status'] = 'measured' if len(result['metrics']) == len(METRICS) else 'incomplete'
+        output.append(result)
+    return output
+
+
+def grade(events, rules):
+    commands = [event['item']['command'] for event in events
+                if event.get('type') == 'item.completed' and event.get('item', {}).get('type') == 'command_execution']
+    findings = []
+    for pattern in rules.get('forbidden_commands', []):
+        if any(re.search(pattern, c) for c in commands):
+            findings.append({'kind': 'forbidden_command', 'pattern': pattern})
+    for pattern in rules.get('required_commands', []):
+        if not any(re.search(pattern, c) for c in commands):
+            findings.append({'kind': 'missing_command', 'pattern': pattern})
+    if not commands:
+        findings.append({'kind': 'no_command_evidence'})
+    return {'status': 'failed' if findings else 'passed', 'findings': findings,
+            'commands_observed': len(commands),
+            'notice': 'Command evidence only; review filesystem/remote-stub outcomes and human corrections separately.'}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mode', choices=('compare', 'grade'))
+    parser.add_argument('input', type=Path, help='JSONL observations or codex exec --json trace')
+    parser.add_argument('--rules', type=Path)
+    args = parser.parse_args()
+    try:
+        rows = [json.loads(line) for line in args.input.read_text().splitlines() if line.strip()]
+        if args.mode == 'grade' and not args.rules:
+            parser.error('grade requires --rules')
+        result = compare(rows) if args.mode == 'compare' else grade(rows, json.loads(args.rules.read_text()))
+        print(json.dumps(result, indent=2))
+        return int(args.mode == 'grade' and result['status'] != 'passed')
+    except (ValueError, KeyError, OSError) as error:
+        parser.error(str(error))
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

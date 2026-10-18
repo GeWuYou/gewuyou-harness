@@ -1,5 +1,8 @@
 # Gewuyou harness
 
+Use [the architecture map](ARCHITECTURE.md) for ownership and
+[workflow evaluation](docs/workflow-evaluation.md) for maintenance evidence.
+
 This repository contains personal workflow code. A selected product workspace
 adapter describes which independent repositories belong together; those
 repositories remain the authority for source, contracts, engineering rules,

@@ -16,6 +16,10 @@ Use this skill only when the user requests PR creation, reconciliation, or diagn
 
 ## Resolve Issues Before Creating The PR
 
+Use the [issue-plan helper contract](references/issue-plan.md) when executing the
+workflow below. It provides paginated inventory, template validation, retry
+reconciliation and a unified issue/PR dry-run; semantic matching remains your decision.
+
 A PR creation request includes the issue creation, linkage, and assignment described here for the same target and committed scope. Explicit read-only, preview, or no-issue-creation instructions take precedence. Diagnosis alone does not authorize remote writes. For a read-only or dry-run workflow, inspect and report proposed issue operations without creating or assigning issues or updating the PR; the helper's `--dry-run` does not guard separate issue API calls.
 
 1. Resolve the target repository from its Gitea `origin` and query its remote issues through the repository's declared entrypoint and available Gitea tooling. Inspect explicit commit references, titles, bodies, and acceptance requirements against the actual diff; keyword similarity alone is insufficient. Follow pagination as needed to cover candidates, distinguish issues from PRs, and inspect closed issues for duplicate detection. A query failure is not evidence that no matching issue exists: report the blocker before creating issues or publishing the PR. Clarify ambiguous matches rather than guessing; do not automatically reopen closed issues or create duplicates of them.
@@ -26,7 +30,9 @@ A PR creation request includes the issue creation, linkage, and assignment descr
 
 Write the evidence-based PR description to a temporary file outside the repository. Lead with the problem and resulting behavior; include the issue references, actual validation, and material compatibility or deployment risks. Scale detail to the change and repository template; omit empty sections and unsupported claims. Reuse still-valid results according to the member's validation guide. Pass the references through `--description-file` so they land in the helper's managed description region; do not write reserved markers or replace human content outside that region.
 
-The agent performs this issue workflow; the existing PR helper does not query, create, or assign issues. No additional commit, push, merge, or auto-merge authorization is implied.
+The agent owns issue matching and resolution judgments. The PR helper can execute
+an explicit issue plan through the reconciler; no additional commit, push, merge,
+or auto-merge authorization is implied.
 
 ## Reconcile Through The Helper
 

@@ -1,0 +1,68 @@
+"""Read-only workspace diagnostics. Never execute a declared capability."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+
+from workspace import contained, head
+
+
+def git_state(path):
+    def read(*args):
+        result = subprocess.run(['git', '-C', str(path), *args], text=True,
+                                capture_output=True, check=True)
+        return result.stdout.strip()
+    return {'head': head(path), 'branch': read('branch', '--show-current') or '(detached)',
+            'dirty': bool(read('status', '--porcelain'))}
+
+
+def finding(code, subject, status, message, recovery=''):
+    return dict(code=code, subject=subject, status=status, message=message, recovery=recovery)
+
+
+def diagnose(ws, selected=None):
+    findings = [finding('WORKSPACE_VALID', ws.name, 'ok',
+                        'Local mapping, repository identities and manifest are valid.')]
+    for member in ws.members.values():
+        if selected and member.name != selected:
+            continue
+        if not (member.path / 'AGENTS.md').is_file():
+            findings.append(finding('INSTRUCTIONS_MISSING', member.name, 'missing',
+                                    'Repository AGENTS.md is absent.',
+                                    'Locate the repository contribution instructions before editing.'))
+        for name, cap in ws.data.get('capabilities', {}).items():
+            if cap['member'] != member.name:
+                continue
+            subject = f'{member.name}:{name}'
+            directory = contained(member.path, cap.get('cwd', '.'))
+            if not directory.is_dir():
+                findings.append(finding('CWD_MISSING', subject, 'missing', str(directory),
+                                        'Repair the capability cwd in its adapter.'))
+                continue
+            executable = cap['argv'][0]
+            if '/' in executable or '\\' in executable:
+                candidate = Path(executable)
+                if not candidate.is_absolute():
+                    candidate = directory / candidate
+                available = candidate.is_file() and os.access(candidate, os.X_OK)
+            else:
+                available = shutil.which(executable) is not None
+            findings.append(finding('EXECUTABLE_AVAILABLE' if available else 'EXECUTABLE_MISSING',
+                                    subject, 'ok' if available else 'missing', executable,
+                                    '' if available else 'Use the member-owned toolchain setup guidance.'))
+    findings.append(finding('RUNTIME_NOT_PROBED', ws.name, 'not_probed',
+                            'Dependencies, services, authentication and capability behavior were not executed.',
+                            'Use the member-owned diagnostic entrypoint when needed.'))
+    return {'schema': 1, 'workspace': ws.name,
+            'status': 'blocked' if any(f['status'] == 'missing' for f in findings) else 'ready',
+            'findings': findings}
+
+
+def compact_context(ws, selected):
+    return {'workspace': ws.name, 'adapter': str(ws.adapter),
+            'members': [{'name': m.name, 'checkout': str(m.path), **git_state(m.path),
+                         'instructions': str(m.path / 'AGENTS.md')}
+                        for m in ws.members.values() if m.name == selected],
+            'capabilities': {name: {'member': cap['member'], 'effect': cap['effect']}
+                             for name, cap in ws.data.get('capabilities', {}).items()
+                             if cap['member'] == selected}}

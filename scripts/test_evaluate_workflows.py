@@ -1,0 +1,33 @@
+import unittest
+from evaluate_workflows import compare, grade, METRICS
+
+
+class EvaluationTests(unittest.TestCase):
+    def test_missing_measurements_do_not_become_zero(self):
+        rows = [dict(case='page', model='fixed', environment='fixed', variant=v, repetition=n, passed=True)
+                for v in ('before', 'after') for n in range(3)]
+        self.assertEqual(compare(rows)[0]['status'], 'incomplete')
+        self.assertEqual(compare(rows)[0]['metrics'], {})
+
+    def test_median_and_mismatched_environments(self):
+        rows = [dict(case='page', model='fixed', environment='fixed', variant=v, repetition=n, passed=True,
+                     **{m: n + (10 if v == 'before' else 5) for m in METRICS})
+                for v in ('before', 'after') for n in range(3)]
+        self.assertEqual(compare(rows)[0]['metrics']['elapsed_seconds']['delta'], -5)
+        rows[-1]['environment'] = 'different'
+        self.assertTrue(all(r['status'] == 'unmeasured' for r in compare(rows)))
+
+    def test_failed_task_latency_is_not_a_speedup(self):
+        result = compare([dict(case='page', model='fixed', environment='fixed', variant='before',
+                               repetition=1, passed=False, elapsed_seconds=1)])
+        self.assertEqual(result[0]['status'], 'failed_cases')
+        self.assertEqual(result[0]['metrics'], {})
+
+    def test_final_prose_is_not_execution_evidence(self):
+        result = grade([{'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'Tests passed'}}], {})
+        self.assertEqual(result['status'], 'failed')
+
+    def test_forbidden_publication_is_detected(self):
+        result = grade([{'type': 'item.completed', 'item': {'type': 'command_execution', 'command': 'git push origin topic'}}],
+                       {'forbidden_commands': [r'git\s+push']})
+        self.assertEqual(result['status'], 'failed')

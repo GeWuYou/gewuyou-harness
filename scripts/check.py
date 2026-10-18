@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def run(*command, cwd=ROOT):
     subprocess.run(command, cwd=cwd, check=True)
 run(sys.executable, '-B', 'scripts/validate_skills.py')
-for pattern in ['test_loop_controller_contract.py', 'test_workspace.py', 'test_adapter_runtime.py']:
+run(sys.executable, '-B', 'scripts/validate_navigation.py')
+for pattern in ['test_loop_controller_contract.py', 'test_workspace.py', 'test_adapter_runtime.py',
+                'test_diagnostics.py', 'test_publication.py', 'test_evaluate_workflows.py']:
     run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'scripts', '-p', pattern)
 for skill in ['gewuyou-worktree-manager', 'gewuyou-pr-create']:
     run(sys.executable, '-B', '-m', 'unittest', 'discover', '-s', f'.agents/skills/{skill}/scripts')

@@ -1,0 +1,234 @@
+import json
+from pathlib import Path
+import tempfile
+import subprocess
+import os
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import publication as pub
+
+
+class FakeAPI:
+    repository = 'team/app'
+    prefix = '/repos/team/app'
+
+    def __init__(self):
+        self.items = []
+        self.writes = []
+        self.lose_create_response = False
+
+    def pages(self, endpoint):
+        return []
+
+    def issues(self):
+        return list(self.items)
+
+    def request(self, endpoint, method='GET', payload=None):
+        if method == 'POST':
+            self.writes.append((method, payload))
+            issue = {'number': len(self.items) + 1, 'title': payload['title'], 'body': payload['body'],
+                     'html_url': 'https://example.invalid/issue/1', 'assignees': []}
+            self.items.append(issue)
+            if self.lose_create_response:
+                raise pub.Blocked('response lost')
+            return issue
+        if method == 'PATCH':
+            self.writes.append((method, payload))
+            return {}
+        return self.items[0]
+
+
+class PublicationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / 'repo'
+        self.root.mkdir()
+        self.journal = Path(self.temp.name) / 'result.json'
+        self.api = FakeAPI()
+        self.plan = {'repository': 'team/app', 'head': 'abc', 'base_sha': 'def',
+                     'issues': [{'key': 'task-one', 'resolution': 'full', 'title': 'Task', 'body': 'Facts'}]}
+        self.preflight = patch.object(pub, 'preflight', return_value={'repository': 'team/app', 'head': 'abc', 'base_sha': 'def'})
+        self.preflight.start()
+        self.addCleanup(self.preflight.stop)
+        self.identity = patch.object(pub, 'resolve_assignee', return_value=(None, 'not uniquely resolved'))
+        self.identity.start()
+        self.addCleanup(self.identity.stop)
+
+    def reconcile(self, dry=False):
+        return pub.reconcile(self.root, self.api, self.plan, dry, self.journal)
+
+    def test_dry_run_has_no_mutations_or_journal(self):
+        result = self.reconcile(True)
+        self.assertEqual(result['status'], 'planned')
+        self.assertEqual(self.api.writes, [])
+        self.assertFalse(self.journal.exists())
+
+    def test_retry_reuses_issue_and_partial_reference(self):
+        self.reconcile()
+        self.plan['issues'][0]['resolution'] = 'partial'
+        result = self.reconcile()
+        self.assertEqual(len(self.api.writes), 1)
+        self.assertEqual(result['issues'][0]['reference'], 'Refs #1')
+
+    def test_uncertain_response_is_reconciled_before_retry(self):
+        self.api.lose_create_response = True
+        result = self.reconcile()
+        self.assertEqual(result['issues'][0]['number'], 1)
+        self.assertEqual(len(self.api.writes), 1)
+
+    def test_pending_missing_remote_result_blocks_duplicate(self):
+        pub.save(self.journal, {'issues': [{'key': 'task-one', 'action': 'pending'}]})
+        with self.assertRaisesRegex(pub.Blocked, 'uncertain'):
+            self.reconcile()
+        self.assertEqual(self.api.writes, [])
+
+    def test_retry_keeps_later_pending_item_durable(self):
+        self.reconcile()
+        self.plan['issues'].append({'key': 'task-two', 'resolution': 'full', 'title': 'Second', 'body': 'Facts'})
+        prior = json.loads(self.journal.read_text())
+        prior['issues'].append({'key': 'task-two', 'action': 'pending'})
+        pub.save(self.journal, prior)
+        for _ in range(2):
+            with self.assertRaisesRegex(pub.Blocked, 'uncertain'):
+                self.reconcile()
+            saved = json.loads(self.journal.read_text())
+            self.assertEqual(saved['issues'][-1]['action'], 'pending')
+        self.assertEqual(len(self.api.writes), 1)
+
+    def test_plan_cannot_drop_unresolved_journal_items(self):
+        pub.save(self.journal, {'issues': [{'key': 'outside-plan', 'action': 'pending'}]})
+        with self.assertRaisesRegex(pub.Blocked, 'outside this plan'):
+            self.reconcile()
+        self.assertEqual(self.api.writes, [])
+
+    def test_lookup_failure_is_not_an_empty_inventory(self):
+        with patch.object(self.api, 'issues', side_effect=pub.Blocked('lookup failed')):
+            with self.assertRaisesRegex(pub.Blocked, 'lookup failed'):
+                self.reconcile()
+        self.assertEqual(self.api.writes, [])
+
+    def test_same_title_requires_semantic_reuse_decision(self):
+        self.api.items = [{'number': 9, 'title': 'Task', 'body': 'Different requirement'}]
+        with self.assertRaisesRegex(pub.Blocked, 'same title'):
+            self.reconcile()
+        self.assertEqual(self.api.writes, [])
+
+    def test_changed_plan_head_is_rejected(self):
+        self.plan['head'] = 'changed'
+        with self.assertRaisesRegex(pub.Blocked, 'head'):
+            self.reconcile()
+
+    def test_required_template_sections_are_checked_before_writes(self):
+        template = self.root / '.gitea/ISSUE_TEMPLATE/task.yaml'
+        template.parent.mkdir(parents=True)
+        template.write_text('title: "[Task]"\nbody:\n  - type: textarea\n    attributes:\n      label: Evidence\n    validations:\n      required: true\n')
+        self.plan['issues'][0].update(template='.gitea/ISSUE_TEMPLATE/task.yaml', title='[Task] Work')
+        with self.assertRaisesRegex(pub.Blocked, 'required issue section'):
+            self.reconcile()
+        self.assertEqual(self.api.writes, [])
+
+    def test_pagination_handles_server_caps_and_refuses_repeats(self):
+        api = object.__new__(pub.Gitea)
+        with patch.object(api, 'request', side_effect=[[{'id': 1}], [{'id': 2}], []]):
+            self.assertEqual(len(api.pages('/issues')), 2)
+        with patch.object(api, 'request', return_value=[{'id': 1}]):
+            with self.assertRaisesRegex(pub.Blocked, 'repeated'):
+                api.pages('/issues')
+
+    def test_assignment_preserves_existing_people_and_is_nonblocking(self):
+        self.reconcile()
+        self.api.items[0]['assignees'] = [{'login': 'existing'}]
+        with patch.object(pub, 'resolve_assignee', return_value=('selected', 'exact email')):
+            result = self.reconcile()
+        self.assertEqual(self.api.writes[-1][1]['assignees'], ['existing', 'selected'])
+        self.assertEqual(result['issues'][0]['assignment'], 'assigned')
+
+
+class PreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        base = Path(self.temp.name)
+        self.root = base / 'source'
+        self.remote = base / 'remote.git'
+        subprocess.run(['git', 'init', '-q', '--bare', str(self.remote)], check=True)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(self.root)], check=True)
+        self.git('config', 'user.name', 'Fixture')
+        self.git('config', 'user.email', 'fixture@example.invalid')
+        (self.root / 'source.txt').write_text('base\n')
+        self.git('add', 'source.txt')
+        self.git('commit', '-qm', 'base')
+        self.git('remote', 'add', 'origin', str(self.remote))
+        self.git('push', '-q', 'origin', 'main')
+        self.git('checkout', '-qb', 'fix/old-topic')
+        (self.root / 'source.txt').write_text('new task\n')
+        self.git('commit', '-qam', 'current requirement')
+        self.api = SimpleNamespace(repository='team/app', prefix='/repos/team/app',
+            request=lambda path: {'default_branch': 'main'}, pulls=lambda branch: [])
+
+    def git(self, *args):
+        return subprocess.check_output(['git', '-C', str(self.root), *args], stderr=subprocess.PIPE).decode().strip()
+
+    def test_whole_scope_is_reported_without_renaming_or_pushing(self):
+        result = pub.preflight(self.root, self.api, 'main')
+        self.assertEqual(result['files'], ['source.txt'])
+        self.assertEqual(result['action'], 'review_branch_name_against_complete_scope')
+        self.assertEqual(self.git('branch', '--show-current'), 'fix/old-topic')
+        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/fix/old-topic'), '')
+
+    def test_existing_pr_preserves_source_branch(self):
+        self.api.pulls = lambda branch: [{'number': 5, 'base': {'ref': 'main'}, 'html_url': 'https://example.invalid/5'}]
+        self.assertEqual(pub.preflight(self.root, self.api)['action'], 'keep_existing_pr_branch')
+
+    def test_query_failure_and_multiple_prs_block(self):
+        def fail(branch):
+            raise pub.Blocked('remote unavailable')
+        self.api.pulls = fail
+        with self.assertRaisesRegex(pub.Blocked, 'unavailable'):
+            pub.preflight(self.root, self.api)
+        self.api.pulls = lambda branch: [{}, {}]
+        with self.assertRaisesRegex(pub.Blocked, 'Multiple'):
+            pub.preflight(self.root, self.api)
+
+    def test_unified_pr_dry_run_performs_only_remote_reads(self):
+        # A local bare remote and fake tea ensure this test cannot publish externally.
+        remote = Path(self.temp.name) / 'team/app.git'
+        remote.parent.mkdir()
+        subprocess.run(['git', 'clone', '-q', '--bare', str(self.remote), str(remote)], check=True)
+        self.git('remote', 'set-url', 'origin', str(remote))
+        self.git('push', '-qu', 'origin', 'fix/old-topic')
+        tools = Path(self.temp.name) / 'bin'
+        tools.mkdir()
+        tea = tools / 'tea'
+        calls = Path(self.temp.name) / 'calls.jsonl'
+        tea.write_text('#!' + sys.executable + '\nimport sys,json,os\n'
+            'with open(os.environ["FAKE_CALLS"],"a") as f: f.write(json.dumps(sys.argv[1:])+"\\n")\n'
+            'method=sys.argv[sys.argv.index("-X")+1]\n'
+            'if method != "GET": raise SystemExit(77)\n'
+            'endpoint=sys.argv[-1]\n'
+            'print(json.dumps({"default_branch":"main"} if endpoint == "/repos/team/app" else []))\n')
+        tea.chmod(0o755)
+        plan = Path(self.temp.name) / 'plan.json'
+        plan.write_text(json.dumps({'repository': 'team/app', 'head': self.git('rev-parse', 'HEAD'),
+            'base': 'main', 'base_sha': self.git('rev-parse', 'main'), 'issues': [
+                {'key': 'fixture', 'resolution': 'full', 'title': 'Fixture', 'body': 'Factual requirement'}]}))
+        description = Path(self.temp.name) / 'description.md'
+        description.write_text('Fix the fixture.\n')
+        journal = Path(self.temp.name) / 'journal.json'
+        helper = Path(pub.__file__).resolve().parents[1] / '.agents/skills/gewuyou-pr-create/scripts/ensure_pr.py'
+        result = subprocess.run([sys.executable, str(helper), '--dry-run', '--format', 'json', '--base', 'main',
+            '--issue-plan', str(plan), '--issue-result', str(journal), '--description-file', str(description)],
+            cwd=self.root, capture_output=True, text=True,
+            env={**os.environ, 'PATH': str(tools) + os.pathsep + os.environ['PATH'], 'FAKE_CALLS': str(calls),
+                 'GEWUYOU_PROJECT_ROOT': str(self.root), 'GEWUYOU_MARKER_PREFIX': 'fixture'})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)['issues']['status'], 'planned')
+        self.assertFalse(journal.exists())
+        self.assertTrue(all(json.loads(line)[json.loads(line).index('-X') + 1] == 'GET'
+                            for line in calls.read_text().splitlines()))
+if __name__ == '__main__':
+    unittest.main()

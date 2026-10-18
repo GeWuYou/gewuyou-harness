@@ -121,6 +121,10 @@ class BaseBranchTests(unittest.TestCase):
     def test_choose_base_branch_honors_explicit_main_override(self) -> None:
         self.assertEqual(ensure_pr.choose_base_branch("main"), "main")
 
+    def test_existing_pr_base_is_preserved_without_explicit_override(self):
+        self.assertEqual(ensure_pr.choose_base_branch(None, 'existing-integration'), 'existing-integration')
+        self.assertEqual(ensure_pr.choose_base_branch('requested', 'existing-integration'), 'requested')
+
 
 class RepositoryDiscoveryTests(unittest.TestCase):
     @patch.object(ensure_pr, "get_repository_slug", return_value="example/fork")

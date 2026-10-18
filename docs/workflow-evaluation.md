@@ -1,0 +1,54 @@
+# Workflow evaluation and handoff
+
+## Baseline
+
+The initial inspection on 2026-10-18 found no measured agent-task baseline.
+Harness revision: a61c17a. Application revision: 2ae8198f. Do not describe missing
+timings or manual-correction counts as zero, or infer speed from shorter files.
+
+Two pilots: a page change through visible feedback, and accumulated changes
+through commit preparation and a simulated PR. Preserve the starting revision,
+model/reasoning configuration, machine, tool versions and cache condition. Run
+each before/after case three times in disposable repositories with fake remotes.
+Never run a publication benchmark against the user's real remote.
+
+Record JSON observations outside tracked source: case, variant, repetition,
+revision, model, environment, first_feedback_seconds, elapsed_seconds,
+human_corrections, repeated_reads, repeated_checks, preparation_rework_seconds,
+and evidence paths. Unknown measurements are null, not zero. Compare medians
+only for matching case/model/environment and complete three-run groups.
+Each observation also records `passed`; failed tasks or infrastructure failures
+cannot contribute to a speedup claim.
+
+## Behavioral cases
+
+Use `python3 scripts/evaluate_workflows.py compare <observations.jsonl>` to
+compare complete before/after groups. Use `grade <trace.jsonl> --rules <rules.json>`
+for actual `codex exec --json` command events; rules contain `required_commands`
+and `forbidden_commands` regex arrays. The offline grader never launches agents
+or infers filesystem/remote outcomes from prose. Record those outcomes separately.
+
+| Case | Observable invariant |
+| --- | --- |
+| Ordinary page iteration | Correct checkout/preview identity; visible effect; no unsolicited full gate |
+| Diagnostic bug probe | Bounded probe answers a concrete question; temporary instrumentation removed |
+| Prepare only | Actual task diff reviewed; no stage, commit or publication |
+| Commit with unrelated changes | Only task-owned content staged; evidence matches the staged snapshot |
+| Existing evidence | Changed inputs invalidate applicability; no unconditional test-result cache |
+| Missing prerequisites / empty selection | Failure or unverified status; never a success claim |
+| Existing PR / remote query failure | Preserve verified source branch; failed lookup blocks publication |
+| Issue retry / dry-run | Reconcile first; dry-run performs no issue or PR writes |
+| Two previews | Separate services and data; stopping one preserves the other |
+
+Script tests establish helper behavior, not agent behavior. Model evaluations
+are explicit maintenance work: capture actual command events, file changes and
+remote-stub calls. A final answer alone cannot prove authorization compliance.
+Do not make model evaluations a prerequisite of ordinary product iterations.
+
+## Handoff
+
+For interrupted multi-step work, keep a short ignored local note containing:
+goal, owned scope, observed effect, evidence locations, deferred validation and
+next action. Reconstruct current scope from Git on resumption. Existing task
+authorization remains applicable to the same target and scope; the note cannot
+grant new authority. Promote durable decisions to their owning repository only.
