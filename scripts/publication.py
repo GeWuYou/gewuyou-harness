@@ -163,7 +163,10 @@ def resolve_assignee(root, api):
         name = command(['git', 'config', 'user.name'], root)
         if not email:
             return None, 'Git email is unavailable'
-        people = api.pages(api.prefix + '/assignees')
+        # Gitea repoGetAssignees returns the complete list and has no page parameter.
+        people = api.request(api.prefix + '/assignees')
+        if not isinstance(people, list) or any(not isinstance(p, dict) for p in people):
+            raise Blocked('Invalid assignable-user inventory')
         matches = [p for p in people if (p.get('email') or '').casefold() == email]
         if len(matches) == 1:
             return matches[0]['login'], f'Exact Git email match; local name: {name}'

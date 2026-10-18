@@ -148,6 +148,25 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(result['issues'][0]['assignment'], 'assigned')
 
 
+class AssigneeTests(unittest.TestCase):
+    def test_complete_nonpaginated_inventory_matches_git_email(self):
+        api = FakeAPI()
+        with patch.object(pub, 'command', side_effect=['Exact@Example.invalid', 'Local User']), \
+                patch.object(api, 'request', return_value=[{'login': 'remote-user', 'email': 'exact@example.invalid'}]) as request, \
+                patch.object(api, 'pages') as pages:
+            login, reason = pub.resolve_assignee(Path('/fixture'), api)
+        self.assertEqual(login, 'remote-user')
+        self.assertIn('Exact Git email match', reason)
+        request.assert_called_once_with('/repos/team/app/assignees')
+        pages.assert_not_called()
+
+    def test_ambiguous_identity_does_not_guess(self):
+        api = FakeAPI()
+        with patch.object(pub, 'command', side_effect=['same@example.invalid', 'Local User']), \
+                patch.object(api, 'request', return_value=[{'login': name, 'email': 'same@example.invalid'} for name in ('a','b')]):
+            self.assertIsNone(pub.resolve_assignee(Path('/fixture'), api)[0])
+
+
 class PreflightTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
