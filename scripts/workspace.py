@@ -137,6 +137,7 @@ def validate_manifest(adapter):
     if runtime and set(runtime) != {"status", "destroy"}:
         raise ValueError("runtime requires status and destroy capabilities")
     for action, name in runtime.items():
+        identifier(name)
         if name not in capabilities or capabilities[name].get("cwd", ".") != ".":
             raise ValueError("runtime must reference a root capability")
         if capabilities[name]["effect"] != ("check" if action == "status" else "service"):
