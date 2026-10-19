@@ -12,11 +12,11 @@ from publication import Blocked, Gitea, command, save
 from workspace import resolve_project
 
 
-def source(root, api, number, expected_base, branch_override=None):
+def source(root, api, number, expected_base, branch_override=None, head_override=None):
     if command(['git', 'status', '--porcelain'], root):
         raise Blocked('Local changes remain; commit and validate the task scope first')
     branch = branch_override or command(['git', 'branch', '--show-current'], root)
-    head = command(['git', 'rev-parse', branch if branch_override else 'HEAD'], root)
+    head = head_override or command(['git', 'rev-parse', branch if branch_override else 'HEAD'], root)
     pr = api.request(f'{api.prefix}/pulls/{number}')
     if (not branch or pr['head']['sha'] != head or pr['head']['ref'] != branch
             or pr['head']['repo']['full_name'].casefold() != api.repository.casefold()
@@ -26,8 +26,8 @@ def source(root, api, number, expected_base, branch_override=None):
     return pr
 
 
-def merged_proof(root, api, number, base, branch_override=None):
-    pr = source(root, api, number, base, branch_override)
+def merged_proof(root, api, number, base, branch_override=None, head_override=None):
+    pr = source(root, api, number, base, branch_override, head_override)
     if pr.get('merged') is not True or pr.get('state') != 'closed' or not pr.get('merge_commit_sha'):
         raise Blocked('PR is not confirmed merged')
     remote = api.request(api.prefix + '/branches/' + quote(base, safe=''))

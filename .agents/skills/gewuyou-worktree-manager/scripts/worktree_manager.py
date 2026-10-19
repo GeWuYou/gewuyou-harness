@@ -647,7 +647,14 @@ def release(root: Path, target: Path, confirmation: str | None, merged_pr=None, 
             raise WorktreeManagerError("worktree has no releasable task branch")
         if changes(target):
             raise WorktreeManagerError("release requires a clean worktree")
-        if lease is not None and (lease.get('branch') != branch or lease.get("closeout_commit") != git(root, 'rev-parse', branch)):
+        branch_exists_now = subprocess.run(['git', 'show-ref', '--verify', '--quiet', 'refs/heads/' + branch],
+                                           cwd=root, capture_output=True).returncode == 0
+        task_head = git(root, 'rev-parse', branch) if branch_exists_now else (lease or {}).get('closeout_commit')
+        if not branch_exists_now and not finishing:
+            raise WorktreeManagerError('Task branch disappeared before release')
+        if finishing and slot.worktree.branch == pool_branch(slot.number) and slot.worktree.head != lease.get('recycle_base'):
+            raise WorktreeManagerError('Recycled slot has changed; preserve it for inspection')
+        if lease is not None and (lease.get('branch') != branch or lease.get("closeout_commit") != task_head):
             raise WorktreeManagerError("release requires manager closeout before an acquired lease can be recycled")
         print("Review Summary:")
         print(f"- worktree: {target}")
@@ -655,9 +662,9 @@ def release(root: Path, target: Path, confirmation: str | None, merged_pr=None, 
         if lease is None:
             print("- lifecycle: legacy-untracked")
         print("- commits:")
-        print(git(target, "log", "--oneline", f"{pool_base(root)}..{branch}") or "  - none")
+        print(git(target, "log", "--oneline", f"{pool_base(root)}..{task_head}") or "  - none")
         print("- diff_stat:")
-        print(git(target, "diff", "--stat", f"{pool_base(root)}...{branch}") or "  - none")
+        print(git(target, "diff", "--stat", f"{pool_base(root)}...{task_head}") or "  - none")
         if confirmation is None and merged_pr is None:
             print("Awaiting developer integration confirmation; no worktree state changed.")
             return
@@ -666,24 +673,26 @@ def release(root: Path, target: Path, confirmation: str | None, merged_pr=None, 
             from merge_pr import merged_proof
             from publication import Gitea, Blocked
             try:
-                proof = merged_proof(target, Gitea(target), merged_pr, base, branch_override=branch)
+                proof = merged_proof(target, Gitea(target), merged_pr, base, branch_override=branch, head_override=task_head)
             except (Blocked, OSError, ValueError, KeyError) as error:
                 raise WorktreeManagerError(f'Merged PR proof failed: {error}') from error
             if lease and proof['head'] != lease.get('closeout_commit'):
                 raise WorktreeManagerError('Merged PR does not contain the closed-out task revision')
         else:
             git(root, "rev-parse", "--verify", confirmation)
-            if not is_ancestor(root, branch, confirmation):
+            if not is_ancestor(root, task_head, confirmation):
                 raise WorktreeManagerError(f"confirmation ref does not contain task branch: {branch} -> {confirmation}")
         if not finishing:
             runtime_cleanup(target, lease)
             if lease:
                 lease['release_phase'] = 'resources-destroyed'
+                lease['recycle_base'] = origin_main(root)
                 save_leases(root, leases)
-        git(target, "switch", "-C", pool_branch(slot.number), pool_base(root))
+        git(target, "switch", "-C", pool_branch(slot.number), lease['recycle_base'] if lease else pool_base(root))
         git(target, "branch", "--unset-upstream", check=False)
         apply_links(root, target)
-        git(root, "branch", "-D", branch)
+        if branch_exists_now:
+            git(root, "branch", "-D", branch)
         leases.pop(str(slot.number), None)
         save_leases(root, leases)
         print(f"Released Worktree: {target}")

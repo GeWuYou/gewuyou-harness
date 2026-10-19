@@ -43,6 +43,22 @@ class WorktreeManagerTests(unittest.TestCase):
         self.assertIn('1', worktree_manager.load_leases(self.repo))
         self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'feature/runtime')
 
+    def test_release_recovers_after_branch_deletion_before_lease_save(self):
+        self.manager('acquire', 'feature/recycle')
+        worker = self.repo / '.worktrees/01'
+        self.closeout(worker)
+        original = worktree_manager.save_leases
+        def interrupted(root, leases):
+            if not leases:
+                raise OSError('interrupted before final lease save')
+            return original(root, leases)
+        with mock.patch.object(worktree_manager, 'save_leases', side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, 'interrupted'):
+                worktree_manager.release(self.repo, worker, 'origin/main')
+        self.assertEqual(worktree_manager.load_leases(self.repo)['1']['release_phase'], 'resources-destroyed')
+        worktree_manager.release(self.repo, worker, 'origin/main')
+        self.assertEqual(worktree_manager.load_leases(self.repo), {})
+
     def setUp(self) -> None:
         env = mock.patch.dict(os.environ, {"GEWUYOU_MARKER_PREFIX": "workspace", "GEWUYOU_POOL_BASE_REF": "origin/main",
                 "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]])})
