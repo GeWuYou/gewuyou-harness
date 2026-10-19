@@ -1,0 +1,137 @@
+import copy
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+import merge_pr
+from publication import Blocked
+
+
+class Remote:
+    prefix = '/repos/owner/repo'
+    repository = 'owner/repo'
+
+    def __init__(self):
+        self.pr = {'number': 1, 'state': 'open', 'draft': False, 'mergeable': True, 'merged': False,
+                   'head': {'sha': 'head', 'ref': 'feature/task', 'repo': {'full_name': self.repository}},
+                   'base': {'sha': 'base', 'ref': 'test', 'repo': {'full_name': self.repository}},
+                   'user': {'id': 1}, 'html_url': 'https://example.invalid/pulls/1'}
+        self.statuses = [{'id': 1, 'context': 'acceptance', 'status': 'success'}]
+        self.reviews = []
+        self.protections = []
+        self.writes = []
+
+    def request(self, endpoint, method='GET', payload=None):
+        if method != 'GET':
+            self.writes.append(payload)
+            self.pr.update(merged=True, state='closed', merge_commit_sha='merged')
+            return None
+        if '/pulls/' in endpoint:
+            return copy.deepcopy(self.pr)
+        if '/branches/' in endpoint:
+            return {'commit': {'id': 'base'}}
+        if endpoint.endswith('/branch_protections'):
+            return self.protections
+        return {'default_merge_style': 'squash', 'allow_squash_merge': True}
+
+    def pages(self, endpoint):
+        if '/statuses/' in endpoint:
+            return self.statuses
+        if '/reviews' in endpoint:
+            return self.reviews
+        return self.protections
+
+
+def local(argv, root):
+    if argv[1:3] == ['rev-parse', 'HEAD']:
+        return 'head'
+    if argv[1] == 'branch':
+        return 'feature/task'
+    return ''
+
+
+class MergeTests(unittest.TestCase):
+    def setUp(self):
+        self.api = Remote()
+        self.patch = patch.object(merge_pr, 'command', side_effect=local)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def run_merge(self, execute=False, contexts=('acceptance',)):
+        return merge_pr.merge(Path('/fixture'), self.api, 1, 'test', contexts, execute)
+
+    def test_preflight_never_writes(self):
+        self.assertEqual(self.run_merge()['status'], 'ready')
+        self.assertEqual(self.api.writes, [])
+
+    def test_merge_reads_back_actual_state_without_force_or_branch_deletion(self):
+        self.assertEqual(self.run_merge(True)['status'], 'merged')
+        self.assertEqual(self.api.writes[0]['head_commit_id'], 'head')
+        for key in ('force_merge', 'delete_branch_after_merge', 'merge_when_checks_succeed'):
+            self.assertIs(self.api.writes[0][key], False)
+
+    def test_empty_expected_checks_never_pass(self):
+        with self.assertRaisesRegex(Blocked, 'empty inventory'):
+            self.run_merge(contexts=())
+
+    def test_missing_skipped_pending_and_failed_checks_block(self):
+        for status in ('pending', 'failure', 'skipped', 'error'):
+            with self.subTest(status=status):
+                self.api.statuses[0]['status'] = status
+                with self.assertRaises(Blocked):
+                    self.run_merge(True)
+        self.api.statuses = []
+        with self.assertRaises(Blocked):
+            self.run_merge(True)
+        self.assertEqual(self.api.writes, [])
+
+    def test_newer_failed_result_does_not_reuse_old_success(self):
+        self.api.statuses.append({'id': 2, 'context': 'acceptance', 'status': 'failure'})
+        with self.assertRaises(Blocked):
+            self.run_merge(True)
+
+    def test_unresolved_or_missing_review_blocks(self):
+        self.api.reviews = [{'state': 'REQUEST_CHANGES'}]
+        with self.assertRaises(Blocked):
+            self.run_merge(True)
+        self.api.reviews = []
+        self.api.protections = [{'rule_name': 'test', 'required_approvals': 1}]
+        with self.assertRaises(Blocked):
+            self.run_merge(True)
+
+    def test_source_and_base_changes_block(self):
+        for field, value in [('sha', 'new'), ('ref', 'other')]:
+            original = self.api.pr['head'][field]
+            self.api.pr['head'][field] = value
+            with self.assertRaises(Blocked):
+                self.run_merge(True)
+            self.api.pr['head'][field] = original
+        self.api.pr['base']['sha'] = 'changed'
+        with self.assertRaises(Blocked):
+            self.run_merge(True)
+
+    def test_query_error_is_not_permission_to_merge(self):
+        with patch.object(self.api, 'pages', side_effect=Blocked('remote unavailable')):
+            with self.assertRaises(Blocked):
+                self.run_merge(True)
+        self.assertEqual(self.api.writes, [])
+
+    def test_uncertain_write_reconciles_once(self):
+        original = self.api.request
+        def uncertain(endpoint, method='GET', payload=None):
+            result = original(endpoint, method, payload)
+            if method == 'POST':
+                raise Blocked('connection lost after write')
+            return result
+        with patch.object(self.api, 'request', side_effect=uncertain):
+            self.assertEqual(self.run_merge(True)['status'], 'merged')
+        self.assertEqual(len(self.api.writes), 1)
+
+    def test_closed_without_merge_is_not_release_proof(self):
+        self.api.pr['state'] = 'closed'
+        with self.assertRaises(Blocked):
+            merge_pr.merged_proof(Path('/fixture'), self.api, 1, 'test')
+
+
+if __name__ == '__main__':
+    unittest.main()

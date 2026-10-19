@@ -5,7 +5,7 @@ description: Create or reconcile the current selected workspace Gitea pull reque
 
 # PR Create
 
-Use this skill only when the user requests PR creation, reconciliation, or diagnosis. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
+Use this skill for requested PR operations or the user's standing autonomous delivery workflow. Explicit task limits win. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
 
 ## Prepare Evidence
@@ -30,9 +30,9 @@ A PR creation request includes the issue creation, linkage, and assignment descr
 
 Write the evidence-based PR description to a temporary file outside the repository. Lead with the problem and resulting behavior; include the issue references, actual validation, and material compatibility or deployment risks. Scale detail to the change and repository template; omit empty sections and unsupported claims. Reuse still-valid results according to the member's validation guide. Pass the references through `--description-file` so they land in the helper's managed description region; do not write reserved markers or replace human content outside that region.
 
-The agent owns issue matching and resolution judgments. The PR helper can execute
-an explicit issue plan through the reconciler; no additional commit, push, merge,
-or auto-merge authorization is implied.
+The agent owns issue matching and resolution judgments. The PR helper executes
+an explicit issue plan; authorization comes from the task and standing workflow,
+not from the helper. Explicit preparation-only or no-merge limits remain binding.
 
 ## Reconcile Through The Helper
 
@@ -48,6 +48,8 @@ python3 <harness>/.agents/skills/gewuyou-pr-create/scripts/ensure_pr.py --base m
 
 The helper uses the adapter-mapped base, otherwise the repository default. `--base` and `--title` are explicit overrides, so `--base main` deliberately targets `main`. `--description-file` is required and rejects empty text or reserved markers.
 
-The repository's Gitea integration does not provide a dependable auto-merge contract. The helper therefore refuses auto-merge requests; merging remains an explicit Gitea UI/API operation after review and checks.
+The PR helper refuses queued auto-merge. For authorized delivery use the separate
+[verified merge helper](../../../scripts/merge_pr.py) after applicable CI and
+reviews, then the [task release workflow](../../../docs/task-lifecycle.md).
 
 Report whether the PR was created, reused, updated, dry-run only, or blocked, with its URL and head/base or concrete diagnostic. Include reused or created issue URLs, closing versus partial references, and assignment results or skip reasons; distinguish proposed dry-run actions from completed operations. The helper never commits or pushes. Existing PR authorization remains valid within the same target, scope, and risk; merging and auto-merge remain separate actions.

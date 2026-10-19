@@ -22,6 +22,27 @@ def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 class WorktreeManagerTests(unittest.TestCase):
+    def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
+        env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
+        output = subprocess.CompletedProcess([], 0, json.dumps({'checkout': '/foreign', 'task': 'lease'}), '')
+        with mock.patch.dict(os.environ, env), mock.patch.object(worktree_manager.subprocess, 'run', return_value=output) as invoke:
+            with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, 'identity'):
+                worktree_manager.runtime_cleanup(Path('/owned'), {'lease_id': 'lease'})
+        self.assertEqual(invoke.call_count, 1)
+
+    def test_acquire_assigns_unique_lease_and_cleanup_failure_preserves_it(self):
+        self.manager('acquire', 'feature/runtime')
+        worker = self.repo / '.worktrees/01'
+        leases = worktree_manager.load_leases(self.repo)
+        self.assertEqual(leases['1']['checkout'], str(worker))
+        self.assertEqual(len(leases['1']['lease_id']), 32)
+        self.closeout(worker)
+        with mock.patch.object(worktree_manager, 'runtime_cleanup', side_effect=worktree_manager.WorktreeManagerError('cleanup failed')):
+            with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, 'cleanup failed'):
+                worktree_manager.release(self.repo, worker, 'origin/main')
+        self.assertIn('1', worktree_manager.load_leases(self.repo))
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'feature/runtime')
+
     def setUp(self) -> None:
         env = mock.patch.dict(os.environ, {"GEWUYOU_MARKER_PREFIX": "workspace", "GEWUYOU_POOL_BASE_REF": "origin/main",
                 "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]])})

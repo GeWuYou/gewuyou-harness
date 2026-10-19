@@ -8,6 +8,12 @@ must become a generic parameter or stay in its owning repository.
 
 ## Manifest
 
+Optional `worktree.runtime` references `status` and `destroy` capability names,
+both owned by the same member at its root. Status uses effect `check`, destroy
+uses `service`. See [task lifecycle](docs/task-lifecycle.md) for the JSON identity
+and guarded cleanup protocol. Existing schema 1 adapters without it remain valid.
+`--checkout` selects a registered member worktree without altering local mappings.
+
 `workspace.toml` accepts only these tables; unknown fields and unsupported versions fail.
 
 - `workspace`: required `schema = 1`, `id`; optional `default_member`,

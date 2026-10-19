@@ -9,6 +9,29 @@ import uninstall_user_skills as uninstall
 import workspace
 
 class WorkspaceTests(unittest.TestCase):
+    def test_explicit_checkout_requires_registered_same_repository(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repo, worker, foreign = root / 'repo', root / 'worker', root / 'foreign'
+            for path in (repo, foreign):
+                subprocess.run(['git', 'init', '-q', str(path)], check=True)
+                (path / 'AGENTS.md').write_text('instructions')
+                subprocess.run(['git', '-C', str(path), 'add', '.'], check=True)
+                subprocess.run(['git', '-C', str(path), '-c', 'user.name=Test', '-c', 'user.email=test@example.com',
+                                'commit', '-qm', 'seed'], check=True)
+            subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '-q', '--detach', str(worker)], check=True)
+            member = workspace.Member('fixture', 'app', 'app', repo)
+            ws = workspace.Workspace('fixture', root / 'adapter', {'members': {'app': {'required_files': ['AGENTS.md']}}},
+                                     {'app': member}, 'app')
+            selected = workspace.select_checkout(ws, 'app', worker)
+            self.assertEqual(selected.members['app'].path, worker)
+            self.assertEqual(ws.members['app'].path, repo)
+            with self.assertRaisesRegex(ValueError, 'registered worktree'):
+                workspace.select_checkout(ws, 'app', foreign)
+            (worker / 'AGENTS.md').unlink()
+            with self.assertRaisesRegex(ValueError, 'missing'):
+                workspace.select_checkout(ws, 'app', worker)
+
     def test_repo_identity_resolves_ssh_host_alias(self):
         resolved = subprocess.CompletedProcess(
             ['ssh', '-G', 'git-host'], 0, 'user git\nhostname 192.0.2.10\nport 2222\n', ''
