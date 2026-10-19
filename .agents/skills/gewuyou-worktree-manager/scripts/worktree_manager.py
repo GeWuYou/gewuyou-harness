@@ -613,11 +613,15 @@ def runtime_cleanup(target, lease):
     def invoke(action, *args):
         result = subprocess.run([*capabilities[action], *args], cwd=target, env=env,
                                 capture_output=True, text=True, timeout=360)
-        if result.returncode:
-            raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs: {result.stdout[-1500:]}')
-        report = json.loads(result.stdout)
-        if report.get('checkout') != str(target) or report.get('task') != lease['lease_id']:
+        try:
+            report = json.loads(result.stdout)
+        except ValueError as error:
+            raise WorktreeManagerError(f'Runtime {action} returned no valid report; preserve lease') from error
+        if (report.get('schema') != 1 or not isinstance(report.get('instance'), str) or not report['instance']
+                or report.get('checkout') != str(target) or report.get('task') != lease['lease_id']):
             raise WorktreeManagerError('Runtime identity does not match task lease')
+        if result.returncode and not (action == 'status' and report.get('status') in ('failed', 'unhealthy', 'cleanup_failed')):
+            raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs')
         return report
     report = invoke('status')
     if report.get('status') == 'destroyed':

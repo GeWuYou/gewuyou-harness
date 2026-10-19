@@ -13,6 +13,7 @@ from diagnostics import compact_context, diagnose, finding
 
 def environment(ws, member):
     env={key:value for key,value in os.environ.items() if not key.startswith("GEWUYOU_")}
+    env.pop('PREVIEW_TASK_ID', None)
     env.update(GEWUYOU_WORKSPACE=ws.name, GEWUYOU_MEMBER=member.name,
                GEWUYOU_PROJECT_ROOT=str(member.path), GEWUYOU_ADAPTER_ROOT=str(ws.adapter),
                GEWUYOU_MARKER_PREFIX=ws.marker_prefix,

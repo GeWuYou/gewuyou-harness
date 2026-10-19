@@ -30,6 +30,15 @@ class WorktreeManagerTests(unittest.TestCase):
                 worktree_manager.runtime_cleanup(Path('/owned'), {'lease_id': 'lease'})
         self.assertEqual(invoke.call_count, 1)
 
+    def test_runtime_cleanup_can_resume_failed_owned_instance(self):
+        env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
+        identity = {'schema': 1, 'checkout': '/owned', 'task': 'lease', 'instance': 'instance'}
+        outputs = [subprocess.CompletedProcess([], code, json.dumps({**identity, 'status': state}), '')
+                   for code, state in [(1, 'cleanup_failed'), (0, 'planned'), (0, 'destroyed'), (0, 'destroyed')]]
+        with mock.patch.dict(os.environ, env), mock.patch.object(worktree_manager.subprocess, 'run', side_effect=outputs) as invoke:
+            worktree_manager.runtime_cleanup(Path('/owned'), {'lease_id': 'lease'})
+        self.assertEqual(invoke.call_count, 4)
+
     def test_acquire_assigns_unique_lease_and_cleanup_failure_preserves_it(self):
         self.manager('acquire', 'feature/runtime')
         worker = self.repo / '.worktrees/01'
