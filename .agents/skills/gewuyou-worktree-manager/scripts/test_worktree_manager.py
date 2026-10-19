@@ -68,6 +68,16 @@ class WorktreeManagerTests(unittest.TestCase):
         worktree_manager.release(self.repo, worker, 'origin/main')
         self.assertEqual(worktree_manager.load_leases(self.repo), {})
 
+    def test_missing_checkout_does_not_discard_active_lease(self):
+        self.manager('acquire', 'feature/lost-checkout')
+        worker = self.repo / '.worktrees/01'
+        before = worktree_manager.load_leases(self.repo)
+        run('git', 'worktree', 'remove', str(worker), cwd=self.repo)
+        attempt = self.manager('acquire', 'feature/other', check=False)
+        self.assertNotEqual(attempt.returncode, 0)
+        self.assertIn('task lease', attempt.stderr)
+        self.assertEqual(before, worktree_manager.load_leases(self.repo))
+
     def setUp(self) -> None:
         env = mock.patch.dict(os.environ, {"GEWUYOU_MARKER_PREFIX": "workspace", "GEWUYOU_POOL_BASE_REF": "origin/main",
                 "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]])})

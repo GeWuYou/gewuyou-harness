@@ -531,6 +531,8 @@ def first_free_slot(slots: list[Slot]) -> int:
 def recover_slot(root: Path, slot: Slot) -> Path:
     if slot.kind != "recoverable" or slot.marker is None:
         raise WorktreeManagerError(f"slot is not safely recoverable: {slot.path}")
+    if str(slot.number) in load_leases(root):
+        raise WorktreeManagerError('Missing checkout still has a task lease; reconcile its code and runtime resources before recovery')
     slot.path.parent.mkdir(parents=True, exist_ok=True)
     git(root, "worktree", "add", str(slot.path), slot.marker)
     sync_pool_slot(root, slot.path)
