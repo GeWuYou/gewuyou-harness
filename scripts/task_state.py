@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from datetime import datetime, UTC
 import fcntl
+import ast
 import json
 import os
 from pathlib import Path
@@ -72,6 +73,16 @@ def read(root, namespace=None):
         raise ValueError('Invalid task leases; preserve metadata and repair the registry')
     if any(not str(k).isdigit() or not isinstance(v, dict) for k, v in raw['leases'].items()):
         raise ValueError('Invalid task lease entries')
+    # Older helpers stringify every field on a read/write cycle. Decode only
+    # known structured fields with literal parsing, never eval or guessed text.
+    for lease in raw['leases'].values():
+        for field,kind in [('limits',list),('pr',dict),('delivery_proof',dict),('disposition',dict),('legacy_origin',dict)]:
+            if field not in lease:
+                continue
+            if isinstance(lease[field],str):
+                lease[field]=ast.literal_eval(lease[field])
+            if not isinstance(lease[field],kind):
+                raise ValueError(f'Invalid structured task field: {field}')
     return raw['leases']
 
 
@@ -124,7 +135,11 @@ def bind_pr(root, number, base, api=None):
                    'head': head, 'url': pr['html_url']}
         if lease.get('pr') and any(lease['pr'].get(k) != binding[k] for k in ('number','repository','branch','base')):
             raise Blocked('Task already belongs to another PR; inspect before rebinding')
-        lease.update(pr=binding, final_source=head, next_action='wait for required CI and reviews')
+        lease.setdefault('goal',branch)
+        lease.setdefault('limits',[])
+        lease.setdefault('target_branch',base)
+        lease.update(pr=binding, final_source=head,
+                     next_action='merge deferred by task limit; continue CI without merging' if 'no-merge' in lease['limits'] else 'wait for required CI and reviews')
         write(root, leases)
         return {'status': 'bound', **binding}
 

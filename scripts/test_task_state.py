@@ -66,6 +66,14 @@ class TaskStateTests(unittest.TestCase):
         self.assertEqual(json.loads(Path(path).read_text())['outcome'],'superseded')
         self.assertEqual(task_state.read(self.root),{})
 
+    def test_old_helper_roundtrip_does_not_erase_limits_or_pr_identity(self):
+        self.lease.update(limits=['no-merge'],pr={'number':3,'head':'exact-source'})
+        legacy={field:str(value) for field,value in self.lease.items()}
+        task_state.atomic_json(task_state.lease_path(self.root),{'version':1,'leases':{'1':legacy}})
+        restored=task_state.read(self.root)['1']
+        self.assertEqual(restored['limits'],['no-merge'])
+        self.assertEqual(restored['pr'],{'number':3,'head':'exact-source'})
+
 
 if __name__=='__main__':
     unittest.main()
