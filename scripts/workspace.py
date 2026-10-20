@@ -133,8 +133,8 @@ def validate_manifest(adapter):
     worktree=data.get("worktree",{})
     keys(worktree, {"shared_links", "base_ref", "runtime"}, "worktree")
     runtime = worktree.get("runtime", {})
-    keys(runtime, {"status", "destroy"}, "worktree runtime")
-    if runtime and set(runtime) != {"status", "destroy"}:
+    keys(runtime, {"status", "destroy", "recover"}, "worktree runtime")
+    if runtime and not {'status', 'destroy'} <= set(runtime):
         raise ValueError("runtime requires status and destroy capabilities")
     for action, name in runtime.items():
         identifier(name)
@@ -205,6 +205,7 @@ class Workspace:
     data: dict
     members: dict[str, Member]
     default_member: str | None
+    policy: dict = None
     @property
     def manifest(self): return self.adapter/"workspace.toml"
     @property
@@ -227,7 +228,13 @@ def load_workspace(name=None, config_path=None):
     selected=name or os.environ.get("GEWUYOU_WORKSPACE") or data.get("default_workspace")
     identifier(selected)
     raw=data["workspaces"].get(selected)
-    keys(raw, {"adapter","members","default_member"}, "workspace mapping")
+    keys(raw, {"adapter","members","default_member","worktree"}, "workspace mapping")
+    policy=raw.get('worktree',{})
+    keys(policy, {'max_slots','runtime_checkout'}, 'local worktree policy')
+    if type(policy.get('max_slots',8)) is not int or not 1 <= policy.get('max_slots',8) <= 99:
+        raise ValueError('worktree.max_slots must be an integer between 1 and 99')
+    if 'runtime_checkout' in policy and not isinstance(policy['runtime_checkout'],str):
+        raise ValueError('worktree.runtime_checkout must be a local checkout path')
     def local_path(value):
         if not isinstance(value,str) or not value: raise ValueError("a local path is required")
         path=Path(value).expanduser()
@@ -258,7 +265,7 @@ def load_workspace(name=None, config_path=None):
     default=raw.get("default_member") or manifest["workspace"].get("default_member")
     if default is not None and default not in members: raise ValueError("unknown default member")
     if default is None and len(members)==1: default=next(iter(members))
-    return Workspace(selected,adapter,manifest,members,default)
+    return Workspace(selected,adapter,manifest,members,default,policy)
 
 def member_for(workspace, name=None):
     selected=name or os.environ.get("GEWUYOU_MEMBER") or workspace.default_member

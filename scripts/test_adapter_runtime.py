@@ -92,6 +92,32 @@ path = "{self.repos['beta']}"
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(json.loads(result.stdout),[str(self.repos["beta"]),"beta","legacy"])
 
+    def test_recycled_marker_can_resume_only_matching_cleanup_phase(self):
+        repo=self.repos['alpha']
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
+        git('-c','user.name=Test','-c','user.email=test@example.invalid','add','AGENTS.md')
+        git('-c','user.name=Test','-c','user.email=test@example.invalid','commit','-m','initial')
+        worker=repo/'.worktrees/01'
+        git('worktree','add','-b','main-01',str(worker))
+        lease={'branch':'feature/finished','checkout':str(worker),'lease_id':'a'*32,
+               'recycle_base':git('rev-parse','HEAD'),'release_phase':'marker-restored'}
+        path=repo/'.git/legacy-worktree-manager-leases.json'
+        path.write_text(json.dumps({'version':2,'leases':{'1':lease}}))
+        args=('run','--checkout',str(worker),'--',sys.executable,'-c','print("recovery allowed")')
+        self.assertEqual(self.cli(*args).returncode,0)
+        lease['release_phase']='resources-cleaning'
+        path.write_text(json.dumps({'version':2,'leases':{'1':lease}}))
+        self.assertNotEqual(self.cli(*args).returncode,0)
+
+    def test_local_capacity_policy_is_validated_and_exported(self):
+        self.config.write_text(self.config.read_text()+'\n[workspaces.fixture.worktree]\nmax_slots = 8\n')
+        result=self.cli('run','--',sys.executable,'-c','import os; print(os.environ["GEWUYOU_MAX_WORKTREE_SLOTS"])')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout.strip(),'8')
+        self.config.write_text(self.config.read_text().replace('max_slots = 8','max_slots = 0'))
+        self.assertNotEqual(self.cli('workspace','context').returncode,0)
+
     def test_parameter_wins_over_session_member_and_workspace(self):
         result=self.cli("run","--workspace","fixture","--member","alpha","--","pwd",
                         extra_env={"GEWUYOU_WORKSPACE":"wrong","GEWUYOU_MEMBER":"beta"})

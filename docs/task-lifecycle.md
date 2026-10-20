@@ -65,3 +65,43 @@ it finishes or needs attention. On interruption, retain task, PR, evidence and
 runtime identities; resume by reconciling actual Git/remote/resource state. Chat
 archive does not authorize worktree deletion. Cancelled/unmerged tasks require
 an explicit disposition; never discard them through merged-task release.
+
+## Completion, resumption and capacity
+
+Task leases record the goal, explicit limits, next action, evidence, PR identity
+and final source SHA. `acquire --goal ... --limit prepare-only` records a task
+limit; `record --next-action ... --evidence ...` updates the handoff. `record
+--hold <necessary human action>` protects a handoff until `--clear-hold`.
+Resume the recorded task and inspect its actual diff before acquiring another.
+
+The PR helper associates a successfully created/reused PR with its lease. A local
+association failure reports `association_pending` and the actual PR URL; reconcile
+that PR rather than creating a duplicate. Verified merge automatically attempts
+closeout and release for pooled tasks. A merge can succeed while release remains
+pending; report both facts separately.
+
+Manager `audit --remote --json` is a read-only task and delivery inventory.
+`--runtime-checkout <registered-root>` also invokes the declared product recovery
+capability to distinguish artifacts from unknown/source changes. `recover
+[slots...]` previews recovery; `--execute` rechecks and recovers only proven tasks.
+Explicit limits, human holds, source changes and uncertain ownership block cleanup.
+
+Run `end-check --worktree <root> --remote` before claiming complete delivery.
+It fails for uncommitted work, unmerged work and incomplete release. Completion
+requires an idle slot and a matching retained receipt. Preparation-only tasks
+remain resumable rather than being reported as completed delivery.
+
+Local `.local/targets.toml` supports `[workspaces.<id>.worktree]` with
+`max_slots = 8` (default) and optional `runtime_checkout` for current recovery
+tools. The limit prevents new slots; existing excess slots remain reusable.
+Primary and non-pool worktrees are not capacity slots. Acquire reuses the lowest
+available slot, or recovers provably delivered registered tasks before growth.
+
+Legacy leases retain a version-one backup. Product-owned recovery evidence is
+required before introducing a bookkeeping identity; it does not assert ownership
+of old resources. A superseded task requires a disposition JSON with `outcome:
+superseded`, exact `branch` and `head`, target-contained `replacement`, `reason`
+and `evidence`. Recovery keeps the original source in
+`refs/task-archives/<namespace>/<lease-id>` and a receipt. Patch equivalence alone
+does not prove complete business coverage. Cancellation requires explicit task
+authorization, never age-based expiry.

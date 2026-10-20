@@ -20,6 +20,9 @@ def environment(ws, member):
                GEWUYOU_SHARED_LINKS=json.dumps(ws.shared_links),
                GEWUYOU_DEFAULT_BASE_BRANCH=ws.default_base_branch or "",
                GEWUYOU_POOL_BASE_REF=ws.data.get("worktree",{}).get("base_ref",""))
+    env['GEWUYOU_MAX_WORKTREE_SLOTS']=str((ws.policy or {}).get('max_slots',8))
+    if (ws.policy or {}).get('runtime_checkout'):
+        env['GEWUYOU_RUNTIME_CHECKOUT']=ws.policy['runtime_checkout']
     # Optional CI report capability is an interface, not a hardcoded task runner.
     report=ws.data.get("capabilities",{}).get("ci-report")
     if report and report["member"]==member.name:
@@ -36,7 +39,12 @@ def environment(ws, member):
             if lease.get('checkout') == str(member.path) and lease.get('lease_id'):
                 branch = subprocess.check_output(['git', '-C', str(member.path), 'branch', '--show-current'], text=True).strip()
                 if branch != lease['branch']:
-                    raise ValueError('Worktree lease branch mismatch')
+                    slot=Path(member.path).name
+                    restoring=(lease.get('release_phase') in ('resources-destroyed','resources-cleared','marker-restored')
+                               and branch == f'main-{slot}'
+                               and subprocess.check_output(['git','-C',str(member.path),'rev-parse','HEAD'],text=True).strip() == lease.get('recycle_base'))
+                    if not restoring:
+                        raise ValueError('Worktree lease branch mismatch')
                 env['PREVIEW_TASK_ID'] = lease['lease_id']
     return env
 
@@ -60,7 +68,15 @@ def execute(ws, member, argv, cwd=".", dry_run=False):
     if dry_run:
         print(json.dumps({"cwd":str(directory),"argv":argv}))
         return 0
-    return subprocess.run(argv,cwd=directory,env=environment(ws,member)).returncode
+    env=environment(ws,member)
+    from task_state import command_guard, current
+    from contextlib import nullcontext
+    _, task=current(member.path,namespace=ws.marker_prefix)
+    if task and argv[:2] == ['git','commit'] and set(task.get('limits',[])) & {'read-only','implement-only','prepare-only','no-commit'}:
+        raise ValueError('Recorded task limits prohibit committing')
+    management=any(Path(arg).name in {'worktree_manager.py','merge_pr.py'} for arg in argv)
+    with (nullcontext() if management or not task else command_guard(member.path,namespace=ws.marker_prefix)):
+        return subprocess.run(argv,cwd=directory,env=env).returncode
 
 def parser():
     root=argparse.ArgumentParser(description=__doc__)

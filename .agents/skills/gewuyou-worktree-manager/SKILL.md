@@ -13,6 +13,7 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 - The primary checkout is a stable reference and is never switched, reset, or released by this manager. Task worktrees own implementation, acceptance and independent PRs; use a temporary integration worktree for combined changes.
 - `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
+- Pool growth defaults to eight slots. Existing excess slots remain reusable; inspect `audit --remote` and recover delivered tasks before expanding. Capacity is local policy, not a product branch.
 - Each acquired task uses one unique legal branch following the member repository's naming policy.
 - Operational lease and lock filenames use the adapter-supplied marker prefix under the Git common directory. Keep the prefix stable for an existing pool; never create a second lock domain. They are local metadata and must not be committed or pushed.
 
@@ -38,6 +39,10 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 `repair --confirm` restores only a safely recoverable ancestor marker. `reconcile --confirm` refreshes selected clean idle slots. `relocate --confirm` is a one-time guarded move from legacy sibling `<repo>-wt-XX` paths and preflights all affected slots and shared links before mutation.
 
 ## Guardrails
+
+- Record goal, explicit limits and next action with `acquire --goal ... --limit ...` and `record`. A necessary human handoff uses `record --hold <reason>` until resolved; it never expires automatically.
+- Use `audit --remote --json` to distinguish delivery, source changes and recovery blockers. `recover [slots...]` previews; `--execute` rechecks and recovers only proven tasks. Historical recovery uses `--runtime-checkout <registered-current-tools>`.
+- Before claiming complete delivery, run `end-check --worktree <root> --remote`. A successful commit or merge is insufficient. Receipts survive slot recycling; incomplete phases remain resumable. See the task lifecycle for explicit superseded/cancelled disposition evidence.
 
 - Never push or manually delete `main-XX` markers, bypass the repository-local lock, or edit leases by hand.
 - Never release dirty, conflicted, unintegrated, mismatched-lease, or unconfirmed task branches.

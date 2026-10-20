@@ -22,6 +22,58 @@ def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 class WorktreeManagerTests(unittest.TestCase):
+    def test_twenty_delivered_tasks_reuse_one_slot_and_preserve_receipts(self):
+        for number in range(20):
+            self.manager('acquire',f'feature/task-{number}','--goal',f'bounded task {number}')
+            worker=self.repo/'.worktrees/01'
+            (worker/'README.md').write_text(f'task {number}\n')
+            run('git','add','README.md',cwd=worker)
+            run('git','commit','-m',f'feat(test): task {number}',cwd=worker)
+            run('git','push','origin','HEAD:main',cwd=worker)
+            self.closeout(worker)
+            self.manager('release','--worktree',str(worker),'--confirm-integrated','origin/main')
+            self.assertEqual(worktree_manager.load_leases(self.repo),{})
+            result=self.manager('end-check','--worktree',str(worker))
+            self.assertTrue(json.loads(result.stdout)['complete'])
+        self.assertEqual(len(list((self.repo/'.worktrees').iterdir())),1)
+        self.assertEqual(len(list((self.repo/'.git/workspace-task-receipts').glob('*.json'))),20)
+
+    def test_capacity_blocks_growth_but_allows_existing_slot_reuse(self):
+        with mock.patch.dict(os.environ,{'GEWUYOU_MAX_WORKTREE_SLOTS':'1'}):
+            self.manager('acquire','feature/first')
+            attempt=self.manager('acquire','feature/second',check=False)
+            self.assertIn('capacity',attempt.stderr)
+            worker=self.repo/'.worktrees/01'
+            self.closeout(worker)
+            self.manager('release','--worktree',str(worker),'--confirm-integrated','origin/main')
+            self.manager('acquire','feature/second')
+        self.assertFalse((self.repo/'.worktrees/02').exists())
+
+    def test_hold_and_uncommitted_source_are_not_complete(self):
+        self.manager('acquire','feature/held','--limit','no-merge')
+        worker=self.repo/'.worktrees/01'
+        self.manager('record','--worktree',str(worker),'--hold','required human action')
+        self.assertNotEqual(self.closeout_if_possible(worker).returncode,0)
+        result=self.manager('end-check','--worktree',str(worker),check=False)
+        self.assertFalse(json.loads(result.stdout)['complete'])
+        self.assertEqual(json.loads(result.stdout)['state'],'human-hold')
+        self.manager('record','--worktree',str(worker),'--clear-hold')
+        (worker/'README.md').write_text('pending change')
+        result=self.manager('end-check','--worktree',str(worker),check=False)
+        self.assertEqual(json.loads(result.stdout)['state'],'uncommitted')
+
+    def closeout_if_possible(self, worker):
+        return self.manager('closeout','--worktree',str(worker),check=False)
+
+    def test_release_refuses_active_checkout_command(self):
+        self.manager('acquire','feature/busy')
+        worker=self.repo/'.worktrees/01'
+        self.closeout(worker)
+        with worktree_manager.task_state.command_guard(worker):
+            with self.assertRaisesRegex(RuntimeError,'in use'):
+                worktree_manager.release(self.repo,worker,'origin/main')
+        self.assertIn('1',worktree_manager.load_leases(self.repo))
+
     def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
         env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
         output = subprocess.CompletedProcess([], 0, json.dumps({'checkout': '/foreign', 'task': 'lease'}), '')
@@ -64,7 +116,7 @@ class WorktreeManagerTests(unittest.TestCase):
         with mock.patch.object(worktree_manager, 'save_leases', side_effect=interrupted):
             with self.assertRaisesRegex(OSError, 'interrupted'):
                 worktree_manager.release(self.repo, worker, 'origin/main')
-        self.assertEqual(worktree_manager.load_leases(self.repo)['1']['release_phase'], 'resources-destroyed')
+        self.assertEqual(worktree_manager.load_leases(self.repo)['1']['release_phase'], 'marker-restored')
         worktree_manager.release(self.repo, worker, 'origin/main')
         self.assertEqual(worktree_manager.load_leases(self.repo), {})
 
