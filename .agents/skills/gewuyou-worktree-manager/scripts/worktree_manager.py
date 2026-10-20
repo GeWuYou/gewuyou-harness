@@ -688,7 +688,16 @@ def runtime_cleanup(target, lease, runtime_checkout=None):
 def release(root: Path, target: Path, confirmation: str | None, merged_pr=None, base=None,
             runtime_checkout=None, disposition_file=None) -> None:
     with task_state.command_guard(target,exclusive=True):
-        return release_locked(root,target,confirmation,merged_pr,base,runtime_checkout,disposition_file)
+        try:
+            return release_locked(root,target,confirmation,merged_pr,base,runtime_checkout,disposition_file)
+        except (WorktreeManagerError,OSError,ValueError,subprocess.SubprocessError) as error:
+            with manager_lock(root):
+                leases=load_leases(root)
+                slot,lease=task_state.current(target,leases)
+                if lease:
+                    lease.update(last_error=str(error),next_action='resolve the recorded release failure and retry recovery')
+                    save_leases(root,leases)
+            raise
 
 
 def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr=None, base=None,
@@ -922,8 +931,19 @@ def audit(root, remote=False, runtime_checkout=None):
             row.update(outcome='cleanup-incomplete', next_action='resume recorded release phase')
         if lease and not lease.get('lease_id'):
             row['legacy_lease'] = True
+        if lease.get('last_error') and lease.get('release_phase'):
+            row.update(outcome='cleanup-incomplete',next_action=lease['next_action'],last_error=lease['last_error'])
+    known={Path(row['path']) for row in rows}
+    external=[]
+    for item in parse_worktrees(root):
+        if item.path in known:
+            continue
+        count=changes(item.path)
+        external.append({'path':str(item.path),'head':item.head,'branch':item.branch,'changes':count,
+                         'outcome':'external-uncommitted' if count else 'external-needs-outcome-proof',
+                         'next_action':'prove source disposition and product resource ownership before retirement'})
     return {'schema':1, 'repo':str(root), 'max_slots':int(os.environ.get('GEWUYOU_MAX_WORKTREE_SLOTS','8')),
-            'slots':rows, 'remote_queried':remote}
+            'slots':rows, 'external_worktrees':external,'remote_queried':remote}
 
 
 def record_task(root, target, goal=None, limits=None, next_action=None, hold=None, clear_hold=False, evidence=None):

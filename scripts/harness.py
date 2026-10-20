@@ -130,6 +130,11 @@ def main():
                 return 0 if report['status'] == 'ready' else 2
             result = (compact_context(ws, member_for(ws, args.member).name)
                       if args.compact else context(ws, selected))
+            from task_state import read as read_tasks
+            result['active_tasks']=[{'member':m.name,'slot':slot,
+                **{k:lease[k] for k in ('goal','branch','checkout','next_action','hold','limits','release_phase') if k in lease}}
+                for m in ws.members.values() if selected is None or m.name==selected
+                for slot,lease in read_tasks(m.path,ws.marker_prefix).items()]
             print(json.dumps(result,indent=2))
             return 0
         if args.operation=="editor":

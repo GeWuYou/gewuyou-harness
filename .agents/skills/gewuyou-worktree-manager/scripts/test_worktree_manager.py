@@ -74,6 +74,15 @@ class WorktreeManagerTests(unittest.TestCase):
                 worktree_manager.release(self.repo,worker,'origin/main')
         self.assertIn('1',worktree_manager.load_leases(self.repo))
 
+    def test_audit_lists_external_worktrees_without_counting_capacity(self):
+        outside=self.base/'external'
+        run('git','worktree','add','--detach',str(outside),'origin/main',cwd=self.repo)
+        (outside/'README.md').write_text('unfinished independent work')
+        report=json.loads(self.manager('audit','--json').stdout)
+        self.assertEqual(report['external_worktrees'][0]['path'],str(outside))
+        self.assertEqual(report['external_worktrees'][0]['outcome'],'external-uncommitted')
+        self.assertFalse(any(row['slot'] for row in report['slots']))
+
     def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
         env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
         output = subprocess.CompletedProcess([], 0, json.dumps({'checkout': '/foreign', 'task': 'lease'}), '')
