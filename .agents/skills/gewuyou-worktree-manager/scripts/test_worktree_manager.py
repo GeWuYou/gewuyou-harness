@@ -22,6 +22,62 @@ def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 
 class WorktreeManagerTests(unittest.TestCase):
+    def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
+        env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
+        output = subprocess.CompletedProcess([], 0, json.dumps({'checkout': '/foreign', 'task': 'lease'}), '')
+        with mock.patch.dict(os.environ, env), mock.patch.object(worktree_manager.subprocess, 'run', return_value=output) as invoke:
+            with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, 'identity'):
+                worktree_manager.runtime_cleanup(Path('/owned'), {'lease_id': 'lease'})
+        self.assertEqual(invoke.call_count, 1)
+
+    def test_runtime_cleanup_can_resume_failed_owned_instance(self):
+        env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
+        identity = {'schema': 1, 'checkout': '/owned', 'task': 'lease', 'instance': 'instance'}
+        outputs = [subprocess.CompletedProcess([], code, json.dumps({**identity, 'status': state}), '')
+                   for code, state in [(1, 'cleanup_failed'), (0, 'planned'), (0, 'destroyed'), (0, 'destroyed')]]
+        with mock.patch.dict(os.environ, env), mock.patch.object(worktree_manager.subprocess, 'run', side_effect=outputs) as invoke:
+            worktree_manager.runtime_cleanup(Path('/owned'), {'lease_id': 'lease'})
+        self.assertEqual(invoke.call_count, 4)
+
+    def test_acquire_assigns_unique_lease_and_cleanup_failure_preserves_it(self):
+        self.manager('acquire', 'feature/runtime')
+        worker = self.repo / '.worktrees/01'
+        leases = worktree_manager.load_leases(self.repo)
+        self.assertEqual(leases['1']['checkout'], str(worker))
+        self.assertEqual(len(leases['1']['lease_id']), 32)
+        self.closeout(worker)
+        with mock.patch.object(worktree_manager, 'runtime_cleanup', side_effect=worktree_manager.WorktreeManagerError('cleanup failed')):
+            with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, 'cleanup failed'):
+                worktree_manager.release(self.repo, worker, 'origin/main')
+        self.assertIn('1', worktree_manager.load_leases(self.repo))
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'feature/runtime')
+
+    def test_release_recovers_after_branch_deletion_before_lease_save(self):
+        self.manager('acquire', 'feature/recycle')
+        worker = self.repo / '.worktrees/01'
+        self.closeout(worker)
+        original = worktree_manager.save_leases
+        def interrupted(root, leases):
+            if not leases:
+                raise OSError('interrupted before final lease save')
+            return original(root, leases)
+        with mock.patch.object(worktree_manager, 'save_leases', side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, 'interrupted'):
+                worktree_manager.release(self.repo, worker, 'origin/main')
+        self.assertEqual(worktree_manager.load_leases(self.repo)['1']['release_phase'], 'resources-destroyed')
+        worktree_manager.release(self.repo, worker, 'origin/main')
+        self.assertEqual(worktree_manager.load_leases(self.repo), {})
+
+    def test_missing_checkout_does_not_discard_active_lease(self):
+        self.manager('acquire', 'feature/lost-checkout')
+        worker = self.repo / '.worktrees/01'
+        before = worktree_manager.load_leases(self.repo)
+        run('git', 'worktree', 'remove', str(worker), cwd=self.repo)
+        attempt = self.manager('acquire', 'feature/other', check=False)
+        self.assertNotEqual(attempt.returncode, 0)
+        self.assertIn('task lease', attempt.stderr)
+        self.assertEqual(before, worktree_manager.load_leases(self.repo))
+
     def setUp(self) -> None:
         env = mock.patch.dict(os.environ, {"GEWUYOU_MARKER_PREFIX": "workspace", "GEWUYOU_POOL_BASE_REF": "origin/main",
                 "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]])})

@@ -18,6 +18,8 @@ state belongs in ignored local directories; credentials never enter reports.
 
 ## Maintenance map
 
+- [Task lifecycle](docs/task-lifecycle.md): autonomous acceptance, delivery and resource release.
+
 - [Adapter contract](ADAPTERS.md): binding and capability changes.
 - [Workflow evaluation](docs/workflow-evaluation.md): representative cases,
   measurements and task handoff.

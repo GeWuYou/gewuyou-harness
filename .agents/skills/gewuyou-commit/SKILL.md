@@ -39,6 +39,7 @@ satisfaction alone is not commit authorization.
 6. Use the repository's message format and installed hooks, commit only the
    reviewed scope, and report checks run, reused evidence and pending CI acceptance.
 
-Preserve existing authorization for the same scope. A local commit does not
-establish CI success or authorize pushing. Later push/PR steps reuse valid
+Preserve existing authorization for the same scope, including the standing
+autonomous delivery preference in AGENTS.md unless explicitly limited. A local
+commit does not establish CI success. Later push/PR steps reuse valid
 evidence; changed inputs or concrete failures justify affected checks.

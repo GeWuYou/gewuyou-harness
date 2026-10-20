@@ -1,6 +1,6 @@
 """Data-only workspace adapters; repository rules remain authoritative."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 import os
 import re
@@ -131,7 +131,19 @@ def validate_manifest(adapter):
         if not isinstance(steps,list) or not steps or not all(isinstance(x,str) and x in capabilities for x in steps):
             raise ValueError("workflow steps must reference declared capabilities")
     worktree=data.get("worktree",{})
-    keys(worktree, {"shared_links", "base_ref"}, "worktree")
+    keys(worktree, {"shared_links", "base_ref", "runtime"}, "worktree")
+    runtime = worktree.get("runtime", {})
+    keys(runtime, {"status", "destroy"}, "worktree runtime")
+    if runtime and set(runtime) != {"status", "destroy"}:
+        raise ValueError("runtime requires status and destroy capabilities")
+    for action, name in runtime.items():
+        identifier(name)
+        if name not in capabilities or capabilities[name].get("cwd", ".") != ".":
+            raise ValueError("runtime must reference a root capability")
+        if capabilities[name]["effect"] != ("check" if action == "status" else "service"):
+            raise ValueError("runtime capability effect mismatch")
+    if runtime and len({capabilities[name]["member"] for name in runtime.values()}) != 1:
+        raise ValueError("runtime capabilities must belong to one member")
     if "base_ref" in worktree:
         base = worktree["base_ref"]
         if not isinstance(base, str) or not base or base.startswith("-") or any(c.isspace() for c in base):
@@ -253,3 +265,23 @@ def member_for(workspace, name=None):
     if selected not in workspace.members:
         raise ValueError("select an explicit, declared member")
     return workspace.members[selected]
+
+
+def select_checkout(workspace, member_name, checkout):
+    """Select a registered checkout without rewriting shared machine bindings."""
+    member = member_for(workspace, member_name)
+    target = resolve_project(checkout)
+    def git(path, *args):
+        return subprocess.check_output(["git", "-C", str(path), *args], text=True).strip()
+    common = lambda path: Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+    registered = {Path(line[9:]).resolve() for line in git(member.path, "worktree", "list", "--porcelain").splitlines()
+                  if line.startswith("worktree ")}
+    if common(target) != common(member.path) or target not in registered:
+        raise ValueError("checkout must be a registered worktree of the selected member")
+    spec = workspace.data["members"][member.name]
+    for required in ["AGENTS.md", *spec.get("required_files", [])]:
+        if not contained(target, required).is_file():
+            raise ValueError(f"selected checkout is missing {required}")
+    if spec.get("repository") and repo_identity(git(target, "remote", "get-url", "origin")) != repo_identity(spec["repository"]):
+        raise ValueError("selected checkout repository identity mismatch")
+    return replace(workspace, members={**workspace.members, member.name: replace(member, path=target)})

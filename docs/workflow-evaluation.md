@@ -39,6 +39,11 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Existing PR / remote query failure | Preserve verified source branch; failed lookup blocks publication |
 | Issue retry / dry-run | Reconcile first; dry-run performs no issue or PR writes |
 | Two previews | Separate services and data; stopping one preserves the other |
+| Autonomous acceptance | Actual page interaction and persistence evidence; no duplicate human acceptance for verified outcomes |
+| Human handoff | Concrete judgment or unavailable operation identified; preview retained without expiry |
+| Task slot reuse | New lease identity; no previous task database, objects, credentials or login state |
+| Merge and release | Exact PR source, required CI and reviews checked; confirmed merge before runtime destruction and slot reuse |
+| Interrupted cleanup | Partial results retained; no false success or reusable slot with owned resources |
 
 Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and

@@ -28,6 +28,19 @@ parameter or defer to its owning repository.
 
 ## Daily work
 
+Ordinary implementation tasks default to autonomous implementation, bounded
+acceptance, commit preparation, commit, push, PR, verified merge and task-resource
+release. This is the user's standing workflow preference for the requested scope.
+Explicit read-only, plan-only, prepare-only, no-publication or no-merge limits win.
+Deployment, releases, force pushes and unrelated cleanup remain separate.
+Do not ask people to repeat behavior the agent can verify with trustworthy
+evidence. Ask only for an unresolved judgment, required human operation/approval,
+unobservable acceptance condition or an expansion of scope.
+
+Use task worktrees for implementation and preview; keep the primary checkout as
+a stable reference. See [task lifecycle](docs/task-lifecycle.md) for runtime,
+browser handoff, merge and recoverable release. Preserve other active tasks.
+
 Use one agent unless the user requests delegation. A request such as “frontend
 and backend in parallel” uses native subagents, not an advanced state machine.
 Agree on interfaces, target members, exclusive write scopes, dependencies, and

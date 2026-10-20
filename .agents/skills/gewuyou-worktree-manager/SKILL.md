@@ -10,7 +10,7 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 
 ## Pool Model
 
-- The primary checkout is the developer's integration and review workspace and is never switched, reset, or released by this manager.
+- The primary checkout is a stable reference and is never switched, reset, or released by this manager. Task worktrees own implementation, acceptance and independent PRs; use a temporary integration worktree for combined changes.
 - `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
 - Each acquired task uses one unique legal branch following the member repository's naming policy.
@@ -41,7 +41,6 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 
 - Never push or manually delete `main-XX` markers, bypass the repository-local lock, or edit leases by hand.
 - Never release dirty, conflicted, unintegrated, mismatched-lease, or unconfirmed task branches.
-- Numbered worktrees are non-runtime environments: do not start backend/frontend servers, Compose stacks, browser QA, or long-running processes there.
-- Do not apply live migrations or state-changing database operations there. Static validation, tests, builds, code generation, and `docker compose config` are allowed when they do not target live services.
+- Runtime and browser acceptance are allowed only through verified member-owned isolation and lifecycle capabilities. Pass the selected checkout and task lease; never connect task migrations or fixtures to shared/live services. Without the capability contract, keep the worktree non-runtime.
 - Shared links come from the selected workspace adapter through `GEWUYOU_SHARED_LINKS`, with an existing member `.worktree-shared.json` taking precedence when supported. The harness does not prescribe member-specific environment or IDE paths.
-- Final merge or cherry-pick remains developer-controlled unless the user explicitly authorizes the exact integration operation.
+- Follow the user's standing autonomous delivery preference and explicit task limits in [task lifecycle](../../../docs/task-lifecycle.md). After confirmed PR merge, close out and use `release --merged-pr <number> --base <branch>`; resource destruction must succeed before the slot is reusable. Interrupted cleanup preserves the lease. Never infer delivery from chat closure.

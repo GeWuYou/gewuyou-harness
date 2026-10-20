@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 
@@ -289,6 +290,8 @@ def is_reusable_slot(
     is_dirty = change_count if change_count is not None else changes(worktree.path)
     if is_dirty:
         return False
+    if str(slot.number) in load_leases(root):
+        return False
     return worktree.branch in (None, pool_branch(slot.number)) and is_ancestor(
         root, worktree.head, current or origin_main(root)
     )
@@ -528,6 +531,8 @@ def first_free_slot(slots: list[Slot]) -> int:
 def recover_slot(root: Path, slot: Slot) -> Path:
     if slot.kind != "recoverable" or slot.marker is None:
         raise WorktreeManagerError(f"slot is not safely recoverable: {slot.path}")
+    if str(slot.number) in load_leases(root):
+        raise WorktreeManagerError('Missing checkout still has a task lease; reconcile its code and runtime resources before recovery')
     slot.path.parent.mkdir(parents=True, exist_ok=True)
     git(root, "worktree", "add", str(slot.path), slot.marker)
     sync_pool_slot(root, slot.path)
@@ -566,7 +571,8 @@ def acquire(root: Path, branch: str, owner: str | None) -> None:
         if number is None:
             raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
         leases = load_leases(root)
-        leases[str(number)] = {"branch": branch, "owner": owner or branch, "base": origin_main(root), "acquired_at": now()}
+        leases[str(number)] = {"branch": branch, "owner": owner or branch, "base": origin_main(root),
+                               "acquired_at": now(), "lease_id": uuid.uuid4().hex, "checkout": str(target)}
         save_leases(root, leases)
         print(f"Using Worktree: {target}")
         print(f"Branch: {branch}")
@@ -594,19 +600,67 @@ def closeout(root: Path, target: Path) -> None:
         print(f"Commit: {slot.worktree.head}")
 
 
-def release(root: Path, target: Path, confirmation: str | None) -> None:
+def runtime_cleanup(target, lease):
+    raw = os.environ.get('GEWUYOU_RUNTIME_CAPABILITIES')
+    if not raw:
+        return
+    if not lease or not lease.get('lease_id'):
+        raise WorktreeManagerError('Legacy lease cannot authorize runtime cleanup; inspect resources explicitly')
+    capabilities = json.loads(raw)
+    if set(capabilities) != {'status', 'destroy'} or any(
+            not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a for a in argv)
+            for argv in capabilities.values()):
+        raise WorktreeManagerError('Invalid declared runtime capabilities')
+    env = {**os.environ, 'PREVIEW_TASK_ID': lease['lease_id']}
+    def invoke(action, *args):
+        result = subprocess.run([*capabilities[action], *args], cwd=target, env=env,
+                                capture_output=True, text=True, timeout=360)
+        try:
+            report = json.loads(result.stdout)
+        except ValueError as error:
+            raise WorktreeManagerError(f'Runtime {action} returned no valid report; preserve lease') from error
+        if (report.get('schema') != 1 or not isinstance(report.get('instance'), str) or not report['instance']
+                or report.get('checkout') != str(target) or report.get('task') != lease['lease_id']):
+            raise WorktreeManagerError('Runtime identity does not match task lease')
+        if result.returncode and not (action == 'status' and report.get('status') in ('failed', 'unhealthy', 'cleanup_failed')):
+            raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs')
+        return report
+    report = invoke('status')
+    if report.get('status') == 'destroyed':
+        return
+    if report.get('status') == 'stopped' and report.get('resources_created') is False:
+        return
+    planned = invoke('destroy', '--dry-run')
+    if planned.get('instance') != report.get('instance') or planned.get('status') != 'planned':
+        raise WorktreeManagerError('Runtime destruction plan changed identity')
+    result = invoke('destroy', '--confirm-instance', report['instance'])
+    if result.get('status') != 'destroyed' or result.get('instance') != report['instance']:
+        raise WorktreeManagerError('Runtime destruction was not confirmed')
+    if invoke('status').get('status') != 'destroyed':
+        raise WorktreeManagerError('Runtime destruction readback failed')
+
+
+def release(root: Path, target: Path, confirmation: str | None, merged_pr=None, base=None) -> None:
     with manager_lock(root):
         slot = next((item for item in inspect_slots(root) if item.path == target), None)
         if slot is None or slot.worktree is None or slot.kind != "registered":
             raise WorktreeManagerError("release only accepts a registered numbered pool worktree")
-        branch = slot.worktree.branch
+        leases = load_leases(root)
+        lease = leases.get(str(slot.number))
+        finishing = bool(lease and lease.get('release_phase') == 'resources-destroyed')
+        branch = lease['branch'] if finishing else slot.worktree.branch
         if branch is None or branch == pool_branch(slot.number):
             raise WorktreeManagerError("worktree has no releasable task branch")
         if changes(target):
             raise WorktreeManagerError("release requires a clean worktree")
-        leases = load_leases(root)
-        lease = leases.get(str(slot.number))
-        if lease is not None and lease.get("closeout_commit") != slot.worktree.head:
+        branch_exists_now = subprocess.run(['git', 'show-ref', '--verify', '--quiet', 'refs/heads/' + branch],
+                                           cwd=root, capture_output=True).returncode == 0
+        task_head = git(root, 'rev-parse', branch) if branch_exists_now else (lease or {}).get('closeout_commit')
+        if not branch_exists_now and not finishing:
+            raise WorktreeManagerError('Task branch disappeared before release')
+        if finishing and slot.worktree.branch == pool_branch(slot.number) and slot.worktree.head != lease.get('recycle_base'):
+            raise WorktreeManagerError('Recycled slot has changed; preserve it for inspection')
+        if lease is not None and (lease.get('branch') != branch or lease.get("closeout_commit") != task_head):
             raise WorktreeManagerError("release requires manager closeout before an acquired lease can be recycled")
         print("Review Summary:")
         print(f"- worktree: {target}")
@@ -614,20 +668,37 @@ def release(root: Path, target: Path, confirmation: str | None) -> None:
         if lease is None:
             print("- lifecycle: legacy-untracked")
         print("- commits:")
-        print(git(target, "log", "--oneline", f"{pool_base(root)}..{branch}") or "  - none")
+        print(git(target, "log", "--oneline", f"{pool_base(root)}..{task_head}") or "  - none")
         print("- diff_stat:")
-        print(git(target, "diff", "--stat", f"{pool_base(root)}...{branch}") or "  - none")
-        if confirmation is None:
+        print(git(target, "diff", "--stat", f"{pool_base(root)}...{task_head}") or "  - none")
+        if confirmation is None and merged_pr is None:
             print("Awaiting developer integration confirmation; no worktree state changed.")
             return
         fetch(root)
-        git(root, "rev-parse", "--verify", confirmation)
-        if not is_ancestor(root, branch, confirmation):
-            raise WorktreeManagerError(f"confirmation ref does not contain task branch: {branch} -> {confirmation}")
-        git(target, "switch", "-C", pool_branch(slot.number), pool_base(root))
+        if merged_pr is not None:
+            from merge_pr import merged_proof
+            from publication import Gitea, Blocked
+            try:
+                proof = merged_proof(target, Gitea(target), merged_pr, base, branch_override=branch, head_override=task_head)
+            except (Blocked, OSError, ValueError, KeyError) as error:
+                raise WorktreeManagerError(f'Merged PR proof failed: {error}') from error
+            if lease and proof['head'] != lease.get('closeout_commit'):
+                raise WorktreeManagerError('Merged PR does not contain the closed-out task revision')
+        else:
+            git(root, "rev-parse", "--verify", confirmation)
+            if not is_ancestor(root, task_head, confirmation):
+                raise WorktreeManagerError(f"confirmation ref does not contain task branch: {branch} -> {confirmation}")
+        if not finishing:
+            runtime_cleanup(target, lease)
+            if lease:
+                lease['release_phase'] = 'resources-destroyed'
+                lease['recycle_base'] = origin_main(root)
+                save_leases(root, leases)
+        git(target, "switch", "-C", pool_branch(slot.number), lease['recycle_base'] if lease else pool_base(root))
         git(target, "branch", "--unset-upstream", check=False)
         apply_links(root, target)
-        git(root, "branch", "-D", branch)
+        if branch_exists_now:
+            git(root, "branch", "-D", branch)
         leases.pop(str(slot.number), None)
         save_leases(root, leases)
         print(f"Released Worktree: {target}")
@@ -739,6 +810,8 @@ def parse_args() -> argparse.Namespace:
     release_parser = subparsers.add_parser("release")
     release_parser.add_argument("--worktree", type=Path, default=Path.cwd())
     release_parser.add_argument("--confirm-integrated")
+    release_parser.add_argument("--merged-pr", type=int)
+    release_parser.add_argument("--base", default=os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH'))
     repair_parser = subparsers.add_parser("repair")
     repair_parser.add_argument("--confirm", action="store_true")
     repair_parser.add_argument("slot")
@@ -774,7 +847,9 @@ def main() -> int:
         elif args.command == "closeout":
             closeout(root, args.worktree.resolve())
         elif args.command == "release":
-            release(root, args.worktree.resolve(), args.confirm_integrated)
+            if args.merged_pr is not None and (not args.base or args.merged_pr <= 0 or args.confirm_integrated):
+                raise WorktreeManagerError('Provide a positive --merged-pr and --base, without --confirm-integrated')
+            release(root, args.worktree.resolve(), args.confirm_integrated, args.merged_pr, args.base)
         elif args.command == "repair":
             try:
                 number = int(args.slot)
@@ -785,7 +860,7 @@ def main() -> int:
             reconcile(root, args.slots, args.confirm)
         else:
             relocate(root, args.confirm)
-    except (WorktreeManagerError, json.JSONDecodeError) as exc:
+    except (WorktreeManagerError, json.JSONDecodeError, OSError, subprocess.SubprocessError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

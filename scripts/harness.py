@@ -8,11 +8,12 @@ import subprocess
 import sys
 
 from workspace import (ROOT, head, load_workspace, member_for, local_config,
-                       validate_manifest, contained)
+                       validate_manifest, contained, select_checkout)
 from diagnostics import compact_context, diagnose, finding
 
 def environment(ws, member):
     env={key:value for key,value in os.environ.items() if not key.startswith("GEWUYOU_")}
+    env.pop('PREVIEW_TASK_ID', None)
     env.update(GEWUYOU_WORKSPACE=ws.name, GEWUYOU_MEMBER=member.name,
                GEWUYOU_PROJECT_ROOT=str(member.path), GEWUYOU_ADAPTER_ROOT=str(ws.adapter),
                GEWUYOU_MARKER_PREFIX=ws.marker_prefix,
@@ -23,6 +24,20 @@ def environment(ws, member):
     report=ws.data.get("capabilities",{}).get("ci-report")
     if report and report["member"]==member.name:
         env["GEWUYOU_CI_REPORT_ARGV"]=json.dumps(report["argv"])
+    runtime = ws.data.get("worktree", {}).get("runtime", {})
+    if runtime and ws.data["capabilities"][runtime["status"]]["member"] == member.name:
+        env["GEWUYOU_RUNTIME_CAPABILITIES"] = json.dumps({action: ws.data["capabilities"][name]["argv"]
+                                                         for action, name in runtime.items()})
+    common = subprocess.check_output(['git', '-C', str(member.path), 'rev-parse',
+                                     '--path-format=absolute', '--git-common-dir'], text=True).strip()
+    leases = Path(common) / f'{ws.marker_prefix}-worktree-manager-leases.json'
+    if leases.exists():
+        for lease in json.loads(leases.read_text()).get('leases', {}).values():
+            if lease.get('checkout') == str(member.path) and lease.get('lease_id'):
+                branch = subprocess.check_output(['git', '-C', str(member.path), 'branch', '--show-current'], text=True).strip()
+                if branch != lease['branch']:
+                    raise ValueError('Worktree lease branch mismatch')
+                env['PREVIEW_TASK_ID'] = lease['lease_id']
     return env
 
 def context(ws, selected=None):
@@ -55,12 +70,14 @@ def parser():
     for name in ("doctor","context"):
         p=work.add_parser(name); p.add_argument("workspace",nargs="?")
         p.add_argument("--member")
+        p.add_argument("--checkout", type=Path)
         if name == "context":
             p.add_argument("--compact", action="store_true")
     p=commands.add_parser("validate")
     p.add_argument("adapter",type=Path)
     p=commands.add_parser("run")
     p.add_argument("--workspace"); p.add_argument("--member")
+    p.add_argument("--checkout", type=Path)
     p.add_argument("--capability"); p.add_argument("--dry-run",action="store_true")
     p.add_argument("command",nargs=argparse.REMAINDER)
     p=commands.add_parser("workflow")
@@ -82,6 +99,13 @@ def main():
                 print(json.dumps(context(load_workspace(name)),indent=2))
             return 0
         ws=load_workspace(args.workspace)
+        if getattr(args, 'checkout', None):
+            selected = getattr(args, 'member', None)
+            if getattr(args, 'capability', None):
+                cap = ws.data.get('capabilities', {}).get(args.capability)
+                if cap is None: raise ValueError('unknown capability')
+                selected = cap['member']
+            ws = select_checkout(ws, selected, args.checkout)
         if args.operation=="workspace":
             selected=member_for(ws,args.member).name if args.member else None
             if args.action == "doctor":
