@@ -83,6 +83,18 @@ class WorktreeManagerTests(unittest.TestCase):
         self.assertEqual(report['external_worktrees'][0]['outcome'],'external-uncommitted')
         self.assertFalse(any(row['slot'] for row in report['slots']))
 
+    def test_offline_linked_pr_and_user_merge_deferral_are_distinct(self):
+        self.manager('acquire','feature/linked')
+        leases=worktree_manager.load_leases(self.repo)
+        leases['1']['pr']={'number':1,'head':'source'}
+        worktree_manager.save_leases(self.repo,leases)
+        row=next(r for r in json.loads(self.manager('audit').stdout)['slots'] if r['slot']==1)
+        self.assertEqual(row['outcome'],'pr-linked-not-probed')
+        self.manager('record','--worktree',str(self.repo/'.worktrees/01'),'--limit','no-merge')
+        report=json.loads(self.manager('end-check','--worktree',str(self.repo/'.worktrees/01'),check=False).stdout)
+        self.assertEqual(report['state'],'merge-deferred')
+        self.assertFalse(report['complete'])
+
     def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
         env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
         output = subprocess.CompletedProcess([], 0, json.dumps({'checkout': '/foreign', 'task': 'lease'}), '')

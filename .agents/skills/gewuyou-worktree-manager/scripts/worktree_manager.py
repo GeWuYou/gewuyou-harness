@@ -896,6 +896,8 @@ def audit(root, remote=False, runtime_checkout=None):
         lease = row.get('lease') or {}
         branch = lease.get('branch') or row['branch']
         row['outcome'] = 'idle' if row['state'] == 'available' else 'uncommitted' if row['changes'] else 'unpublished'
+        if lease.get('pr') and not remote and not row['changes']:
+            row['outcome']='pr-linked-not-probed'
         row['next_action'] = lease.get('next_action') or 'inspect the actual task scope'
         if runtime_checkout and (row['changes'] or not lease.get('lease_id')):
             try:
@@ -933,6 +935,8 @@ def audit(root, remote=False, runtime_checkout=None):
             row['legacy_lease'] = True
         if lease.get('last_error') and lease.get('release_phase'):
             row.update(outcome='cleanup-incomplete',next_action=lease['next_action'],last_error=lease['last_error'])
+        elif 'no-merge' in lease.get('limits',[]) and not row['changes']:
+            row.update(outcome='merge-deferred',next_action=lease.get('next_action','await explicit resumption of merge'))
     known={Path(row['path']) for row in rows}
     external=[]
     for item in parse_worktrees(root):
