@@ -534,8 +534,12 @@ def recover_slot(root: Path, slot: Slot) -> Path:
 
 def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) -> None:
     # Never grow around a known delivered task. Each recovery uses the same lock and proof path.
+    if any(lease['branch']==branch for lease in load_leases(root).values()):
+        raise WorktreeManagerError('branch already exists: resume its recorded task checkout')
     if not any(is_reusable_slot(slot, root) for slot in inspect_slots(root)):
-        candidates = [int(n) for n, lease in load_leases(root).items() if lease.get('pr') and not lease.get('hold')]
+        candidates = [int(n) for n, lease in load_leases(root).items() if not lease.get('hold')
+                      and (lease.get('pr') or lease.get('closeout_commit')
+                           or (pool_path(root,int(n)).is_dir() and git(pool_path(root,int(n)),'rev-parse','HEAD')!=lease.get('base')))]
         if candidates:
             recover_tasks(root, candidates, True, os.environ.get('GEWUYOU_RUNTIME_CHECKOUT'), automatic=True)
     with manager_lock(root):
@@ -578,7 +582,7 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
             if number is None:
                 raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
             leases = load_leases(root)
-            leases[str(number)] = {"branch": branch, "owner": owner or branch, "base": origin_main(root),
+            leases[str(number)] = {"branch": branch, "owner": owner or branch, "base": git(target,'rev-parse','HEAD'),
                                    "acquired_at": now(), "lease_id": uuid.uuid4().hex, "checkout": str(target),
                                    "goal": goal or branch, "limits": limits or [],
                                    "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_base(root).removeprefix('origin/'),
@@ -927,8 +931,10 @@ def audit(root, remote=False, runtime_checkout=None):
                          'base':p['base']['ref'], 'url':p['html_url']}
             row['outcome'] = ('merged-needs-release' if p.get('merged') else 'pr-open') if p['head']['sha']==task_head else 'source-diverged'
             row['next_action'] = 'verify delivery and recover task' if p.get('merged') else 'continue CI, review and delivery'
-        elif row['state'] != 'available' and row['baseline'] == 'stale':
+        elif row['state'] != 'available' and row['baseline'] == 'stale' and (lease.get('base')!=task_head or lease.get('closeout_commit')==task_head):
             row.update(outcome='integrated-needs-release', next_action='verify target history and recover task')
+        elif lease.get('base')==task_head and not lease.get('closeout_commit') and not lease.get('pr'):
+            row.update(outcome='acquired-not-delivered',next_action=lease.get('next_action','continue the acquired task'))
         elif lease.get('release_phase'):
             row.update(outcome='cleanup-incomplete', next_action='resume recorded release phase')
         if lease and not lease.get('lease_id'):

@@ -145,6 +145,28 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(worktree_manager.load_leases(self.repo),leases)
 
+    def test_empty_stale_task_is_not_mistaken_for_delivered_work(self):
+        self.manager('acquire','feature/not-started')
+        (self.seed/'README.md').write_text('unrelated target update')
+        run('git','add','README.md',cwd=self.seed)
+        run('git','commit','-m','unrelated',cwd=self.seed)
+        run('git','push','origin','main',cwd=self.seed)
+        run('git','fetch','origin',cwd=self.repo)
+        row=next(r for r in json.loads(self.manager('audit').stdout)['slots'] if r['slot']==1)
+        self.assertEqual(row['outcome'],'acquired-not-delivered')
+
+    def test_allocation_audits_unbound_tasks_before_growing_pool(self):
+        self.manager('acquire','feature/unbound')
+        worker=self.repo/'.worktrees/01'
+        (worker/'README.md').write_text('committed task with pending PR association')
+        run('git','add','README.md',cwd=worker)
+        run('git','commit','-m','feat(test): unbound task',cwd=worker)
+        with mock.patch.object(worktree_manager,'recover_tasks',return_value=[]) as recover:
+            worktree_manager.acquire(self.repo,'feature/other',None)
+        self.assertEqual(recover.call_args.args[1],[1])
+        self.assertTrue(recover.call_args.kwargs['automatic'])
+        self.assertIn('1',worktree_manager.load_leases(self.repo))
+
     def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
         env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}
         output = subprocess.CompletedProcess([], 0, json.dumps({'checkout': '/foreign', 'task': 'lease'}), '')
