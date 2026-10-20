@@ -41,6 +41,7 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 ## Guardrails
 
 - Record goal, explicit limits and next action with `acquire --goal ... --limit ...` and `record`. A necessary human handoff uses `record --hold <reason>` until resolved; it never expires automatically.
+- `record --limit` adds to existing limits. Use `record --clear-limit <limit>` only after the user explicitly revokes that restriction; refresh actual PR/CI inputs before resuming. Clearing one limit preserves the others.
 - Use `audit --remote --json` to distinguish delivery, source changes and recovery blockers. `recover [slots...]` previews; `--execute` rechecks and recovers only proven tasks. Historical recovery uses `--runtime-checkout <registered-current-tools>`.
 - Before claiming complete delivery, run `end-check --worktree <root> --remote`. A successful commit or merge is insufficient. Receipts survive slot recycling; incomplete phases remain resumable. See the task lifecycle for explicit superseded/cancelled disposition evidence.
 

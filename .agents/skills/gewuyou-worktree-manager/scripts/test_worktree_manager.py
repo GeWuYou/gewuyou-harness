@@ -23,18 +23,47 @@ def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 
 class WorktreeManagerTests(unittest.TestCase):
     def test_twenty_delivered_tasks_reuse_one_slot_and_preserve_receipts(self):
-        for number in range(20):
-            self.manager('acquire',f'feature/task-{number}','--goal',f'bounded task {number}')
-            worker=self.repo/'.worktrees/01'
-            (worker/'README.md').write_text(f'task {number}\n')
-            run('git','add','README.md',cwd=worker)
-            run('git','commit','-m',f'feat(test): task {number}',cwd=worker)
-            run('git','push','origin','HEAD:main',cwd=worker)
-            self.closeout(worker)
-            self.manager('release','--worktree',str(worker),'--confirm-integrated','origin/main')
-            self.assertEqual(worktree_manager.load_leases(self.repo),{})
-            result=self.manager('end-check','--worktree',str(worker))
-            self.assertTrue(json.loads(result.stdout)['complete'])
+        fixture=self.base/'runtime_fixture.py'
+        fixture.write_text('''import json,os,sys,shutil
+from pathlib import Path
+task=os.environ['PREVIEW_TASK_ID']
+instance='fixture-'+task
+data=Path('.local/runtime')/task
+tombstone=data.with_suffix('.destroyed')
+status='destroyed' if tombstone.exists() else 'stopped'
+if sys.argv[1]=='destroy':
+    if '--dry-run' in sys.argv:
+        status='planned'
+    else:
+        assert sys.argv[-2:]==['--confirm-instance',instance]
+        shutil.rmtree(data)
+        tombstone.touch()
+        status='destroyed'
+print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':instance,'status':status,'resources_created':data.exists()}))
+''')
+        with (self.repo/'.git/info/exclude').open('a') as stream:
+            stream.write('\n.local/\n')
+        capabilities={name:[sys.executable,str(fixture),name] for name in ('status','destroy')}
+        with mock.patch.dict(os.environ,{'GEWUYOU_RUNTIME_CAPABILITIES':json.dumps(capabilities)}):
+            for number in range(20):
+                self.manager('acquire',f'feature/task-{number}','--goal',f'bounded task {number}')
+                worker=self.repo/'.worktrees/01'
+                task=worktree_manager.load_leases(self.repo)['1']['lease_id']
+                data=worker/'.local/runtime'/task
+                self.assertFalse(data.exists())
+                for service in ('database','objects','cache'):
+                    (data/service).mkdir(parents=True)
+                    (data/service/'payload').write_text(f'task {number}')
+                (worker/'README.md').write_text(f'task {number}\n')
+                run('git','add','README.md',cwd=worker)
+                run('git','commit','-m',f'feat(test): task {number}',cwd=worker)
+                run('git','push','origin','HEAD:main',cwd=worker)
+                self.closeout(worker)
+                self.manager('release','--worktree',str(worker),'--confirm-integrated','origin/main')
+                self.assertFalse(data.exists())
+                self.assertEqual(worktree_manager.load_leases(self.repo),{})
+                result=self.manager('end-check','--worktree',str(worker))
+                self.assertTrue(json.loads(result.stdout)['complete'])
         self.assertEqual(len(list((self.repo/'.worktrees').iterdir())),1)
         self.assertEqual(len(list((self.repo/'.git/workspace-task-receipts').glob('*.json'))),20)
 
@@ -94,6 +123,27 @@ class WorktreeManagerTests(unittest.TestCase):
         report=json.loads(self.manager('end-check','--worktree',str(self.repo/'.worktrees/01'),check=False).stdout)
         self.assertEqual(report['state'],'merge-deferred')
         self.assertFalse(report['complete'])
+
+    def test_record_adds_limits_and_resumes_only_the_explicitly_cleared_limit(self):
+        self.manager('acquire','feature/limits','--limit','no-merge')
+        worker=self.repo/'.worktrees/01'
+        self.manager('record','--worktree',str(worker),'--limit','no-commit')
+        self.assertEqual(set(worktree_manager.load_leases(self.repo)['1']['limits']),{'no-commit','no-merge'})
+        self.manager('record','--worktree',str(worker),'--clear-limit','no-merge')
+        self.assertEqual(worktree_manager.load_leases(self.repo)['1']['limits'],['no-commit'])
+
+    def test_record_rejects_foreign_checkout_even_with_matching_legacy_branch(self):
+        self.manager('acquire','feature/same-name')
+        leases=worktree_manager.load_leases(self.repo)
+        leases['1'].pop('checkout')
+        worktree_manager.save_leases(self.repo,leases)
+        foreign=self.base/'foreign'
+        run('git','clone',str(self.remote),str(foreign),cwd=self.base)
+        worker=foreign/'.worktrees/01'
+        run('git','worktree','add','-b','feature/same-name',str(worker),'origin/main',cwd=foreign)
+        result=self.manager('record','--worktree',str(worker),'--limit','no-merge',check=False)
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(worktree_manager.load_leases(self.repo),leases)
 
     def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
         env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}

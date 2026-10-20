@@ -950,13 +950,19 @@ def audit(root, remote=False, runtime_checkout=None):
             'slots':rows, 'external_worktrees':external,'remote_queried':remote}
 
 
-def record_task(root, target, goal=None, limits=None, next_action=None, hold=None, clear_hold=False, evidence=None):
+def record_task(root, target, goal=None, limits=None, next_action=None, hold=None, clear_hold=False, evidence=None, clear_limits=None):
+    if target not in {item.path for item in parse_worktrees(root)}:
+        raise WorktreeManagerError('Record target must be a registered worktree of the selected repository')
     with manager_lock(root):
         leases = load_leases(root)
         slot, lease = task_state.current(target, leases)
         if not lease or lease['branch'] != git(target,'branch','--show-current'):
             raise WorktreeManagerError('Record requires the current acquired task')
-        for key, value in [('goal',goal),('limits',limits),('next_action',next_action),('hold',hold),('evidence',evidence)]:
+        if limits is not None or clear_limits:
+            lease['limits']=sorted((set(lease.get('limits',[]))|set(limits or []))-set(clear_limits or []))
+        if clear_limits and next_action is None:
+            lease['next_action']='reconcile the actual diff, PR and CI before resuming the authorized delivery'
+        for key, value in [('goal',goal),('next_action',next_action),('hold',hold),('evidence',evidence)]:
             if value is not None:
                 lease[key] = value
         if clear_hold:
@@ -1078,6 +1084,7 @@ def parse_args() -> argparse.Namespace:
     record_parser.add_argument('--worktree',type=Path,default=Path.cwd())
     record_parser.add_argument('--goal')
     record_parser.add_argument('--limit',dest='limits',action='append',choices=['read-only','implement-only','prepare-only','no-commit','no-push','no-pr','no-merge','no-cleanup'])
+    record_parser.add_argument('--clear-limit',action='append',choices=['read-only','implement-only','prepare-only','no-commit','no-push','no-pr','no-merge','no-cleanup'])
     record_parser.add_argument('--next-action')
     record_parser.add_argument('--hold')
     record_parser.add_argument('--clear-hold',action='store_true')
@@ -1122,7 +1129,7 @@ def main() -> int:
         elif args.command == 'recover':
             recover_tasks(root,args.slots,args.execute,args.runtime_checkout,args.disposition_file)
         elif args.command == 'record':
-            record_task(root,args.worktree.resolve(),args.goal,args.limits,args.next_action,args.hold,args.clear_hold,args.evidence)
+            record_task(root,args.worktree.resolve(),args.goal,args.limits,args.next_action,args.hold,args.clear_hold,args.evidence,args.clear_limit)
         elif args.command == 'end-check':
             report=end_check(root,args.worktree.resolve(),args.remote)
             print(json.dumps(report,ensure_ascii=False,indent=2))
