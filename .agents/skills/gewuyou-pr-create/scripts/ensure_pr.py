@@ -468,6 +468,10 @@ def main() -> int:
             base_branch = choose_base_branch(args.base, existing_prs[0]['baseRefName'])
 
         description = load_description_file(args.description_file)
+        from task_state import current as current_task
+        _, task = current_task(selected)
+        if not args.dry_run and task and set(task.get('limits', [])) & {'read-only','implement-only','prepare-only','no-pr'}:
+            raise PrCreateError('Recorded task limits prohibit PR or issue writes')
         # Validate existing managed regions before any optional issue creation.
         merge_body(existing_prs[0]['body'] if existing_prs else '',
                    render_description_block(description),
@@ -577,6 +581,15 @@ def main() -> int:
         )
         if issue_result is not None:
             result['issues'] = issue_result
+        if not args.dry_run and pr is not None:
+            from task_state import bind_pr
+            try:
+                result['task_binding'] = bind_pr(selected,pr['number'],base_branch)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                result.update(action='association_pending',task_binding={'status':'pending','error':str(error)})
+                maybe_write_json(args.json_output,result)
+                print(json.dumps(result,indent=2,ensure_ascii=False))
+                return 1
         maybe_write_json(args.json_output, result)
         if args.format == "json":
             print(json.dumps(result, indent=2, ensure_ascii=False))

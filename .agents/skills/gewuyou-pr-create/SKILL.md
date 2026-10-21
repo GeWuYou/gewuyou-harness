@@ -52,4 +52,9 @@ The PR helper refuses queued auto-merge. For authorized delivery use the separat
 [verified merge helper](../../../scripts/merge_pr.py) after applicable CI and
 reviews, then the [task release workflow](../../../docs/task-lifecycle.md).
 
+Pooled tasks automatically bind the verified PR to their lease. If publication
+succeeds but binding fails, preserve the returned PR URL and reconcile it; do not
+create another PR. The merge helper attempts task release after verified merge;
+report `task_release: pending` separately and resume it before claiming completion.
+
 Report whether the PR was created, reused, updated, dry-run only, or blocked, with its URL and head/base or concrete diagnostic. Include reused or created issue URLs, closing versus partial references, and assignment results or skip reasons; distinguish proposed dry-run actions from completed operations. The helper never commits or pushes. Existing PR authorization remains valid within the same target, scope, and risk; merging and auto-merge remain separate actions.

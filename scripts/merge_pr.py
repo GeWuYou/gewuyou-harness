@@ -12,13 +12,15 @@ from publication import Blocked, Gitea, command, save
 from workspace import resolve_project
 
 
-def source(root, api, number, expected_base, branch_override=None, head_override=None):
+def source(root, api, number, expected_base, branch_override=None, head_override=None, merged=False):
     if command(['git', 'status', '--porcelain'], root):
         raise Blocked('Local changes remain; commit and validate the task scope first')
     branch = branch_override or command(['git', 'branch', '--show-current'], root)
     head = head_override or command(['git', 'rev-parse', branch if branch_override else 'HEAD'], root)
     pr = api.request(f'{api.prefix}/pulls/{number}')
-    if (not branch or pr['head']['sha'] != head or pr['head']['ref'] != branch
+    retained = (merged and pr.get('merged') is True and pr.get('state') == 'closed'
+                and pr['head']['ref'] == f'refs/pull/{number}/head' and pr['head'].get('label') == branch)
+    if (not branch or pr['head']['sha'] != head or (pr['head']['ref'] != branch and not retained)
             or pr['head']['repo']['full_name'].casefold() != api.repository.casefold()
             or pr['base']['repo']['full_name'].casefold() != api.repository.casefold()
             or pr['base']['ref'] != expected_base):
@@ -27,7 +29,7 @@ def source(root, api, number, expected_base, branch_override=None, head_override
 
 
 def merged_proof(root, api, number, base, branch_override=None, head_override=None):
-    pr = source(root, api, number, base, branch_override, head_override)
+    pr = source(root, api, number, base, branch_override, head_override, merged=True)
     if pr.get('merged') is not True or pr.get('state') != 'closed' or not pr.get('merge_commit_sha'):
         raise Blocked('PR is not confirmed merged')
     remote = api.request(api.prefix + '/branches/' + quote(base, safe=''))
@@ -36,12 +38,12 @@ def merged_proof(root, api, number, base, branch_override=None, head_override=No
     command(['git', 'fetch', 'origin', 'refs/heads/' + base], root)
     command(['git', 'merge-base', '--is-ancestor', pr['merge_commit_sha'], target], root)
     return {'schema': 1, 'status': 'merged', 'repository': api.repository, 'number': number,
-            'head': pr['head']['sha'], 'branch': pr['head']['ref'], 'base': base,
+            'head': pr['head']['sha'], 'branch': branch_override or command(['git', 'branch', '--show-current'], root), 'base': base,
             'merge_commit': pr['merge_commit_sha'], 'target': target, 'url': pr['html_url']}
 
 
 def readiness(root, api, number, base, expected_contexts=()):
-    pr = source(root, api, number, base)
+    pr = source(root, api, number, base, merged=True)
     if pr.get('merged'):
         return merged_proof(root, api, number, base)
     if pr.get('state') != 'open' or pr.get('draft') or pr.get('mergeable') is not True:
@@ -94,9 +96,23 @@ def readiness(root, api, number, base, expected_contexts=()):
 
 
 def merge(root, api, number, base, contexts, execute=False):
+    if execute:
+        from task_state import current, read
+        _, lease = current(root)
+        if lease and (lease.get('hold') or set(lease.get('limits', [])) & {'read-only', 'implement-only', 'prepare-only', 'no-merge'}):
+            raise Blocked('Task limits or a human handoff prevent automatic merge')
+        if lease and lease.get('release_phase') and lease.get('delivery_proof',{}).get('status') == 'merged':
+            if lease['delivery_proof']['number'] != number or lease['delivery_proof']['base'] != base:
+                raise Blocked('Recorded delivery belongs to another PR')
+            proof=merged_proof(root,api,number,base,lease['branch'],lease['closeout_commit'])
+            from task_state import automatic_release
+            return automatic_release(root,proof)
     report = readiness(root, api, number, base, contexts)
-    if not execute or report['status'] == 'merged':
+    if not execute:
         return report
+    if report['status'] == 'merged':
+        from task_state import automatic_release
+        return automatic_release(root, report)
     again = readiness(root, api, number, base, contexts)
     if report != again:
         raise Blocked('Merge inputs changed during preflight; retry after revalidation')
@@ -106,8 +122,11 @@ def merge(root, api, number, base, contexts, execute=False):
             'delete_branch_after_merge': False, 'merge_when_checks_succeed': False})
     except Blocked:
         # An uncertain write must be reconciled, never blindly retried.
-        return merged_proof(root, api, number, base)
-    return merged_proof(root, api, number, base)
+        proof = merged_proof(root, api, number, base)
+    else:
+        proof = merged_proof(root, api, number, base)
+    from task_state import automatic_release
+    return automatic_release(root, proof)
 
 
 def main():

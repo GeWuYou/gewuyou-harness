@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import merge_pr
+import task_state
 from publication import Blocked
 
 
@@ -56,6 +57,9 @@ class MergeTests(unittest.TestCase):
         self.patch = patch.object(merge_pr, 'command', side_effect=local)
         self.patch.start()
         self.addCleanup(self.patch.stop)
+        task_patch=patch.object(task_state,'current',return_value=(None,None))
+        task_patch.start()
+        self.addCleanup(task_patch.stop)
 
     def run_merge(self, execute=False, contexts=('acceptance',)):
         return merge_pr.merge(Path('/fixture'), self.api, 1, 'test', contexts, execute)
@@ -131,6 +135,28 @@ class MergeTests(unittest.TestCase):
         self.api.pr['state'] = 'closed'
         with self.assertRaises(Blocked):
             merge_pr.merged_proof(Path('/fixture'), self.api, 1, 'test')
+
+    def test_deleted_source_uses_retained_ref_and_exact_label(self):
+        self.api.pr.update(merged=True,state='closed',merge_commit_sha='merged')
+        self.api.pr['head'].update(ref='refs/pull/1/head',label='feature/task')
+        self.assertEqual(merge_pr.merged_proof(Path('/fixture'),self.api,1,'test')['branch'],'feature/task')
+        for field,value in [('label','another-task'),('ref','refs/pull/2/head'),('sha','different')]:
+            original=self.api.pr['head'][field]
+            self.api.pr['head'][field]=value
+            with self.assertRaises(Blocked):
+                merge_pr.merged_proof(Path('/fixture'),self.api,1,'test')
+            self.api.pr['head'][field]=original
+
+    def test_deleted_open_source_is_not_accepted(self):
+        self.api.pr['head'].update(ref='refs/pull/1/head',label='feature/task')
+        with self.assertRaises(Blocked):
+            self.run_merge(True)
+
+    def test_task_hold_blocks_remote_merge(self):
+        with patch.object(task_state,'current',return_value=('1',{'hold':'required device operation'})):
+            with self.assertRaisesRegex(Blocked,'handoff'):
+                self.run_merge(True)
+        self.assertEqual(self.api.writes,[])
 
 
 if __name__ == '__main__':

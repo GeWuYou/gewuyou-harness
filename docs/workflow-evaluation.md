@@ -44,6 +44,11 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Task slot reuse | New lease identity; no previous task database, objects, credentials or login state |
 | Merge and release | Exact PR source, required CI and reviews checked; confirmed merge before runtime destruction and slot reuse |
 | Interrupted cleanup | Partial results retained; no false success or reusable slot with owned resources |
+| Historical artifacts | Old ignore rules do not turn dependencies/cache into source; unknown files remain protected |
+| Deleted PR source | Retained Gitea pull ref plus exact source/target proof permits release |
+| Interrupted recycle | Every durable phase resumes through the bridge without branch-identity bypass |
+| Twenty task cycles | Bounded slot count, distinct leases, retained receipts and no task resource residue |
+| Incomplete delivery | Uncommitted, unpublished, unmerged or held tasks fail end-check and retain next actions |
 
 Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and
