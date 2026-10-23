@@ -1,4 +1,4 @@
 interface:
-  display_name: "Gewuyou Worktree Cleanup"
-  short_description: "Safely classify and clean selected worktree slots"
-  default_prompt: "Use $gewuyou-worktree-interactive-cleanup to classify selected numbered worktrees and clean only explicitly confirmed integrated slots."
+  display_name: "Gewuyou · 清理指定工作树"
+  short_description: "分类指定工作树的合入与安全状态，仅清理已明确确认的合入项"
+  default_prompt: "使用 $gewuyou-worktree-interactive-cleanup 分类指定编号工作树的合入与安全状态，仅清理用户已明确确认的已合入工作树。"

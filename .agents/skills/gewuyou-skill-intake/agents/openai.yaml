@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 外部 skill 引入评估"
+  short_description: "评估外部 skill 的用途、来源与维护成本；采用时遵循本地规范"
+  default_prompt: "使用 $gewuyou-skill-intake 评估拟引入 skill 的实际价值、来源、许可证和维护成本；实际采用时按本地维护规范适配。"

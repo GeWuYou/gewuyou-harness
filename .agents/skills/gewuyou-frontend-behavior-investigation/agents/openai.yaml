@@ -1,5 +1,4 @@
 interface:
-  display_name: Gewuyou Frontend Behavior Investigation
-  short_description: Investigate Vue behavior with bounded evidence
-  default_prompt: Use $gewuyou-frontend-behavior-investigation for the selected repository
-    and follow its own instructions.
+  display_name: "Gewuyou · 前端行为排查"
+  short_description: "排查浏览器交互或生命周期异常，以最小必要证据定位具体原因"
+  default_prompt: "使用 $gewuyou-frontend-behavior-investigation 排查当前仓库的浏览器交互或生命周期异常，仅在能区分原因时使用有界临时探针。"

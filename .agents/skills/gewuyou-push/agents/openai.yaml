@@ -1,5 +1,4 @@
 interface:
-  display_name: Gewuyou Push
-  short_description: Safely publish a validated selected workspace task branch
-  default_prompt: Use $gewuyou-push for the selected repository and follow its own
-    instructions.
+  display_name: "Gewuyou · 推送任务分支"
+  short_description: "推送已提交的任务分支并核对远端版本；遵循现有发布授权范围"
+  default_prompt: "使用 $gewuyou-push 按当前仓库规则推送已提交的任务分支，并遵循已有发布授权及任务限制。"

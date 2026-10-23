@@ -1,4 +1,4 @@
 interface:
-  display_name: "Gewuyou Commit"
-  short_description: "Prepare accumulated changes and create scoped commits"
-  default_prompt: "Use $gewuyou-commit to prepare accumulated task changes under the selected repository's rules and commit only when authorized."
+  display_name: "Gewuyou · 提交准备与提交"
+  short_description: "准备累计任务改动并核对验证证据；仅在已有授权时执行提交操作"
+  default_prompt: "使用 $gewuyou-commit 准备当前任务的累计改动，并仅在已有授权时执行提交，准备请求本身不授权提交。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 查找可复用能力"
+  short_description: "新增或替换共享能力前查找已有实现，核对语义、归属及生命周期"
+  default_prompt: "使用 $gewuyou-shared-asset-reuse 在新增或替换本次共享能力前查找当前仓库已有实现，核对其语义、归属和生命周期。"

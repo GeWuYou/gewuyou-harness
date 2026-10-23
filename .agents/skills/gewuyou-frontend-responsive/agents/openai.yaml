@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 响应式布局检查与调整"
+  short_description: "检查或调整窄屏、容器溢出、键盘与缩放行为，沿用仓库布局规范"
+  default_prompt: "使用 $gewuyou-frontend-responsive 依据当前仓库规范检查或调整本次视口、容器、键盘或缩放相关布局。"

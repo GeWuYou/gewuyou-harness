@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 页面与交互实现"
+  short_description: "按目标仓库设计系统实现或审查页面交互，并观察实际浏览器效果"
+  default_prompt: "使用 $gewuyou-frontend-page-builder 按当前仓库的设计系统实现或审查本次页面与交互改动，并观察实际效果。"
