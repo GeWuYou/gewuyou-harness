@@ -4,6 +4,11 @@ The harness is a product-neutral personal workflow layer. A workspace adapter
 describes a system made from independent repositories; the repositories own
 their implementation rules and remain usable without this project.
 
+## Skills
+
+- [查找 skill：中文任务速查表](docs/skills.md) — 按任务选择能力，查看区别与调用示例。
+- [维护 skill：编写与引入规范](docs/skill-authoring.md) — 新增、引入、重命名或修改 skill 时遵循的要求。
+
 ## Select a workspace
 
 Create a local, ignored `.local/targets.toml` from
