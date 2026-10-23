@@ -71,6 +71,7 @@ def target_info(target, check_task=True, allow_released=False):
     require(Path(git(root, "rev-parse", "--show-toplevel")).resolve() == root, "Select the Git root")
     kind = target.get("kind")
     if kind == "member":
+        require(target.get("workspace") and target.get("member"), "Member target requires explicit workspace/member identity")
         ws = load_workspace(target["workspace"])
         selected = select_checkout(ws, member_for(ws, target.get("member")).name, str(root))
         member = member_for(selected, target.get("member"))
@@ -542,9 +543,11 @@ def resource_proof(e):
     proof = merge_pr.merged_proof(info["root"], info["api"], e["pr"], e["target"]["base"],
                                   e["target"]["branch"], e["delivery_head"])
     if info["namespace"]:
-        command = [sys.executable, str(ROOT / ".agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py"),
+        command = [sys.executable, str(ROOT / "scripts/harness.py"), "run", "--workspace", e["target"]["workspace"],
+                   "--member", e["target"]["member"], "--checkout", str(info["root"]), "--", sys.executable,
+                   str(ROOT / ".agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py"),
                    "--repo-dir", str(info["root"]), "end-check", "--worktree", str(info["root"]), "--remote"]
-        result = subprocess.run(command, env={**os.environ, "GEWUYOU_MARKER_PREFIX": info["namespace"]}, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
         require(result.returncode == 0, "Task resource closeout remains incomplete")
         receipt = json.loads(result.stdout)
         require(receipt.get("complete") is True and receipt.get("receipt", {}).get("lease_id") == e["target"]["lease_id"]

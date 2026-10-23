@@ -363,11 +363,13 @@ class QueueTests(unittest.TestCase):
     def test_after_release_recorded_source_and_exact_lease_receipt_are_used(self):
         self.admit()
         e = self.store.get()["entries"][0]
-        e["target"].update(kind="member", lease_id="original-lease")
+        e["target"].update(kind="member", lease_id="original-lease", workspace="fixture", member="app")
         released = deepcopy(self.info) | {"api": self.api, "namespace": "fixture", "head": "pool-marker", "branch": "main-01"}
         receipt = {"complete": True, "receipt": {"lease_id": "original-lease", "delivery_proof": {"head": "head"}}}
         with patch.object(q, "target_info", return_value=released), patch.object(q.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(receipt))):
             self.assertEqual(q.resource_proof(e)[0]["head"], "head")
+            self.assertIn("--workspace", q.subprocess.run.call_args.args[0])
+            self.assertIn(str(q.ROOT / "scripts/harness.py"), q.subprocess.run.call_args.args[0])
             q.merge_pr.merged_proof.assert_called_with(released["root"], self.api, 7, "test", "feature/task", "head")
             receipt["receipt"]["lease_id"] = "other-lease"
         with patch.object(q, "target_info", return_value=released), patch.object(q.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(receipt))):
