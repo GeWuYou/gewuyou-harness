@@ -54,6 +54,18 @@ checkout; the parent agent integrates and verifies cross-boundary behavior.
 The three multi-agent protocol skills are explicit advanced workflows. They are
 not prerequisites for ordinary parallel work and must not be loaded implicitly.
 
+## Engineering judgment
+
+Start from the user's goal, current evidence and real constraints; simplifying,
+reusing or declining a feature can be the right outcome. Fix demonstrated failure
+mechanisms with the smallest sufficient change; evidence determines whether a
+local correction or structural change is needed. Distinguish facts, inferences
+and unknowns, and scale investigation to complexity, impact and recurrence.
+Preserve the request's planning, implementation and delivery boundaries. For
+recurring or unexplained failures, feature necessity or consequential design
+tradeoffs, use [engineering analysis](.agents/skills/gewuyou-engineering-analysis/SKILL.md)
+when deeper analysis is useful; routine edits remain direct.
+
 ## Iteration and commit preparation
 
 - Features, fixes, optimizations and refactors default to implementation and
