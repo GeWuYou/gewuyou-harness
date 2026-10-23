@@ -58,3 +58,11 @@ create another PR. The merge helper attempts task release after verified merge;
 report `task_release: pending` separately and resume it before claiming completion.
 
 Report whether the PR was created, reused, updated, dry-run only, or blocked, with its URL and head/base or concrete diagnostic. Include reused or created issue URLs, closing versus partial references, and assignment results or skip reasons; distinguish proposed dry-run actions from completed operations. The helper never commits or pushes. Existing PR authorization remains valid within the same target, scope, and risk; merging and auto-merge remain separate actions.
+
+## Harness self-maintenance
+
+For this harness repository itself, use explicit `--harness`, `--base` and
+`GEWUYOU_PROJECT_ROOT` pointing to its actual task worktree. The helper validates
+the same harness Git common directory and registration, and uses the `harness`
+managed marker namespace. This is not a product adapter or permission to treat
+other repositories as harness targets. Product invocation remains unchanged.

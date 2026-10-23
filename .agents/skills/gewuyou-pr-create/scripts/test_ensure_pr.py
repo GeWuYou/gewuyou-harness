@@ -19,6 +19,15 @@ SPEC.loader.exec_module(ensure_pr)
 
 
 class MergeBodyTests(unittest.TestCase):
+    def test_explicit_harness_namespace_updates_all_owned_regions(self):
+        previous = ensure_pr.MARKER_PREFIX
+        try:
+            ensure_pr.set_marker_prefix("harness")
+            self.assertIn("harness-pr-create:", ensure_pr.DESCRIPTION_BLOCK_START)
+            self.assertIn("harness-pr-create:", ensure_pr.METADATA_BLOCK_END)
+        finally:
+            ensure_pr.set_marker_prefix(previous)
+
     def test_merge_body_appends_description_and_metadata_to_existing_user_content(self) -> None:
         merged = ensure_pr.merge_body("User content", "description block", "metadata block")
         self.assertEqual(merged, "User content\n\ndescription block\n\nmetadata block")

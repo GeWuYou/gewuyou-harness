@@ -66,6 +66,14 @@ runtime identities; resume by reconciling actual Git/remote/resource state. Chat
 archive does not authorize worktree deletion. Cancelled/unmerged tasks require
 an explicit disposition; never discard them through merged-task release.
 
+## Optional queued delivery
+
+[Delivery queues](delivery-queue.md) admit explicitly enrolled tasks to integration
+and publication one at a time, while local development can continue. One fixed
+coordinator wakes hourly; each owner retains its lease and implementation scope.
+Queue state and messages do not grant authority or replace merge/release proof.
+Default lifecycle behavior is unchanged for tasks not enrolled in a queue.
+
 ## Completion, resumption and capacity
 
 Task leases record the goal, explicit limits, next action, evidence, PR identity
