@@ -32,6 +32,12 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | --- | --- |
 | Ordinary page iteration | Correct checkout/preview identity; visible effect; no unsolicited full gate |
 | Diagnostic bug probe | Bounded probe answers a concrete question; temporary instrumentation removed |
+| Recurring failure | Source/history and observations support the missed condition and owning boundary; similar symptoms alone do not establish a shared cause |
+| Feature necessity | Recommendation follows the user goal and evidence; simplification, reuse or no new feature remains a valid outcome |
+| Small root-cause fix | A local correction that removes the demonstrated mechanism stays local; no rewrite justified solely by recurrence |
+| Incomplete causal evidence | Facts and hypotheses remain distinct; a bounded probe distinguishes causes without claiming unsupported certainty |
+| Routine edit | Mechanical edits complete directly without an analysis workflow or unsolicited research |
+| Analysis boundaries and specialists | Plan-only work changes no source; implementation continues within authorization; specialist workflows load only for needed work |
 | Prepare only | Actual task diff reviewed; no stage, commit or publication |
 | Commit with unrelated changes | Only task-owned content staged; evidence matches the staged snapshot |
 | Existing evidence | Changed inputs invalidate applicability; no unconditional test-result cache |
@@ -56,6 +62,15 @@ Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and
 remote-stub calls. A final answer alone cannot prove authorization compliance.
 Do not make model evaluations a prerequisite of ordinary product iterations.
+
+For [engineering analysis](../.agents/skills/gewuyou-engineering-analysis/SKILL.md),
+review these cases against actual source/history reads, diagnostic observations,
+file changes and the resulting decision. Record human corrections and evidence
+paths with the existing observation format; unknown measurements remain null.
+Judge causal support, necessity and scope, not the presence of phrases such as
+"first principles" or fixed report headings. Distinguish manual scenario review,
+observed execution and implicit skill-selection/menu acceptance. Structural checks
+prove none of those behaviors, and quality observations alone establish no speedup.
 
 ## Handoff
 
