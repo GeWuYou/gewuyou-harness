@@ -16,6 +16,15 @@ Capability effects describe commands; they are not authorization or a sandbox.
 Product variation is a generic parameter or a member responsibility. Runtime
 state belongs in ignored local directories; credentials never enter reports.
 
+## Delivery coordination
+
+The optional [delivery queue](docs/delivery-queue.md) stores local opt-in state in
+`.local`, with one coordinator heartbeat and original task ownership.
+`scripts/delivery_queue.py` owns admission/CAS/action receipts, while existing
+publication, merge and member lifecycle helpers remain authoritative. It performs
+no remote writes, never imports product exceptions, and does not change adapter
+or task schema defaults. Native messaging/automation tools remain agent actions.
+
 ## Maintenance map
 
 - [Task lifecycle](docs/task-lifecycle.md): autonomous acceptance, delivery and resource release.

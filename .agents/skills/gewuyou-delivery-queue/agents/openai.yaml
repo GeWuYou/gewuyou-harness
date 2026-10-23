@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 交付队列"
+  short_description: "把明确加入的任务按序推进验证、合并与收尾，原任务保留代码所有权"
+  default_prompt: "使用 $gewuyou-delivery-queue 将当前任务加入指定交付队列，先核对身份与已有操作授权。"

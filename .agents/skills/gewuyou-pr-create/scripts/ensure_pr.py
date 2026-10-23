@@ -21,6 +21,16 @@ METADATA_BLOCK_END = f"<!-- {MARKER_PREFIX}-pr-create:managed-end -->"
 DEFAULT_BASE_BRANCH = os.environ.get("GEWUYOU_DEFAULT_BASE_BRANCH") or None
 
 
+def set_marker_prefix(prefix: str) -> None:
+    """Select the explicit namespace before rendering any managed PR regions."""
+    global MARKER_PREFIX, DESCRIPTION_BLOCK_START, DESCRIPTION_BLOCK_END, METADATA_BLOCK_START, METADATA_BLOCK_END
+    MARKER_PREFIX = prefix
+    DESCRIPTION_BLOCK_START = f"<!-- {prefix}-pr-create:description-start -->"
+    DESCRIPTION_BLOCK_END = f"<!-- {prefix}-pr-create:description-end -->"
+    METADATA_BLOCK_START = f"<!-- {prefix}-pr-create:managed-start -->"
+    METADATA_BLOCK_END = f"<!-- {prefix}-pr-create:managed-end -->"
+
+
 class PrCreateError(RuntimeError):
     """Raised when the PR workflow must fail closed."""
 
@@ -378,6 +388,7 @@ def build_result(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--harness", action="store_true", help="Explicit harness self-maintenance target")
     parser.add_argument("--dry-run", action="store_true", help="Print the planned action without changing Gitea state.")
     parser.add_argument(
         "--base",
@@ -426,13 +437,15 @@ def render_text(result: dict[str, Any]) -> str:
 def main() -> int:
     args = parse_args()
     try:
-        if not os.environ.get("GEWUYOU_MARKER_PREFIX") or re.fullmatch(r"[A-Za-z0-9_-]+", MARKER_PREFIX) is None:
+        if args.harness:
+            set_marker_prefix("harness")
+        if (not args.harness and not os.environ.get("GEWUYOU_MARKER_PREFIX")) or re.fullmatch(r"[A-Za-z0-9_-]+", MARKER_PREFIX) is None:
             raise PrCreateError("Select a valid adapter marker namespace before managing PR markers")
         target = os.environ.get("GEWUYOU_PROJECT_ROOT")
         sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-        from workspace import resolve_project
+        from workspace import resolve_project, resolve_harness_checkout
         try:
-            selected = resolve_project(target)
+            selected = (resolve_harness_checkout if args.harness else resolve_project)(target)
         except (OSError, ValueError) as error:
             raise PrCreateError(str(error)) from error
         os.chdir(selected)

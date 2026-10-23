@@ -16,7 +16,11 @@
 | 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea PR，关联议题及实际验证；本技能不隐式提交、推送或合并 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
 | 指定分支或提交的 Gitea CI 失败：[Gitea 流水线排查](../.agents/skills/gewuyou-gitea-pipeline-diagnosis/SKILL.md) | 给出根因与证据，在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-gitea-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
 
+| 将多个任务按序推进 CI、合并与收尾：[交付队列](../.agents/skills/gewuyou-delivery-queue/SKILL.md) | 明确入队才纳管；一个固定协调会话按小时检查，原任务保留代码与资源所有权；规划任务不阻塞已就绪任务 | `使用 $gewuyou-delivery-queue 将当前任务加入交付队列 A，保留已有操作限制。` |
+
 提交准备、推送和 PR 分别对应本地改动、远端分支和审查对象；不要用一个调用暗示其他操作授权。
+交付队列用于跨任务等待和恢复，不代写原任务代码，也不替代这些发布工具。新任务会话可登记并通知协调会话，协调会话也可指定已有任务入队。
+发布工具仅在显式 `--harness` 模式接受本 harness 的已登记工作树，产品成员边界保持不变。
 
 ## 前端
 

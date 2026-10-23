@@ -9,7 +9,7 @@ import subprocess
 from urllib.parse import quote
 
 from publication import Blocked, Gitea, command, save
-from workspace import resolve_project
+from workspace import resolve_project, resolve_harness_checkout
 
 
 def source(root, api, number, expected_base, branch_override=None, head_override=None, merged=False):
@@ -135,6 +135,7 @@ def main():
     parser.add_argument('--repo-dir', type=Path, default=Path.cwd())
     parser.add_argument('--base', default=os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH'))
     parser.add_argument('--required-context', action='append', default=[])
+    parser.add_argument('--harness', action='store_true', help='Explicit harness self-maintenance target')
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--merged-proof', action='store_true')
     parser.add_argument('--json-output', type=Path)
@@ -142,7 +143,7 @@ def main():
     try:
         if not args.base or args.number <= 0:
             raise Blocked('Explicit target branch and positive PR number are required')
-        root = resolve_project(args.repo_dir)
+        root = (resolve_harness_checkout if args.harness else resolve_project)(args.repo_dir)
         api = Gitea(root)
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else
                   merge(root, api, args.number, args.base, args.required_context, args.execute))

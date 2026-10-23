@@ -54,6 +54,24 @@ def resolve_project(value):
         raise ValueError("select the Git root; command cwd is a separate relative path")
     return root
 
+def resolve_harness_checkout(value):
+    """Explicit self-maintenance target; never relax product resolution."""
+    if not value:
+        raise ValueError("an explicit harness checkout is required")
+    root = Path(value).expanduser().resolve(strict=True)
+    if _git_root(root) != root:
+        raise ValueError("select the harness Git root")
+    def git(path, *args):
+        return subprocess.check_output(["git", "-C", str(path), *args], text=True, stderr=subprocess.PIPE).strip()
+    own_common = Path(git(ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+    selected_common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+    registered = {Path(line[9:]).resolve() for line in git(ROOT, "worktree", "list", "--porcelain").splitlines()
+                  if line.startswith("worktree ")}
+    if selected_common != own_common or root not in registered:
+        raise ValueError("explicit self-maintenance target must be a registered worktree of this harness")
+    return root
+
+
 def contained(root, value):
     path = (root / relative(value)).resolve()
     if not path.is_relative_to(root):

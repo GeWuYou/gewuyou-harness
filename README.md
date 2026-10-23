@@ -75,6 +75,14 @@ The adapter contains only topology, relationships, capability mappings, and
 cross-repository workflow entrypoints. It does not copy member `AGENTS.md`
 files, skills, source, or architecture documents.
 
+## Optional delivery queue
+
+Use `$gewuyou-delivery-queue` to explicitly enroll a task/PR in a named queue.
+One fixed coordinator checks hourly; original task owners keep their worktrees,
+validation and cleanup. Planned tasks can register without blocking ready work.
+See [delivery queues](docs/delivery-queue.md) for intake, recovery and safe migration.
+Ordinary tasks are not enrolled automatically.
+
 ## Local maintenance
 
 During iteration, implement and inspect the requested effect. Routine automated

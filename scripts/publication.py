@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from workspace import resolve_project
+from workspace import resolve_project, resolve_harness_checkout
 
 
 class Blocked(RuntimeError):
@@ -274,13 +274,15 @@ def reconcile(root, api, plan, dry_run, result_path=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('preflight', 'inventory', 'issues'))
+    parser.add_argument('--harness', action='store_true', help='Explicit self-maintenance target, never a product member')
     parser.add_argument('--base')
     parser.add_argument('--plan', type=Path)
     parser.add_argument('--result', type=Path)
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     try:
-        root = resolve_project(os.environ.get('GEWUYOU_PROJECT_ROOT'))
+        resolver = resolve_harness_checkout if args.harness else resolve_project
+        root = resolver(os.environ.get('GEWUYOU_PROJECT_ROOT'))
         api = Gitea(root)
         if args.action == 'preflight':
             result = preflight(root, api, args.base)

@@ -32,6 +32,22 @@ class WorkspaceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'missing'):
                 workspace.select_checkout(ws, 'app', worker)
 
+    def test_self_maintenance_requires_explicit_registered_harness_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repo, worker, foreign = root / 'harness', root / 'worker', root / 'foreign'
+            for path in (repo, foreign):
+                subprocess.run(['git', 'init', '-q', str(path)], check=True)
+                (path / 'AGENTS.md').write_text('instructions')
+                subprocess.run(['git', '-C', str(path), 'add', '.'], check=True)
+                subprocess.run(['git', '-C', str(path), '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'seed'], check=True)
+            subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '-q', '--detach', str(worker)], check=True)
+            with patch.object(workspace, 'ROOT', repo):
+                self.assertEqual(workspace.resolve_harness_checkout(worker), worker)
+                with self.assertRaises(ValueError): workspace.resolve_project(repo)
+                with self.assertRaises(ValueError): workspace.resolve_harness_checkout(foreign)
+                with self.assertRaises(ValueError): workspace.resolve_harness_checkout(worker / 'AGENTS.md')
+
     def test_repo_identity_resolves_ssh_host_alias(self):
         resolved = subprocess.CompletedProcess(
             ['ssh', '-G', 'git-host'], 0, 'user git\nhostname 192.0.2.10\nport 2222\n', ''
