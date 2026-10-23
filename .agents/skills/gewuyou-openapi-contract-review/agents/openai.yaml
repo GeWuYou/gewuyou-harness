@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · OpenAPI 契约审查"
+  short_description: "审查 HTTP 契约与消费者兼容性；以仓库 OpenAPI 源为准"
+  default_prompt: "使用 $gewuyou-openapi-contract-review 审查本次 HTTP 契约改动或具体消费者不一致，核对兼容性与生成客户端；仅审查请求只返回发现。"

@@ -1,7 +1,7 @@
 interface:
-  display_name: "Gewuyou Multi-Agent Loop"
-  short_description: "Advanced explicit-only multi-round protocol"
-  default_prompt: "Use $gewuyou-multi-agent-loop in topic-completion-loop mode to run this selected workspace task through bounded worker rounds until acceptance passes or a governed stop condition is reached."
+  display_name: "Gewuyou · 多轮委派（高级）"
+  short_description: "仅显式调用的高级多轮委派协议，管理统一验收、恢复及停止条件"
+  default_prompt: "使用 $gewuyou-multi-agent-loop 在 topic-completion-loop 模式下按已选高级协议推进当前任务，遵循既定范围、预算和停止条件。"
 
 policy:
   allow_implicit_invocation: false

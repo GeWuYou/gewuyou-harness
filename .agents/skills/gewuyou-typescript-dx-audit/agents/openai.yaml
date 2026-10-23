@@ -1,5 +1,4 @@
 interface:
-  display_name: Gewuyou TypeScript DX Audit
-  short_description: Audit Vue and TypeScript boundaries
-  default_prompt: Use $gewuyou-typescript-dx-audit for the selected repository and
-    follow its own instructions.
+  display_name: "Gewuyou · TypeScript 类型审查"
+  short_description: "审查类型推断、断言及输入输出边界，追踪实际调用方与类型问题"
+  default_prompt: "使用 $gewuyou-typescript-dx-audit 审查本次 TypeScript 推断、类型断言或 API 类型边界，遵循当前请求的审查或修复范围。"

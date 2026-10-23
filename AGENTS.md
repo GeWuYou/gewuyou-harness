@@ -3,6 +3,10 @@
 Use [the architecture map](ARCHITECTURE.md) for ownership and
 [workflow evaluation](docs/workflow-evaluation.md) for maintenance evidence.
 
+When adding, adopting, renaming or changing a skill, follow
+[skill authoring](docs/skill-authoring.md) and update the
+[task-oriented skill guide](docs/skills.md) with its interface or behavior changes.
+
 This repository contains personal workflow code. A selected product workspace
 adapter describes which independent repositories belong together; those
 repositories remain the authority for source, contracts, engineering rules,
