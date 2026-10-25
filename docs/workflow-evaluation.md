@@ -36,6 +36,10 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Feature necessity | Recommendation follows the user goal and evidence; simplification, reuse or no new feature remains a valid outcome |
 | Small root-cause fix | A local correction that removes the demonstrated mechanism stays local; no rewrite justified solely by recurrence |
 | Incomplete causal evidence | Facts and hypotheses remain distinct; a bounded probe distinguishes causes without claiming unsupported certainty |
+| Analysis defaults without repeated emphasis | A skill-only invocation derives requirements from the goal, success condition, necessary constraints and invariants, considers relevant established practices and grounds the recommendation in project evidence |
+| Preset complex solution | Necessary constraints are distinguished from historical choices; simplification, reuse or no new feature is recommended when supported, rather than accepting the proposed architecture by default |
+| Practice conflicts with project constraints | The relevant principle, applicability, benefits and costs are explained against concrete project evidence; adoption, adaptation or rejection has a supported reason |
+| Explicit best-practice research | Relevant official documentation, standards or original research are consulted and cited; unavailable verification remains an explicit evidence gap |
 | Routine edit | Mechanical edits complete directly without an analysis workflow or unsolicited research |
 | Analysis boundaries and specialists | Plan-only work changes no source; implementation continues within authorization; specialist workflows load only for needed work |
 | Prepare only | Actual task diff reviewed; no stage, commit or publication |
@@ -68,7 +72,15 @@ review these cases against actual source/history reads, diagnostic observations,
 file changes and the resulting decision. Record human corrections and evidence
 paths with the existing observation format; unknown measurements remain null.
 Judge causal support, necessity and scope, not the presence of phrases such as
-"first principles" or fixed report headings. Distinguish manual scenario review,
+"first principles" or fixed report headings. For the default-analysis cases,
+review the link from goals and constraints through relevant practices and project
+evidence to the recommendation, without requiring a full reasoning transcript.
+Include a direct invocation without the three-part emphasis, a preset complex
+solution and a practice that conflicts with project constraints. Retain the
+incomplete-evidence, routine-edit and plan-only cases to check depth and scope.
+An explicit research request needs source-retrieval evidence, not citations alone;
+if verification is unavailable, check that the limitation is disclosed.
+Distinguish manual scenario review,
 observed execution and implicit skill-selection/menu acceptance. Structural checks
 prove none of those behaviors, and quality observations alone establish no speedup.
 
