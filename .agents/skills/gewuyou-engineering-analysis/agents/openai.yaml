@@ -1,4 +1,4 @@
 interface:
   display_name: "Gewuyou · 根因与方案分析"
-  short_description: "分析复发或原因不明的问题、功能必要性与方案取舍，依据证据选择最小充分改动"
-  default_prompt: "使用 $gewuyou-engineering-analysis 分析当前目标与证据，给出有依据的判断和最小充分方案，并遵循本次请求的计划、实施及交付边界。"
+  short_description: "从第一性原理出发，参考相关成熟实践与项目证据，分析根因、功能必要性及重要方案取舍"
+  default_prompt: "使用 $gewuyou-engineering-analysis 从第一性原理出发，参考相关主流最佳实践并结合项目实际，给出有依据的判断和最小充分方案，分析深度按需，并遵循本次请求的计划、实施及交付边界。"

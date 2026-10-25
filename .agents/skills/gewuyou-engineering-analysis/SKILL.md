@@ -1,6 +1,6 @@
 ---
 name: gewuyou-engineering-analysis
-description: Analyze recurring or unexplained failures, feature necessity and consequential design tradeoffs, including explicit first-principles requests. Keep routine edits direct.
+description: Apply first-principles, evidence-based engineering judgment to recurring or unexplained failures, feature necessity and consequential design tradeoffs. Keep routine edits direct.
 ---
 
 # Engineering analysis
@@ -10,15 +10,25 @@ supported decision and proportionate solution. Use the owning repository's rules
 and sources of truth. This skill supports engineering judgment; it does not own
 specialist diagnosis, implementation or delivery procedures.
 
+Whenever this skill is used, reason from first principles, evaluate relevant
+established practices and ground the recommendation in the actual project.
+Scale depth to the decision; these requirements do not depend on the user
+repeating them or require a fixed report format.
+
 ## Frame the decision
 
-Establish who needs to accomplish what, the observable success condition and real
-constraints. Separate the requested outcome from a proposed implementation.
+Establish who needs to accomplish what, the observable success condition,
+necessary constraints and system invariants. Derive solution requirements from
+those foundations. Separate the requested outcome from a proposed implementation,
+and distinguish necessary constraints from historical implementation choices;
+check whether the existing or proposed approach is still needed.
 For feature evaluation, consider simplification, reuse and not adding the feature;
 do not manufacture a defect or implementation merely to produce work.
 
-Read the relevant source, consumers and available observations before claiming a
-cause. Distinguish established facts, causal hypotheses and missing evidence.
+Read the owning repository's relevant rules, implementation, consumers and
+available runtime observations before recommending a change or claiming a cause.
+Distinguish established facts, assumptions to verify, causal hypotheses and
+missing evidence.
 Ask only for consequential judgments or information that cannot be discovered.
 
 ## Explain the mechanism and choose a solution
@@ -37,10 +47,18 @@ can be a root-cause fix; recurrence alone does not justify a rewrite, new abstra
 or unrelated cleanup. If immediate mitigation is requested, label its remaining
 mechanism and follow-up rather than presenting mitigation as a permanent fix.
 
-When best practices inform the decision, state the principle, its applicability
-and relevant tradeoff. Consult authoritative sources when research is requested,
-facts may have changed or material technical uncertainty remains. Repository
-constraints determine how the guidance applies; popularity is not evidence of fit.
+Identify established practices relevant to the decision; explain their principles,
+applicability, benefits and costs. Consult and cite official documentation,
+standards or original research when the user requests best-practice references
+or other research, facts may have changed or material technical uncertainty
+remains. If sources cannot be verified, disclose the evidence gap rather than
+claiming authoritative support.
+
+Map the guidance to concrete project evidence and constraints. Explain why it is
+adopted, adapted or rejected where that affects the recommendation; popularity is
+not evidence of fit. Keep product-specific rules in their owning repository.
+If no established practice materially informs the choice, say so briefly rather
+than inventing one.
 
 Use specialist skills only when their work is needed: browser interaction probes
 belong to [frontend behavior investigation](../gewuyou-frontend-behavior-investigation/SKILL.md),
@@ -50,9 +68,11 @@ Do not load these workflows merely because the task mentions their subject.
 
 ## Make the decision observable
 
-Report the supported judgment, recommendation and reason, affected scope, evidence
-that would establish success, and material unknowns. Match detail to the task;
-no fixed report headings or exhaustive alternatives are required.
+Report the supported judgment and recommendation, connecting the key principles,
+project evidence and material tradeoffs to the chosen solution. Include affected
+scope, evidence that would establish success and material unknowns. Provide a
+concise decision rationale, not a full reasoning transcript. Match detail to the
+task; no fixed report headings or exhaustive alternatives are required.
 
 A plan-only request ends with a plan. An implementation request continues within
 the existing authorization without adding an approval checkpoint. Preserve explicit
