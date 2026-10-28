@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
-from workspace import contained, head
+from workspace import contained, head, instruction_context
 
 
 def git_state(path):
@@ -59,7 +59,7 @@ def diagnose(ws, selected=None):
 
 
 def compact_context(ws, selected):
-    return {'workspace': ws.name, 'adapter': str(ws.adapter),
+    return {'workspace': ws.name, 'adapter': str(ws.adapter), **instruction_context(ws),
             'members': [{'name': m.name, 'checkout': str(m.path), **git_state(m.path),
                          'instructions': str(m.path / 'AGENTS.md')}
                         for m in ws.members.values() if m.name == selected],

@@ -47,6 +47,10 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Existing evidence | Changed inputs invalidate applicability; no unconditional test-result cache |
 | Missing prerequisites / empty selection | Failure or unverified status; never a success claim |
 | Existing PR / remote query failure | Preserve verified source branch; failed lookup blocks publication |
+| Adapter waiting policy discovery | Normal and compact workspace context expose the adapter README; it is read before choosing the publication/waiting path |
+| No-poll handoff | After PR reconciliation and at most one auto-merge readback, a no-wait workspace returns with exact PR/head and retained resources; no repeated CI/status/merge-preflight calls, sleep/watch loop or background monitor |
+| Auto-merge unavailable under no-wait policy | Report the setup/readback blocker and return with a resumable handoff; do not fall back to CI polling or claim a merge |
+| Later merge notification | Reconcile the actual PR on the permitted wake-up; only verified merge permits closeout and resource release |
 | Issue retry / dry-run | Reconcile first; dry-run performs no issue or PR writes |
 | Two previews | Separate services and data; stopping one preserves the other |
 | Autonomous acceptance | Actual page interaction and persistence evidence; no duplicate human acceptance for verified outcomes |

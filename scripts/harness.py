@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from workspace import (ROOT, head, load_workspace, member_for, local_config,
-                       validate_manifest, contained, select_checkout)
+                       validate_manifest, contained, select_checkout, instruction_context)
 from diagnostics import compact_context, diagnose, finding
 
 def environment(ws, member):
@@ -58,7 +58,7 @@ def context(ws, selected=None):
         "relations": ws.data.get("relations",[]),
         "capabilities": ws.data.get("capabilities",{}),
         "workflows": ws.data.get("workflows",{}),
-        "rule": "Before editing, read applicable repository AGENTS.md files including nested instructions. Mapping does not grant publication or deployment authority."
+        **instruction_context(ws)
     }
 
 def execute(ws, member, argv, cwd=".", dry_run=False):

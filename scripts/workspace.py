@@ -233,6 +233,18 @@ class Workspace:
     @property
     def default_base_branch(self): return self.data["workspace"].get("default_base_branch")
 
+def instruction_context(ws):
+    readme = contained(ws.adapter, "README.md")
+    return {
+        "adapter_guidance": {"path": str(readme), "exists": readme.is_file()},
+        "rule": ("Before starting work, read the file at adapter_guidance.path when "
+                 "adapter_guidance.exists is true, including local resource use, workspace delivery, "
+                 "CI-waiting and handoff policy; explicit workspace policy overrides generic "
+                 "continue-to-merge guidance. Before editing, read applicable repository "
+                 "AGENTS.md files including nested instructions. Mapping does not grant "
+                 "publication or deployment authority.")
+    }
+
 def local_config(config_path=None):
     path=Path(config_path or os.environ.get("GEWUYOU_TARGETS_FILE", LOCAL_CONFIG)).expanduser().resolve()
     data=read_toml(path)

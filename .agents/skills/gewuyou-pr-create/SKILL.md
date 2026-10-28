@@ -10,7 +10,7 @@ Use this skill for requested PR operations or the user's standing autonomous del
 
 ## Prepare Evidence
 
-1. Inspect the branch, upstream, status, merge-base diff, commits, changed modules, the member root `AGENTS.md`, relevant repository documentation, and actual validation results.
+1. Read the selected adapter README from `workspace context` before choosing the delivery path, including its CI-waiting, auto-merge and handoff policy. Inspect the branch, upstream, status, merge-base diff, commits, changed modules, the member root `AGENTS.md`, relevant repository documentation, and actual validation results.
 2. Require a pushed branch following the repository's naming policy. Apply [Push's branch-name preflight](../gewuyou-push/SKILL.md#branch-name-before-publication) before an authorized preparatory push: preserve a branch with an open PR, otherwise correct a stale task name before publication. If push is not authorized, report the prerequisite rather than pushing implicitly. Detached HEAD and the repository default branch are rejected. The base comes from an explicit override, adapter mapping, or repository default.
 3. Determine the committed scope from the current branch's commits relative to the selected PR base and its merge-base diff. Exclude uncommitted changes and unrelated history. Complete the issue workflow below before finalizing the PR description.
 
@@ -48,9 +48,18 @@ python3 <harness>/.agents/skills/gewuyou-pr-create/scripts/ensure_pr.py --base m
 
 The helper uses the adapter-mapped base, otherwise the repository default. `--base` and `--title` are explicit overrides, so `--base main` deliberately targets `main`. `--description-file` is required and rejects empty text or reserved markers.
 
-The PR helper refuses queued auto-merge. For authorized delivery use the separate
-[verified merge helper](../../../scripts/merge_pr.py) after applicable CI and
-reviews, then the [task release workflow](../../../docs/task-lifecycle.md).
+The PR helper refuses queued auto-merge; that helper restriction does not require
+foreground CI waiting. If the selected workspace explicitly calls for automatic
+merge, use its supported Gitea API/UI path separately, preserving the permitted
+merge method, required checks, reviews and branch protection; confirm the intended
+PR/head and queued state once. Follow that workspace's stop condition even if
+setup/readback fails: report the blocker, retain the exact PR/head and next action,
+and return without polling, watch/sleep loops or a background monitor.
+
+Use the separate [verified merge helper](../../../scripts/merge_pr.py) and
+[task release workflow](../../../docs/task-lifecycle.md) only when the workspace
+policy permits proceeding, including on a later user notification. Queued
+auto-merge does not authorize closing out or releasing an unverified task.
 
 Pooled tasks automatically bind the verified PR to their lease. If publication
 succeeds but binding fails, preserve the returned PR URL and reconcile it; do not

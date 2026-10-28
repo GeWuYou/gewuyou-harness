@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | 整理累计改动，准备或执行提交：[提交准备与提交](../.agents/skills/gewuyou-commit/SKILL.md) | 审查任务范围、消费者和验证证据；仅准备会停在暂存与提交之前，不包含推送 | `使用 $gewuyou-commit 仅准备当前任务的提交，不暂存、不提交。` |
 | 把已提交分支发布到远端：[推送任务分支](../.agents/skills/gewuyou-push/SKILL.md) | 核对发布范围、分支与远端版本后推送；成功传输不等于 CI 通过 | `使用 $gewuyou-push 推送当前已提交的任务分支，不强制推送。` |
-| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea PR，关联议题及实际验证；本技能不隐式提交、推送或合并 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
+| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea PR，关联议题及实际验证；先读适配器等待策略，需要自动合并时单独确认一次并按策略返回，不以轮询替代；本技能不隐式提交或推送 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
 | 指定分支或提交的 Gitea CI 失败：[Gitea 流水线排查](../.agents/skills/gewuyou-gitea-pipeline-diagnosis/SKILL.md) | 给出根因与证据，在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-gitea-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
 
 | 将多个任务按序推进 CI、合并与收尾：[交付队列](../.agents/skills/gewuyou-delivery-queue/SKILL.md) | 明确入队才纳管；一个固定协调会话按小时检查，原任务保留代码与资源所有权；规划任务不阻塞已就绪任务 | `使用 $gewuyou-delivery-queue 将当前任务加入交付队列 A，保留已有操作限制。` |

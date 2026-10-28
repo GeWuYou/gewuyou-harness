@@ -50,9 +50,15 @@ selection is local convenience; the resolved identity and HEAD appear in context
 Missing mappings, mismatched ids/remotes, duplicate checkouts, missing required
 files, invalid references and path escapes fail without selecting another target.
 
-`workspace context` emits topology, entrypoints and instruction paths, not file
-contents. The agent reads relevant repository instructions, including nested
-ones, before editing. Plain multi-root editor files do not load skills or grant
+`workspace context` (including `--compact`) exposes `adapter_guidance.path` and
+`adapter_guidance.exists` for the adapter's conventional `README.md`, alongside
+member instruction paths. Read that README before starting work: it owns adapter
+usage, local resource-use and workspace-level delivery/waiting/handoff choices, which take precedence
+over generic harness lifecycle defaults. It must not duplicate member business or
+engineering rules. A missing README is reported without invalidating a schema 1
+adapter; no policy is inferred from an absent file. Context reports paths, not
+file contents, and does not execute adapter prose or enable remote actions.
+The agent reads relevant member instructions, including nested ones, before editing. Plain multi-root editor files do not load skills or grant
 access. If the client cannot access a configured sibling checkout, add that
 workspace through the client's normal mechanism; do not bypass its permissions.
 

@@ -4,6 +4,9 @@ Ordinary implementation requests include bounded acceptance, scoped preparation,
 commit, push, PR, verified merge and release of the task's resources. Explicit
 task limits override this standing preference; deployment and force push are not
 included. A successful agent acceptance does not need duplicate human acceptance.
+Read the selected adapter README exposed by `workspace context` first. Its explicit
+CI-waiting and handoff policy overrides the generic continue-to-merge default;
+autonomous delivery alone does not authorize polling.
 
 ## Target and runtime
 
@@ -60,9 +63,16 @@ resources, verifies destruction, then recycles the slot. A cleanup failure keeps
 the lease and blocks reuse. Retry release to finish an interrupted recycle.
 Legacy `--confirm-integrated` remains supported with ancestry proof.
 
-No timer or background daemon is installed. Continue the current delivery until
-it finishes or needs attention. On interruption, retain task, PR, evidence and
-runtime identities; resume by reconciling actual Git/remote/resource state. Chat
+No timer or background daemon is installed. Continue the current delivery within
+the selected workspace's waiting policy. If that policy requires returning after
+PR creation or one auto-merge confirmation, stop there even when checks are pending
+or auto-merge is unavailable: no repeated status/merge-preflight requests, sleeps
+to await CI, watch loops or substitute monitors. Report an auto-merge blocker
+instead of falling back to polling. Queued auto-merge is pending delivery, not a
+verified merge; retain the exact PR/head, next action, lease and worktree. Reconcile
+merge and release only after the policy's permitted later wake-up or user request.
+On interruption, retain task, PR, evidence and runtime identities; resume by
+reconciling actual Git/remote/resource state. Chat
 archive does not authorize worktree deletion. Cancelled/unmerged tasks require
 an explicit disposition; never discard them through merged-task release.
 

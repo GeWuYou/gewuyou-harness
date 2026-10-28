@@ -27,6 +27,35 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stdout)['findings'][0]['code'], 'WORKSPACE_INVALID')
 
+    def test_context_exposes_selected_adapter_readme_in_both_modes(self):
+        readme = self.adapter / 'README.md'
+        readme.write_text('Return after one auto-merge confirmation; no CI polling.')
+        for flags in ((), ('--compact',)):
+            with self.subTest(flags=flags):
+                result = self.cli('workspace', 'context', *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                data = json.loads(result.stdout)
+                self.assertEqual(data['adapter_guidance'], {'path': str(readme), 'exists': True})
+                self.assertNotIn(readme.read_text(), result.stdout)
+                self.assertFalse((self.repos['alpha'] / 'ran').exists())
+
+    def test_context_reports_missing_optional_readme_without_breaking_schema_one(self):
+        for flags in ((), ('--compact',)):
+            with self.subTest(flags=flags):
+                result = self.cli('workspace', 'context', *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)['adapter_guidance'],
+                                 {'path': str(self.adapter / 'README.md'), 'exists': False})
+
+    def test_context_rejects_adapter_readme_symlink_outside_adapter(self):
+        outside = self.adapter.parent / 'outside-readme.md'
+        outside.write_text('Foreign guidance')
+        (self.adapter / 'README.md').symlink_to(outside)
+        result = self.cli('workspace', 'context')
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn('Foreign guidance', result.stdout)
+        self.assertIn('escapes', result.stderr)
+
     def test_compact_context_preserves_default_output(self):
         compact = json.loads(self.cli('workspace', 'context', '--compact').stdout)
         original = json.loads(self.cli('workspace', 'context').stdout)
