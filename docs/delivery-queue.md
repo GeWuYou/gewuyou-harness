@@ -115,6 +115,7 @@ carry the `claim` returned by `claim`. The queue does not create threads or agen
 | `bind-pr` | `task`, `actor`, positive `pr`; verifies exact clean source/base/repository; makes an unready task ready |
 | `activate` | Coordinator `actor` and native automation view fields: `id`, `kind: heartbeat`, `status: ACTIVE`, `interval_minutes: 60`, matching `target_thread_id` |
 | `claim` | Coordinator `actor`; selects first eligible ready entry and returns owner and stable claim token |
+| `adopt-merged` | Coordinator `actor`, `task`, explicit `target`, positive `pr`, exact `head`, direct `human_reference`; reuses remote merged-source proof and returns a cleanup-only claim for the original owner |
 | `tick` | Coordinator `actor`; one live snapshot and next action; no remote write or repeated polling |
 | `progress` | `task`, `actor`, `claim`, `phase: base-integrated` or `diagnosed`, `evidence`; verifies actual base or records fresh diagnosis |
 | `prepare-action` | `task`, `actor`, `claim` where required, unique `key`, `kind`, `payload`; persists intent before external action |
@@ -187,6 +188,24 @@ the recorded source identity, never the marker as the PR head. A reused slot or
 missing owner stays blocked. A harness-only task with no runtime needs a clean
 checkout and actual remote merged-source proof; archive its native worktree only
 after recording completion. No supplied `complete: true` can substitute for proof.
+
+### External merge before binding
+
+An externally merged PR may still belong to an unready, unbound entry. With a
+direct human recovery instruction, the coordinator uses `adopt-merged` to bind
+its exact original target/PR/head and admit it to `cleanup_pending`. The original
+lease, branch, clean source, repository/base, remote merge and target ancestry
+must still match. Another admission, unfinished dependency, uncertain operation,
+changed owner/target or live hold blocks recovery. Existing publication limits
+remain effective; the command performs no push/merge, bypass or hold removal.
+
+A human confirmation of an already completed merge may resolve a stale review
+handoff for cleanup. The original owner records that actual instruction with its
+lifecycle tools; it must not fabricate historical approvals. A missing or reused
+lease needs separate operator recovery. A failed resource end-check leaves the
+entry pending and its dependents waiting. After original-owner release, `complete`
+still independently verifies the retained exact lease/source receipt. Recovery
+never turns a supplied completion boolean into delivery proof.
 
 ### Optional exact-merge CI cancellation
 
