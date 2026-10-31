@@ -332,6 +332,41 @@ def claim(data, spec):
             "owner_thread_id": chosen["owner_thread_id"], "next": "owner-integrate-base-and-publish"}
 
 
+def adopt_merged(data, spec):
+    """Recover an unbound external merge into cleanup, never publication or success."""
+    require(spec.get("actor") == data["coordinator"]["thread_id"], "Only designated coordinator can adopt a merge")
+    require(spec.get("human_reference"), "Record the direct human recovery instruction")
+    require(data["mode"] == "active" and not data["paused"], "Queue is draft or paused")
+    require(not active(data), "An admitted task still owns the delivery slot")
+    require(not any(o["state"] in {"prepared", "unknown"} for o in data["operations"].values()),
+            "Reconcile in-flight operations before admission")
+    e = entry(data, spec["task"])
+    require(e["status"] in {"unready", "ready", "blocked"}, "Task is already admitted or terminal")
+    require(all(entry(data, dep)["status"] == "done" for dep in e["depends_on"]), "Task dependencies remain incomplete")
+    before = data["entries"][:data["entries"].index(e)]
+    require(e["independent"] or not any(p["status"] == "blocked" for p in before), "Blocked predecessor requires independence")
+    target, number = spec["target"], spec["pr"]
+    require(e["target"] in (None, target), "Use explicit rebind to change target")
+    require(isinstance(number, int) and not isinstance(number, bool) and number > 0, "Invalid PR")
+    require(e["pr"] in (None, number), "Task already bound to another PR")
+    info = target_info(target)
+    task_permissions(e, "cleanup", info)
+    require(spec.get("head") == info["head"] and not info["dirty"], "Recovery source differs from clean original task")
+    candidate = deepcopy(e) | {"target": deepcopy(target), "pr": number}
+    pr = info["api"].request(f'{info["api"].prefix}/pulls/{number}')
+    require(pr.get("merged") is True and pr.get("state") == "closed", "PR is not confirmed merged")
+    verify_pr(candidate, pr, info)
+    proof = merge_pr.merged_proof(info["root"], info["api"], number, target["base"], target["branch"], info["head"])
+    token = uuid.uuid4().hex
+    e.update(target=deepcopy(target), pr=number, delivery_head=info["head"], status="cleanup_pending",
+             phase="cleanup", claim=token, admitted_at=now(), blocked_reason=None,
+             snapshot={"at": now(), **proof, "next": "cleanup"},
+             recovery={"human_reference": spec["human_reference"], "at": now(), "kind": "external-merge"})
+    e["metrics"]["human_interventions"] += 1
+    return {"action": "adopted-merged", "task": e["id"], "claim": token,
+            "owner_thread_id": e["owner_thread_id"], "next": "cleanup", "proof": proof}
+
+
 def claimed(data, spec):
     e = entry(data, spec["task"])
     require(e["status"] in {"active", "cleanup_pending"} and e["claim"] == spec.get("claim"), "Claim is absent, stale or revoked")
@@ -460,6 +495,8 @@ def operation(data, spec):
         require(spec["payload"].get("target_thread_id") == allowed_target, "Control messages stay between task and coordinator")
     else:
         claimed(data, spec)
+        if kind in {"publish", "merge"}:
+            require(e["status"] == "active", "Publishing/merging requires an active delivery phase")
         task_permissions(e, kind, target_info(e["target"], check_task=kind != "cancel-merge-ci", allow_released=kind == "cancel-merge-ci"))
         require(not data["paused"], "Queue paused")
         if kind == "merge":
@@ -654,7 +691,7 @@ def main(argv=None):
     parser.add_argument("--queue", required=True)
     parser.add_argument("--revision", type=int)
     parser.add_argument("--input", type=Path)
-    parser.add_argument("command", choices=["init", "status", "doctor", "enroll", "ready", "bind-pr", "activate", "claim", "tick", "progress", "prepare-action", "receipt", "control", "complete", "import-preview", "import-relay"])
+    parser.add_argument("command", choices=["init", "status", "doctor", "enroll", "ready", "bind-pr", "activate", "claim", "adopt-merged", "tick", "progress", "prepare-action", "receipt", "control", "complete", "import-preview", "import-relay"])
     args = parser.parse_args(argv)
     try:
         spec = json.loads(args.input.read_text()) if args.input else {}
@@ -672,7 +709,7 @@ def main(argv=None):
         else:
             require(args.revision is not None, "Mutations require --revision from the last status")
             fn = {"enroll": enroll, "ready": prepare, "bind-pr": bind_pr, "activate": activate,
-                  "claim": claim, "tick": tick, "progress": progress, "prepare-action": operation, "receipt": receipt,
+                  "claim": claim, "adopt-merged": adopt_merged, "tick": tick, "progress": progress, "prepare-action": operation, "receipt": receipt,
                   "control": control, "complete": completion, "import-relay": import_relay}[args.command]
             result = store.update(args.revision, lambda d: fn(d, spec))
         print(json.dumps(result, ensure_ascii=False, indent=2))

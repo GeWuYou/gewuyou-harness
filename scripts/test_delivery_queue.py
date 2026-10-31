@@ -85,6 +85,96 @@ class QueueTests(unittest.TestCase):
         result = self.update(q.claim, {"actor": "coordinator"})
         return {"task": "one", "actor": "owner", "claim": result["claim"]}
 
+    def recovery_spec(self):
+        return {"actor": "coordinator", "task": "one", "target": deepcopy(self.target),
+                "pr": 7, "head": "head", "human_reference": "human confirms prior merge; resume original-owner cleanup"}
+
+    def external_merge(self):
+        self.enroll(target=None)
+        self.activate()
+        self.api.pr.update(merged=True, state="closed", merge_commit_sha="merge")
+        return self.recovery_spec()
+
+    def test_external_merge_adoption_preserves_original_owner_and_requires_resource_proof(self):
+        spec = self.external_merge()
+        result = self.update(q.adopt_merged, spec)
+        e = self.store.get()["entries"][0]
+        self.assertEqual((e["owner_thread_id"], e["status"], e["pr"], e["delivery_head"]),
+                         ("owner", "cleanup_pending", 7, "head"))
+        self.assertEqual(e["claim"], result["claim"])
+        self.assertEqual(e["recovery"]["human_reference"], spec["human_reference"])
+        self.guard.assert_not_called()
+        self.assertEqual(self.api.writes, [])
+        finish = {"actor": "owner", "task": "one", "claim": result["claim"]}
+        with patch.object(q, "resource_proof", side_effect=Blocked("runtime remains")):
+            with self.assertRaisesRegex(Blocked, "runtime remains"):
+                self.update(q.completion, finish)
+        self.assertEqual(self.store.get()["entries"][0]["status"], "cleanup_pending")
+        self.update(q.completion, finish)
+        self.assertEqual(self.store.get()["entries"][0]["status"], "done")
+
+    def test_recovery_claim_cannot_publish_or_merge_and_dependency_waits_for_cleanup(self):
+        result = self.update(q.adopt_merged, self.external_merge())
+        spec = {"actor": "owner", "task": "one", "claim": result["claim"]}
+        for kind in ("publish", "merge"):
+            with self.assertRaisesRegex(Blocked, "active delivery phase"):
+                self.update(q.operation, {**spec, "kind": kind, "key": kind, "payload": {}})
+        self.enroll("two", depends_on=["one"])
+        self.ready("two")
+        with self.assertRaisesRegex(Blocked, "slot"):
+            self.update(q.claim, {"actor": "coordinator"})
+        self.update(q.completion, spec)
+        self.assertEqual(self.update(q.claim, {"actor": "coordinator"})["task"], "two")
+        self.assertEqual(self.api.writes, [])
+
+    def test_adoption_does_not_clear_holds_limits_or_rewrite_failed_state(self):
+        spec = self.external_merge()
+        before = self.store.get()
+        for limits, hold in (([], "owner decision needed"), (["no-cleanup"], None), (["read-only"], None)):
+            self.info.update(limits=limits, hold=hold)
+            with self.assertRaises(Blocked): self.update(q.adopt_merged, spec)
+            self.assertEqual(self.store.get(), before)
+        self.assertEqual(self.info["limits"], ["read-only"])
+
+    def test_adoption_rejects_open_unmerged_and_changed_source_base(self):
+        spec = self.external_merge()
+        original = deepcopy(self.api.pr)
+        for changes in ({"state": "open"}, {"merged": False},
+                        {"head": original["head"] | {"sha": "old"}},
+                        {"base": original["base"] | {"ref": "other"}}):
+            self.api.pr = original | changes
+            with self.assertRaises(Blocked): self.update(q.adopt_merged, spec)
+        self.api.pr = original
+        for change in ({"head": "old"}, {"dirty": True}):
+            with patch.object(q, "target_info", return_value=self.info | change):
+                with self.assertRaises(Blocked): self.update(q.adopt_merged, spec)
+        with patch.object(q.merge_pr, "merged_proof", side_effect=Blocked("merge not contained in target")):
+            with self.assertRaisesRegex(Blocked, "not contained"):
+                self.update(q.adopt_merged, spec)
+        with patch.object(q, "target_info", side_effect=Blocked("lease reused")):
+            with self.assertRaisesRegex(Blocked, "lease reused"):
+                self.update(q.adopt_merged, spec)
+        self.assertEqual(self.store.get()["entries"][0]["status"], "unready")
+
+    def test_adoption_requires_human_reference_coordinator_and_active_queue(self):
+        spec = self.external_merge()
+        for changes in ({"human_reference": ""}, {"actor": "owner"}, {"actor": "stranger"}):
+            with self.assertRaises(Blocked): self.update(q.adopt_merged, spec | changes)
+        self.update(q.control, {"actor": "coordinator", "human_reference": "pause", "action": "pause-queue"})
+        with self.assertRaisesRegex(Blocked, "paused"): self.update(q.adopt_merged, spec)
+
+    def test_adoption_preserves_dependencies_and_reconciles_uncertain_actions(self):
+        spec = self.external_merge()
+        self.enroll("two", depends_on=["one"])
+        with self.assertRaisesRegex(Blocked, "dependencies"):
+            self.update(q.adopt_merged, spec | {"task": "two"})
+        self.update(q.operation, {"task": "one", "actor": "owner", "kind": "notify", "key": "pending",
+                                 "payload": {"target_thread_id": "coordinator"}})
+        with self.assertRaisesRegex(Blocked, "in-flight"): self.update(q.adopt_merged, spec)
+        self.update(q.receipt, {"actor": "owner", "key": "pending", "outcome": "confirmed", "evidence": "native receipt"})
+        self.update(q.adopt_merged, spec)
+        with self.assertRaisesRegex(Blocked, "slot"): self.update(q.adopt_merged, spec | {"task": "two"})
+
     def test_enroll_both_entrypoints_and_repeated_pr_deduplicate(self):
         self.enroll(pr=7)
         result = self.enroll("different-id", pr=7, actor="coordinator")

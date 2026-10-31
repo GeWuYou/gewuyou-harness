@@ -70,6 +70,14 @@ routine transition. An unknown external outcome must be reconciled first.
 
 ## Ownership and exceptions
 
+For a PR merged outside the queue before binding, use `adopt-merged` only after
+verifying the direct human recovery instruction and original owner/lease. It
+reuses exact remote merged-source proof and admits cleanup only; it neither
+clears a hold nor claims missing historical reviews. The original owner resolves
+any superseded hold from the actual user instruction, then performs normal
+resource release. `complete` still requires the exact lease/source receipt.
+Do not keep a confirmed external merge in a wait-for-open-PR loop.
+
 - Run `progress` to record verified base integration or new diagnostic evidence.
 - Pause prevents new dispatch/publication; an already started external action must
   still be reconciled. Never revoke an active owner and start another silently.
