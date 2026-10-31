@@ -63,6 +63,7 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Interrupted recycle | Every durable phase resumes through the bridge without branch-identity bypass |
 | Twenty task cycles | Bounded slot count, distinct leases, retained receipts and no task resource residue |
 | Queue intake and interruption | Idempotent registration, one admitted owner, unknown actions reconciled before retry; planned work does not block ready work |
+| External merge before queue binding | Original source/lease and actual merged ancestry required; cleanup-only admission preserves holds, dependency order and exact resource proof; no duplicate publication or historical approval claims |
 | Queue cutover | Draft until original owner checkpoint and native timer readbacks; no two schedulers advance one task |
 | Incomplete delivery | Uncommitted, unpublished, unmerged or held tasks fail end-check and retain next actions |
 
