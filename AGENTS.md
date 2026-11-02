@@ -77,6 +77,18 @@ recurring or unexplained failures, feature necessity or consequential design
 tradeoffs, use [engineering analysis](.agents/skills/gewuyou-engineering-analysis/SKILL.md)
 when deeper analysis is useful; routine edits remain direct.
 
+- Product content serves the current user task. Do not add slogans, repeated
+  introductions, AI self-description or implementer-facing explanations without
+  task value. Preserve necessary labels, business rules, states, errors, consent
+  and action consequences. When an interface is unclear, identify whether naming,
+  information hierarchy, interaction or necessary guidance is at fault, then make
+  the smallest sufficient change.
+- Improve the target task and consider affected user operations, developer
+  maintenance and agent execution paths. Protect existing contracts and behavior
+  outside the requested change; explain necessary tradeoffs. Not every change
+  must improve all three perspectives, and agent convenience does not justify
+  unrequested product content or dedicated mechanisms.
+
 ## Iteration and commit preparation
 
 - Features, fixes, optimizations and refactors default to implementation and
