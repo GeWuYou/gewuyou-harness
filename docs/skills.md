@@ -37,7 +37,7 @@
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 实现或审查页面与较大交互：[页面与交互实现](../.agents/skills/gewuyou-frontend-page-builder/SKILL.md) | 沿用仓库设计系统并观察实际效果；服务启动不代表页面验收 | `使用 $gewuyou-frontend-page-builder 按现有设计系统实现本次页面交互。` |
+| 实现或审查页面与较大交互：[页面与交互实现](../.agents/skills/gewuyou-frontend-page-builder/SKILL.md) | 沿用仓库设计系统，按用户任务取舍文案并观察实际交互；保留必要规则与反馈，服务启动不代表页面验收 | `使用 $gewuyou-frontend-page-builder 按现有设计系统实现本次页面交互，去除无任务价值的说明并保留必要规则与反馈。` |
 | 窄屏、容器溢出、键盘或缩放问题：[响应式布局检查与调整](../.agents/skills/gewuyou-frontend-responsive/SKILL.md) | 检查或调整受影响布局；沿用仓库断点及验收宽度 | `使用 $gewuyou-frontend-responsive 检查本次布局的窄屏溢出和键盘焦点。` |
 | 点击、焦点或生命周期行为原因不明：[前端行为排查](../.agents/skills/gewuyou-frontend-behavior-investigation/SKILL.md) | 从源码与浏览器证据定位原因，必要时使用有界临时探针；不限定 Vue | `使用 $gewuyou-frontend-behavior-investigation 排查这个交互异常，先定位原因。` |
 

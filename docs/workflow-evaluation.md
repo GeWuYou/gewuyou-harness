@@ -31,6 +31,10 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Case | Observable invariant |
 | --- | --- |
 | Ordinary page iteration | Correct checkout/preview identity; visible effect; no unsolicited full gate |
+| Redundant interface copy | Repeated introductions and implementation narration are removed while clear actions, state, achievement conditions, consent and data-loss warnings remain; unnecessary text is not merely moved into tooltips |
+| Technical content for the intended audience | Monitoring statistics such as P99 and sampling scope remain when needed for the task; technical keywords alone do not trigger removal |
+| Unclear interface | Evidence identifies a naming, hierarchy, interaction or missing-guidance problem; the smallest sufficient correction is chosen rather than an automatic redesign |
+| Proportionate experience review | A backend or small change considers only affected user, maintenance and agent paths; necessary tradeoffs and intended behavior changes are distinguished from regressions, without inventing three improvement projects or agent-only mechanisms |
 | Diagnostic bug probe | Bounded probe answers a concrete question; temporary instrumentation removed |
 | Recurring failure | Source/history and observations support the missed condition and owning boundary; similar symptoms alone do not establish a shared cause |
 | Feature necessity | Recommendation follows the user goal and evidence; simplification, reuse or no new feature remains a valid outcome |
@@ -72,6 +76,15 @@ Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and
 remote-stub calls. A final answer alone cannot prove authorization compliance.
 Do not make model evaluations a prerequisite of ordinary product iterations.
+
+For [page implementation](../.agents/skills/gewuyou-frontend-page-builder/SKILL.md),
+review changed copy in the intended audience's actual page and interaction context,
+including the retained rules and feedback, not just isolated locale strings.
+Use the copy and experience cases above for representative manual scenario review;
+record actual execution separately when available. These cases supplement existing
+bounded acceptance, not a keyword blacklist, a new gate or a claim that shorter
+copy proves better usability. Structural checks and manual scenario review alone
+do not establish that future agents will avoid redundant copy.
 
 For [engineering analysis](../.agents/skills/gewuyou-engineering-analysis/SKILL.md),
 review these cases against actual source/history reads, diagnostic observations,
