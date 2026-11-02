@@ -34,6 +34,10 @@ cannot grant authority, erase a hold, or override read-only/no-push/no-merge lim
 An explicit enrollment request permits only necessary queue control messages
 between this owner and the selected coordinator, alongside already authorized
 implementation/publication actions. Do not post to other people or services.
+An explicitly recorded `hold_scope: merge` permits queue readiness and publication
+while preserving its reason and blocking merge/resource release. Use the manager
+to record scope and direct human authorization; never infer scope from hold text.
+Unscoped or unknown hold scopes retain the original blocking behavior.
 
 A planned task may enroll without a target or PR and stays unready. A prepared
 local task can become ready before its first push. Bind the real PR after normal

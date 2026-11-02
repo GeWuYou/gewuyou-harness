@@ -334,6 +334,36 @@ class QueueTests(unittest.TestCase):
         self.assertFalse(self.update(q.operation, op)["execute"])
         self.update(q.receipt, {"actor": "owner", "key": "merge", "outcome": "confirmed", "evidence": "verified exact merged source"})
 
+    def test_merge_scoped_review_hold_allows_publication_but_not_merge_or_cleanup(self):
+        self.info.update(hold="owner review before merge", hold_scope="merge", hold_reference="direct human scope instruction")
+        spec = self.admit()
+        operation = {**spec, "key": "push-held", "kind": "publish",
+                     "payload": {"head": "head", "branch": "feature/task"}}
+        self.assertTrue(self.update(q.operation, operation)["execute"])
+        self.update(q.receipt, {"actor": "owner", "key": "push-held", "outcome": "confirmed", "evidence": "exact push proof"})
+        self.assertEqual(self.update(q.tick, {"actor": "coordinator"})["next"], "attention")
+        for action in ("merge", "cleanup", "cancel-merge-ci"):
+            with self.subTest(action=action), self.assertRaises(Blocked):
+                q.task_permissions(self.store.get()["entries"][0], action, self.info)
+        self.guard.assert_not_called()
+        self.assertEqual(self.info["hold"], "owner review before merge")
+        self.assertEqual(self.api.writes, [])
+
+    def test_unscoped_unknown_or_unreferenced_hold_and_publication_limits_still_block(self):
+        self.enroll()
+        for scope, reference in ((None, "human"), ("all", "human"), ("unknown", "human"), ("merge", None), ("merge", " ")):
+            self.info.update(hold="review", hold_scope=scope, hold_reference=reference)
+            with self.subTest(scope=scope, reference=reference), self.assertRaises(Blocked):
+                self.ready()
+        self.info.update(hold="review", hold_scope="merge", hold_reference="human")
+        for limit in ("read-only", "prepare-only", "no-push", "no-pr", "no-publication"):
+            self.info["limits"] = [limit]
+            with self.subTest(limit=limit), self.assertRaises(Blocked): self.ready()
+        self.info["limits"] = []
+        e = self.store.get()["entries"][0]
+        e["authorization"]["allowed_actions"].remove("publish")
+        with self.assertRaises(Blocked): q.task_permissions(e, "publish", self.info)
+
     def test_publish_requires_claim_authority_and_exact_head(self):
         spec = self.admit()
         op = {**spec, "key": "push", "kind": "publish", "payload": {"head": "head", "branch": "feature/task"}}
@@ -476,8 +506,10 @@ class QueueTests(unittest.TestCase):
             if args[:2] == ("branch", "--show-current"): return target["branch"]
             if args[:2] == ("rev-parse", "HEAD"): return "head"
             return ""
-        with patch.object(q, "load_workspace", return_value=ws), patch.object(q, "member_for", return_value=member), patch.object(q, "select_checkout", return_value=ws), patch.object(q, "read", return_value={}), patch.object(q, "current", return_value=("1", {"lease_id": "lease", "checkout": self.temp.name})), patch.object(q, "git", side_effect=git), patch.object(q, "Gitea", return_value=self.api):
-            self.assertEqual(q.target_info(target)["namespace"], "fixture")
+        with patch.object(q, "load_workspace", return_value=ws), patch.object(q, "member_for", return_value=member), patch.object(q, "select_checkout", return_value=ws), patch.object(q, "read", return_value={}), patch.object(q, "current", return_value=("1", {"lease_id": "lease", "checkout": self.temp.name, "hold": "review", "hold_scope": "merge", "hold_reference": "human scope"})), patch.object(q, "git", side_effect=git), patch.object(q, "Gitea", return_value=self.api):
+            info = q.target_info(target)
+            self.assertEqual(info["namespace"], "fixture")
+            self.assertEqual((info["hold"], info["hold_scope"], info["hold_reference"]), ("review", "merge", "human scope"))
             target["lease_id"] = "stale"
             with self.assertRaises(Blocked): q.target_info(target)
 
