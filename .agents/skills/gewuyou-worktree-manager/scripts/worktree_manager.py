@@ -956,7 +956,7 @@ def audit(root, remote=False, runtime_checkout=None):
             'slots':rows, 'external_worktrees':external,'remote_queried':remote}
 
 
-def record_task(root, target, goal=None, limits=None, next_action=None, hold=None, clear_hold=False, evidence=None, clear_limits=None):
+def record_task(root, target, goal=None, limits=None, next_action=None, hold=None, clear_hold=False, evidence=None, clear_limits=None, hold_scope=None, hold_reference=None):
     if target not in {item.path for item in parse_worktrees(root)}:
         raise WorktreeManagerError('Record target must be a registered worktree of the selected repository')
     with manager_lock(root):
@@ -964,6 +964,13 @@ def record_task(root, target, goal=None, limits=None, next_action=None, hold=Non
         slot, lease = task_state.current(target, leases)
         if not lease or lease['branch'] != git(target,'branch','--show-current'):
             raise WorktreeManagerError('Record requires the current acquired task')
+        if clear_hold and (hold is not None or hold_scope is not None or hold_reference is not None):
+            raise WorktreeManagerError('Clear hold separately from setting its reason or scope')
+        if hold_scope is not None or hold_reference is not None:
+            if hold_scope not in {'all', 'merge'} or not isinstance(hold_reference, str) or not hold_reference.strip():
+                raise WorktreeManagerError('Hold scope requires all/merge and a direct authorization reference')
+            if not isinstance(hold if hold is not None else lease.get('hold'), str) or not (hold if hold is not None else lease.get('hold')).strip():
+                raise WorktreeManagerError('Hold scope requires a retained hold reason')
         if limits is not None or clear_limits:
             lease['limits']=sorted((set(lease.get('limits',[]))|set(limits or []))-set(clear_limits or []))
         if clear_limits and next_action is None:
@@ -971,8 +978,16 @@ def record_task(root, target, goal=None, limits=None, next_action=None, hold=Non
         for key, value in [('goal',goal),('next_action',next_action),('hold',hold),('evidence',evidence)]:
             if value is not None:
                 lease[key] = value
+        if hold is not None:
+            # A replacement reason must not inherit a narrower previous scope.
+            lease.pop('hold_scope', None)
+            lease.pop('hold_reference', None)
+        if hold_scope is not None:
+            lease['hold_scope'] = hold_scope
+            lease['hold_reference'] = hold_reference.strip()
         if clear_hold:
-            lease.pop('hold',None)
+            for key in ('hold', 'hold_scope', 'hold_reference'):
+                lease.pop(key, None)
         save_leases(root,leases)
         print(json.dumps({'status':'recorded','slot':slot,'task':lease},ensure_ascii=False))
 
@@ -1093,6 +1108,8 @@ def parse_args() -> argparse.Namespace:
     record_parser.add_argument('--clear-limit',action='append',choices=['read-only','implement-only','prepare-only','no-commit','no-push','no-pr','no-merge','no-cleanup'])
     record_parser.add_argument('--next-action')
     record_parser.add_argument('--hold')
+    record_parser.add_argument('--hold-scope',choices=['all','merge'])
+    record_parser.add_argument('--hold-reference')
     record_parser.add_argument('--clear-hold',action='store_true')
     record_parser.add_argument('--evidence')
     end_parser=subparsers.add_parser('end-check')
@@ -1135,7 +1152,7 @@ def main() -> int:
         elif args.command == 'recover':
             recover_tasks(root,args.slots,args.execute,args.runtime_checkout,args.disposition_file)
         elif args.command == 'record':
-            record_task(root,args.worktree.resolve(),args.goal,args.limits,args.next_action,args.hold,args.clear_hold,args.evidence,args.clear_limit)
+            record_task(root,args.worktree.resolve(),args.goal,args.limits,args.next_action,args.hold,args.clear_hold,args.evidence,args.clear_limit,args.hold_scope,args.hold_reference)
         elif args.command == 'end-check':
             report=end_check(root,args.worktree.resolve(),args.remote)
             print(json.dumps(report,ensure_ascii=False,indent=2))

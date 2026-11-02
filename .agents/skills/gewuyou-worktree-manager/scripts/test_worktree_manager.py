@@ -91,6 +91,35 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         result=self.manager('end-check','--worktree',str(worker),check=False)
         self.assertEqual(json.loads(result.stdout)['state'],'uncommitted')
 
+    def test_hold_scope_requires_reference_preserves_reason_and_never_releases(self):
+        self.manager('acquire', 'feature/review')
+        worker = self.repo/'.worktrees/01'
+        self.manager('record', '--worktree', str(worker), '--hold', 'owner approval before merge')
+        before = worktree_manager.load_leases(self.repo)
+        for args in [('--hold-scope', 'merge'), ('--hold-reference', 'human'),
+                     ('--hold-scope', 'merge', '--hold-reference', ' '),
+                     ('--clear-hold', '--hold-scope', 'merge', '--hold-reference', 'human')]:
+            result = self.manager('record', '--worktree', str(worker), *args, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(worktree_manager.load_leases(self.repo), before)
+        self.manager('record', '--worktree', str(worker), '--hold-scope', 'merge', '--hold-reference', 'direct human instruction')
+        lease = worktree_manager.load_leases(self.repo)['1']
+        self.assertEqual(lease['hold'], 'owner approval before merge')
+        self.assertEqual(lease['hold_scope'], 'merge')
+        self.assertEqual(lease['hold_reference'], 'direct human instruction')
+        self.assertNotEqual(self.closeout_if_possible(worker).returncode, 0)
+        self.assertNotEqual(self.manager('release', '--worktree', str(worker), '--confirm-integrated', 'origin/main', check=False).returncode, 0)
+        self.manager('record', '--worktree', str(worker), '--hold', 'new human decision')
+        lease = worktree_manager.load_leases(self.repo)['1']
+        self.assertNotIn('hold_scope', lease)
+        self.assertNotIn('hold_reference', lease)
+        self.manager('record', '--worktree', str(worker), '--hold-scope', 'merge', '--hold-reference', 'another instruction')
+        self.manager('record', '--worktree', str(worker), '--clear-hold')
+        lease = worktree_manager.load_leases(self.repo)['1']
+        for key in ('hold', 'hold_scope', 'hold_reference'): self.assertNotIn(key, lease)
+        result = self.manager('record', '--worktree', str(worker), '--hold-scope', 'merge', '--hold-reference', 'human', check=False)
+        self.assertNotEqual(result.returncode, 0)
+
     def closeout_if_possible(self, worker):
         return self.manager('closeout','--worktree',str(worker),check=False)
 
