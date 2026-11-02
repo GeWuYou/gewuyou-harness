@@ -82,10 +82,12 @@ def target_info(target, check_task=True, allow_released=False):
         require(not lease or lease.get("checkout") == str(root), "Task checkout mismatch")
         limits = list((lease or {}).get("limits", []))
         hold = (lease or {}).get("hold")
+        hold_scope = (lease or {}).get("hold_scope", "all")
+        hold_reference = (lease or {}).get("hold_reference")
     elif kind == "harness":
         require(resolve_harness_checkout(root) == root, "Harness target must belong to this harness Git repository")
         require(target.get("lease_id") is None, "Harness task must not impersonate a member lease")
-        namespace, limits, hold = None, [], None
+        namespace, limits, hold, hold_scope, hold_reference = None, [], None, "all", None
     else:
         raise Blocked("Target kind must be member or harness; no inferred sibling repository")
     require(origin_key(git(root, "remote", "get-url", "origin")) == origin_key(target["origin"]), "Origin host/repository changed")
@@ -94,7 +96,7 @@ def target_info(target, check_task=True, allow_released=False):
     branch = git(root, "branch", "--show-current")
     if check_task:
         require(branch == target["branch"] and branch != target["base"], "Task branch changed or is target branch")
-    return {"root": root, "api": api, "namespace": namespace, "limits": limits, "hold": hold,
+    return {"root": root, "api": api, "namespace": namespace, "limits": limits, "hold": hold, "hold_scope": hold_scope, "hold_reference": hold_reference,
             "head": git(root, "rev-parse", "HEAD"), "branch": branch,
             "dirty": bool(git(root, "status", "--porcelain"))}
 
@@ -241,7 +243,13 @@ def enroll(data, spec):
 def task_permissions(e, action, info=None):
     require(action in e["authorization"]["allowed_actions"], f"Task lacks {action} authority")
     limits = set(e["authorization"].get("limits", [])) | set((info or {}).get("limits", []))
-    require(not limits & RESTRICTED and not (info or {}).get("hold"), "Task limits/hold prohibit delivery")
+    info = info or {}
+    # A review hold permits publication only when its phase was explicitly recorded.
+    # Legacy and unknown scopes fail closed; all holds still prevent merge/release.
+    publication_hold = (action == "publish" and info.get("hold_scope") == "merge"
+                        and isinstance(info.get("hold_reference"), str) and bool(info["hold_reference"].strip()))
+    require(not limits & RESTRICTED and (not info.get("hold") or publication_hold),
+            "Task limits/hold prohibit delivery")
     if action == "merge":
         require("no-merge" not in limits, "Task retains no-merge limit")
     if action == "cleanup":
