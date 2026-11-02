@@ -92,7 +92,15 @@ A member `target` uses its explicit registered checkout and adapter identity:
 Resolve these fields through `harness.py workspace context`, the actual lease and
 repository CI instructions; do not guess paths/contexts. Use the same explicit
 `GEWUYOU_TARGETS_FILE` as the task when needed. Effective task holds and restrictions
-are reread before work. Required contexts are also rechecked by the existing merge
+are reread before work. A live lease with an explicitly authorized
+`hold_scope: merge` permits `ready`, `claim`, `bind-pr`, diagnosis and publication,
+but retains its hold reason and blocks merging and resource release. Record this
+through the manager with `record --hold-scope merge --hold-reference <direct-human-reference>`;
+the hold reason must already exist or be supplied with `--hold`. Never infer a
+scope from free text, queue authorization or elapsed time. Unscoped/unknown holds
+continue blocking delivery; a replacement reason resets the scope unless explicitly
+set again. Other limits and required checks/reviews remain effective.
+Required contexts are also rechecked by the existing merge
 guard against branch protection. No product-specific branch is built into the queue.
 
 For this harness's own tasks, use `kind: harness`, an explicit Git worktree of this
