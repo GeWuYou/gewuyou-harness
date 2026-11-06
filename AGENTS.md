@@ -62,6 +62,16 @@ Agree on interfaces, target members, exclusive write scopes, dependencies, and
 acceptance checks before dispatching. Workers do not stage or commit in a shared
 checkout; the parent agent integrates and verifies cross-boundary behavior.
 
+For queued delivery, resume the original responsible conversation first. Only
+when it cannot be found or recovered, and the user has authorized responsibility
+rebinding and delegation, use the delivery queue's
+[missing-owner fallback](docs/delivery-queue.md#missing-owner-fallback).
+Start one dedicated native subagent when that task is admitted, retain it through
+delivery and resource release, then consider the next task. Queue enrollment,
+an idle owner or context length alone does not trigger this fallback. An isolated
+task worker may prepare, commit and publish its exclusive scope within existing
+authorization; the coordinator retains queue control and verifies completion.
+
 The three multi-agent protocol skills are explicit advanced workflows. They are
 not prerequisites for ordinary parallel work and must not be loaded implicitly.
 

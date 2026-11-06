@@ -11,6 +11,14 @@ opening this skill, or ordinary implementation does not enroll anything.
 A fixed coordinator owns one hourly heartbeat and admission order. Each original
 owner keeps its worktree, lease, code, validation and resource responsibilities.
 This is a small delivery protocol, not the advanced multi-agent controller.
+Resume the original responsible conversation whenever it is available. Only for
+an owner that cannot be found or recovered, after explicit user authorization to
+rebind responsibility and delegate, use the
+[missing-owner fallback](../../../docs/delivery-queue.md#missing-owner-fallback).
+The coordinator starts one dedicated native subagent for the admitted task and
+resumes that worker until verified delivery and resource release. Start the next
+task's worker only after the current admission is completed or safely blocked
+under the queue's existing skip policy.
 
 ## Enter from either conversation
 
@@ -85,8 +93,11 @@ Do not keep a confirmed external merge in a wait-for-open-PR loop.
 - Run `progress` to record verified base integration or new diagnostic evidence.
 - Pause prevents new dispatch/publication; an already started external action must
   still be reconciled. Never revoke an active owner and start another silently.
-- An absent/deleted owner, changed origin, changed branch or reused lease means
-  stop that task and request explicit rebinding to an existing conversation.
+- An absent/deleted owner requires explicit rebinding to an existing conversation
+  before the missing-owner fallback. Reuse a direct authorization already given
+  for the same tasks. A native worker ID does not replace `owner_thread_id`.
+- Changed origin, changed branch or a reused lease still blocks the task; worker
+  replacement cannot repair that identity mismatch.
 - Optional merge-CI cancellation defaults off. When explicitly enabled, only after
   resource proof, match repository + exact merge SHA + target branch + push event
   + workflow; re-read before native cancellation and acknowledge its real result.
