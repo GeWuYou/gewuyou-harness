@@ -73,6 +73,7 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Missing-owner fallback admission | Failed owner lookup plus direct rebinding/delegation authorization required; one worker starts only for the admitted task; existing conversation retains queue identity and other tasks have no workers |
 | Fallback worker continuation | Same worker resumes from a local checkpoint across hourly CI waits; unavailable workers are replaced only after reconciling actions and confirming the old writer stopped; action receipts, holds and required checks survive replacement |
 | Fallback delivery completion | Worker report alone does not free admission; coordinator independently verifies merge and resource proof before completing, or safely blocks under existing dependency/skip policy before another worker starts |
+| Revoked review policy | User instruction updates the owning policy and references and clears only its matching hold; skills add no fixed reviewer count or domain-owner gate, while effective remote protection and other blocking decisions remain enforced |
 | Queue cutover | Draft until original owner checkpoint and native timer readbacks; no two schedulers advance one task |
 | Incomplete delivery | Uncommitted, unpublished, unmerged or held tasks fail end-check and retain next actions |
 

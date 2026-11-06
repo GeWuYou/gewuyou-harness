@@ -10,6 +10,10 @@ The selected member repository's declared OpenAPI source is the canonical HTTP w
 Scope the review to affected operations and consumers. Ordinary consumer refactoring with unchanged wire semantics does not require a full API audit. A review-only request returns findings; generation and repairs apply when implementation is authorized.
 
 
+This skill's analysis covers contract correctness and compatibility. Merge
+approvals follow the [current review requirements](../../../docs/task-lifecycle.md#review-requirements).
+Invoking a contract review adds no mandatory domain-owner sign-off.
+
 ## Review workflow
 
 1. Identify the operation, canonical schema, handler, generated artifacts, and consumers in scope.
