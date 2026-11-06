@@ -9,12 +9,9 @@ import re
 import subprocess
 import sys
 import tempfile
+from hosting import Blocked, Gitea, for_repository, add_arguments, configure_arguments
 
 from workspace import resolve_project, resolve_harness_checkout
-
-
-class Blocked(RuntimeError):
-    pass
 
 
 def command(argv, root):
@@ -24,56 +21,11 @@ def command(argv, root):
     return result.stdout.strip()
 
 
-class Gitea:
-    def __init__(self, root):
-        self.root = root
-        remote = command(['git', 'remote', 'get-url', 'origin'], root)
-        match = re.search(r'[:/]([^/:]+/[^/]+?)(?:\.git)?$', remote)
-        if not match:
-            raise Blocked('Cannot resolve the origin repository')
-        self.repository = match[1]
-        self.prefix = '/repos/' + self.repository
-
-    def request(self, endpoint, method='GET', payload=None):
-        argv = ['tea', 'api', '--repo', str(self.root), '--remote', 'origin', '-X', method]
-        if payload is not None:
-            argv += ['-d', json.dumps(payload)]
-        output = command([*argv, endpoint], self.root)
-        return json.loads(output) if output else None
-
-    def pages(self, endpoint):
-        values, seen = [], set()
-        for page in range(1, 10001):
-            items = self.request(endpoint + ('&' if '?' in endpoint else '?') + f'limit=50&page={page}')
-            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
-                raise Blocked('Invalid paginated API response')
-            if not items:
-                return values
-            signature = json.dumps(items, sort_keys=True)
-            if signature in seen:
-                raise Blocked('Remote pagination repeated a page; refusing an incomplete inventory')
-            seen.add(signature)
-            values.extend(items)
-        raise Blocked('Remote pagination exceeded the bounded inventory limit')
-
-    def issues(self):
-        return [i for i in self.pages(self.prefix + '/issues?state=all&type=issues') if not i.get('pull_request')]
-
-    def pulls(self, branch):
-        pulls = self.pages(self.prefix + '/pulls?state=open')
-        if any(not (p.get('head') or {}).get('ref') or
-               not ((p.get('head') or {}).get('repo') or {}).get('full_name') for p in pulls):
-            raise Blocked('An open PR source identity is unavailable; inspect the remote before publication')
-        return [p for p in pulls
-                if p.get('head', {}).get('ref') == branch
-                and p.get('head', {}).get('repo', {}).get('full_name', '').casefold() == self.repository.casefold()]
-
-
 def preflight(root, api, base=None):
     branch = command(['git', 'branch', '--show-current'], root)
     if not branch:
         raise Blocked('Detached HEAD cannot be published')
-    repo = api.request(api.prefix)
+    repo = api.repository_info()
     if not isinstance(repo, dict) or not isinstance(repo.get('default_branch'), str):
         raise Blocked('Remote repository metadata is incomplete')
     pulls = api.pulls(branch)
@@ -111,9 +63,9 @@ def preflight(root, api, base=None):
             'notice': 'Read-only facts; no rename, fetch, push, issue write or CI acceptance is implied.'}
 
 
-def templates(root):
-    directory = root / '.gitea/ISSUE_TEMPLATE'
-    if not directory.is_dir():
+def templates(root, api=None):
+    directory = api.template_directory(root) if api else root / '.gitea/ISSUE_TEMPLATE'
+    if api is None and not directory.is_dir():
         directory = root / '.github/ISSUE_TEMPLATE'
     return {str(p.relative_to(root)): p.read_text() for p in sorted(directory.glob('*'))
             if p.is_file() and p.suffix in {'.md', '.yaml', '.yml'} and p.stem != 'config'}
@@ -164,9 +116,12 @@ def resolve_assignee(root, api):
         if not email:
             return None, 'Git email is unavailable'
         # Gitea repoGetAssignees returns the complete list and has no page parameter.
-        people = api.request(api.prefix + '/assignees')
+        people = api.assignees()
         if not isinstance(people, list) or any(not isinstance(p, dict) for p in people):
             raise Blocked('Invalid assignable-user inventory')
+        # GitHub assignee listings omit email; fetch only listed assignable users.
+        if getattr(api, 'provider', '') == 'github':
+            people = [api.user(p['login']) for p in people]
         matches = [p for p in people if (p.get('email') or '').casefold() == email]
         if len(matches) == 1:
             return matches[0]['login'], f'Exact Git email match; local name: {name}'
@@ -180,7 +135,7 @@ def reconcile(root, api, plan, dry_run, result_path=None):
     for key in ('repository', 'head', 'base_sha'):
         if plan.get(key) != current[key]:
             raise Blocked(f'Issue plan {key} no longer matches publication scope')
-    available = templates(root)
+    available = templates(root, api)
     items = plan.get('issues')
     if not isinstance(items, list) or not items:
         raise Blocked('An explicit nonempty issue plan is required')
@@ -188,7 +143,7 @@ def reconcile(root, api, plan, dry_run, result_path=None):
     if any(not isinstance(key, str) or not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,79}', key) for key in keys) or len(set(keys)) != len(keys):
         raise Blocked('Issue plan keys must be unique stable task identifiers')
     # Validate every proposed write before the first mutation.
-    labels = api.pages(api.prefix + '/labels') if any(not i.get('number') for i in items) else []
+    labels = api.labels() if any(not i.get('number') for i in items) else []
     payloads = {}
     for item in items:
         if item.get('resolution') not in {'full', 'partial'}:
@@ -200,7 +155,7 @@ def reconcile(root, api, plan, dry_run, result_path=None):
         if not item.get('title', '').strip() or not item.get('body', '').strip():
             raise Blocked('New issues require a factual title and body')
         required_labels = validate_template(item, available)
-        mapping = {label['name']: label['id'] for label in labels}
+        mapping = {label['name']: label['name'] if getattr(api, 'provider', '') == 'github' else label['id'] for label in labels}
         if any(label not in mapping for label in required_labels):
             raise Blocked('A template label is missing remotely; resolve repository metadata first')
         payloads[item['key']] = {'title': item['title'], 'body': item['body'],
@@ -240,8 +195,7 @@ def reconcile(root, api, plan, dry_run, result_path=None):
                 outcome['action'] = 'pending'
                 record()
                 try:
-                    issue = api.request(api.prefix + '/issues', 'POST',
-                                        {**payloads[item['key']], 'body': item['body'] + '\n\n' + marker})
+                    issue = api.create_issue({**payloads[item['key']], 'body': item['body'] + '\n\n' + marker})
                     if not isinstance(issue, dict) or type(issue.get('number')) is not int:
                         raise Blocked('Create response lacks an issue identity')
                 except (Blocked, OSError, ValueError, subprocess.SubprocessError):
@@ -257,11 +211,10 @@ def reconcile(root, api, plan, dry_run, result_path=None):
             if assignee and not dry_run:
                 try:
                     # Re-read to preserve current assignments; never replace human issue content.
-                    live = api.request(api.prefix + '/issues/' + str(issue['number']))
+                    live = api.get_issue(issue['number'])
                     assigned = {p['login'] for p in live.get('assignees') or []}
                     if assignee not in assigned:
-                        api.request(api.prefix + '/issues/' + str(issue['number']), 'PATCH',
-                                    {'assignees': sorted(assigned | {assignee})})
+                        api.assign_issue(issue['number'], sorted(assigned | {assignee}))
                     outcome['assignment'] = 'assigned'
                 except (Blocked, OSError, ValueError, subprocess.SubprocessError):
                     outcome['assignment'] = 'failed_nonblocking'
@@ -279,15 +232,17 @@ def main():
     parser.add_argument('--plan', type=Path)
     parser.add_argument('--result', type=Path)
     parser.add_argument('--dry-run', action='store_true')
+    add_arguments(parser)
     args = parser.parse_args()
     try:
         resolver = resolve_harness_checkout if args.harness else resolve_project
         root = resolver(os.environ.get('GEWUYOU_PROJECT_ROOT'))
-        api = Gitea(root)
+        configure_arguments(args)
+        api = for_repository(root)
         if args.action == 'preflight':
             result = preflight(root, api, args.base)
         elif args.action == 'inventory':
-            result = {'repository': api.repository, 'issues': api.issues(), 'templates': templates(root)}
+            result = {'repository': api.repository, 'hosting': api.identity(), 'issues': api.issues(), 'templates': templates(root, api)}
         else:
             if not args.plan or (not args.dry_run and not args.result):
                 raise Blocked('issues requires --plan and, for writes, --result outside the repository')

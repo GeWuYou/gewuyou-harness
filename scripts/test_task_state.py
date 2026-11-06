@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 import task_state
 from publication import Blocked
+from hosting import Gitea
 
 
 class TaskStateTests(unittest.TestCase):
@@ -39,11 +40,14 @@ class TaskStateTests(unittest.TestCase):
 
     def test_binding_idempotence_and_identity(self):
         root=self.root
-        class Remote:
+        class Remote(Gitea):
+            config = dict(provider="gitea", host="example.invalid", repository="owner/repo", api_url="https://example.invalid/api/v1", origin="https://example.invalid/owner/repo.git")
+            def __init__(self):
+                pass
             prefix='/repos/owner/repo'
             repository='owner/repo'
             def request(self,path):
-                return {'state':'open','html_url':'https://example.invalid/pulls/1',
+                return {'number':1,'state':'open','html_url':'https://example.invalid/pulls/1',
                         'head':{'sha':task_state.git(root,'rev-parse','HEAD'),'ref':'feature/task','repo':{'full_name':self.repository}},
                         'base':{'ref':'test','repo':{'full_name':self.repository}}}
         api=Remote()

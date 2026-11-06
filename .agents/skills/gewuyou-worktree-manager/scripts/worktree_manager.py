@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
 import task_state
+from hosting import Blocked
 
 
 POOL_SLOT = re.compile(r"(?P<slot>\d{2})$")
@@ -533,15 +534,9 @@ def recover_slot(root: Path, slot: Slot) -> Path:
 
 
 def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) -> None:
-    # Never grow around a known delivered task. Each recovery uses the same lock and proof path.
+    # Acquisition owns one local slot. Remote audit and other tasks' recovery are explicit.
     if any(lease['branch']==branch for lease in load_leases(root).values()):
         raise WorktreeManagerError('branch already exists: resume its recorded task checkout')
-    if not any(is_reusable_slot(slot, root) for slot in inspect_slots(root)):
-        candidates = [int(n) for n, lease in load_leases(root).items() if not lease.get('hold')
-                      and (lease.get('pr') or lease.get('closeout_commit')
-                           or (pool_path(root,int(n)).is_dir() and git(pool_path(root,int(n)),'rev-parse','HEAD')!=lease.get('base')))]
-        if candidates:
-            recover_tasks(root, candidates, True, os.environ.get('GEWUYOU_RUNTIME_CHECKOUT'), automatic=True)
     with manager_lock(root):
         if branch.startswith("-") or POOL_BRANCH.fullmatch(branch) or subprocess.run(
                 ["git", "check-ref-format", "--branch", branch],
@@ -756,9 +751,9 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
             git(root, 'update-ref', f"refs/task-archives/{marker_prefix()}/{lease['lease_id']}", task_head)
         elif merged_pr is not None:
             from merge_pr import merged_proof
-            from publication import Gitea, Blocked
+            from hosting import for_repository, Blocked
             try:
-                proof = merged_proof(target, Gitea(target), merged_pr, base, branch_override=branch, head_override=task_head)
+                proof = merged_proof(target, for_repository(target), merged_pr, base, branch_override=branch, head_override=task_head)
             except (Blocked, OSError, ValueError, KeyError) as error:
                 raise WorktreeManagerError(f'Merged PR proof failed: {error}') from error
             if lease and proof['head'] != lease.get('closeout_commit'):
@@ -889,10 +884,11 @@ def audit(root, remote=False, runtime_checkout=None):
     rows = status_rows(root)
     pulls = []
     if remote:
-        from publication import Gitea
-        api = Gitea(root)
-        # Gitea's state=all does not reliably include closed PRs.
-        pulls = api.pages(api.prefix + '/pulls?state=open') + api.pages(api.prefix + '/pulls?state=closed')
+        from hosting import for_repository
+        api = for_repository(root)
+        branches = {(row.get('lease') or {}).get('branch') or row['branch'] for row in rows
+                    if row['slot'] is not None and row['state'] != 'available'}
+        pulls = api.list_pulls(branches)
     for row in rows:
         if row['slot'] is None or row['slot_state'] != 'registered':
             continue
@@ -1070,6 +1066,8 @@ def end_check(root,target,remote=False):
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    from hosting import add_arguments
+    add_arguments(parser)
     parser.add_argument("--repo-dir", type=Path, help="Canonical repository root override")
     subparsers = parser.add_subparsers(dest="command", required=True)
     status_parser = subparsers.add_parser("status")
@@ -1129,6 +1127,8 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     try:
+        from hosting import configure_arguments
+        configure_arguments(args)
         if not os.environ.get("GEWUYOU_MARKER_PREFIX"):
             raise WorktreeManagerError("Select an adapter marker namespace before managing an existing pool")
         target = args.repo_dir or os.environ.get("GEWUYOU_PROJECT_ROOT")
@@ -1173,7 +1173,7 @@ def main() -> int:
             reconcile(root, args.slots, args.confirm)
         else:
             relocate(root, args.confirm)
-    except (WorktreeManagerError, json.JSONDecodeError, OSError, subprocess.SubprocessError) as exc:
+    except (WorktreeManagerError, Blocked, ValueError, OSError, subprocess.SubprocessError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

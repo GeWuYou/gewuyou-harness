@@ -16,6 +16,14 @@ Capability effects describe commands; they are not authorization or a sandbox.
 Product variation is a generic parameter or a member responsibility. Runtime
 state belongs in ignored local directories; credentials never enter reports.
 
+## Repository hosting
+
+[`scripts/hosting.py`](scripts/hosting.py) resolves hosting identity and exposes
+Gitea/GitHub operations to publication, merge, task lifecycle, queue and CI diagnosis.
+Provider implementations own endpoint, pagination and payload differences; callers
+own authorization, delivery policy and resource lifecycle. See [hosting](docs/hosting.md).
+Worktree acquisition performs Git fetch and local allocation only.
+
 ## Delivery coordination
 
 The optional [delivery queue](docs/delivery-queue.md) stores local opt-in state in

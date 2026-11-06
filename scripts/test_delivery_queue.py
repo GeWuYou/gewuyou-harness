@@ -10,9 +10,11 @@ from unittest.mock import patch
 
 import delivery_queue as q
 from publication import Blocked
+from hosting import Gitea
 
 
-class Remote:
+class Remote(Gitea):
+    config = dict(provider="gitea", host="git.example", repository="team/project", api_url="https://git.example/api/v1", origin="https://git.example/team/project.git")
     prefix = "/repos/team/project"
     repository = "team/project"
 
@@ -21,8 +23,8 @@ class Remote:
             "sha": "head", "ref": "feature/task", "repo": {"full_name": self.repository}},
             "base": {"ref": "test", "sha": "base", "repo": {"full_name": self.repository}}}
         self.base = "base"
-        self.checks = [{"id": 1, "context": "required", "status": "success", "target_url": "/actions/runs/9/jobs/1"}]
-        self.runs = []
+        self.status_items = [{"id": 1, "context": "required", "status": "success", "target_url": "/actions/runs/9/jobs/1"}]
+        self.run_items = []
         self.writes = []
 
     def request(self, path, method="GET", payload=None):
@@ -34,13 +36,13 @@ class Remote:
         if "/branches/" in path:
             return {"commit": {"id": self.base}}
         if "/actions/runs?" in path:
-            return {"workflow_runs": deepcopy(self.runs)}
+            return {"workflow_runs": deepcopy(self.run_items)}
         if "/actions/runs/" in path:
-            return deepcopy(next(r for r in self.runs if str(r["id"]) == path.rsplit("/", 1)[-1]))
+            return deepcopy(next(r for r in self.run_items if str(r["id"]) == path.rsplit("/", 1)[-1]))
         raise AssertionError(path)
 
-    def pages(self, path):
-        return deepcopy(self.checks)
+    def pages(self, path, key=None):
+        return deepcopy(self.run_items if key else self.status_items)
 
 
 class QueueTests(unittest.TestCase):
@@ -289,18 +291,18 @@ class QueueTests(unittest.TestCase):
     def test_missing_and_non_success_ci_never_merge(self):
         self.admit()
         for state in ("pending", "failure", "skipped", "error"):
-            self.api.checks[0]["status"] = state
+            self.api.status_items[0]["status"] = state
             r = self.update(q.tick, {"actor": "coordinator"})
             self.assertNotEqual(r["next"], "guarded-merge")
-        self.api.checks = []
+        self.api.status_items = []
         self.assertEqual(self.update(q.tick, {"actor": "coordinator"})["next"], "diagnose")
         self.guard.assert_not_called()
 
     def test_failure_is_diagnosed_even_when_other_jobs_are_running(self):
         self.admit()
-        self.api.checks = [{"id": 1, "context": "one", "status": "failure"}, {"id": 2, "context": "two", "status": "pending"}]
+        self.api.status_items = [{"id": 1, "context": "one", "status": "failure"}, {"id": 2, "context": "two", "status": "pending"}]
         self.assertEqual(self.update(q.tick, {"actor": "coordinator"})["next"], "diagnose")
-        self.api.checks[1]["status"] = "success"
+        self.api.status_items[1]["status"] = "success"
         self.assertEqual(self.update(q.tick, {"actor": "coordinator"})["next"], "attention")
 
     def test_old_head_or_new_base_invalidates_evidence(self):
@@ -407,14 +409,14 @@ class QueueTests(unittest.TestCase):
     def test_exact_merge_cancellation_only_after_verified_resources(self):
         spec = self.admit()
         self.set_cancel_policy()
-        self.api.runs = [{"id": 10, "head_sha": "merge", "head_branch": "test", "event": "push", "path": "ci.yaml@refs/heads/test", "status": "queued"}]
+        self.api.run_items = [{"id": 10, "head_sha": "merge", "head_branch": "test", "event": "push", "path": "ci.yaml@refs/heads/test", "status": "queued"}]
         op = {**spec, "kind": "cancel-merge-ci", "key": "cancel", "payload": {"run_id": 10}}
         with patch.object(q, "resource_proof", side_effect=Blocked("cleanup pending")):
             with self.assertRaises(Blocked): self.update(q.operation, op)
         for key, bad in (("head_sha", "other"), ("head_branch", "feature/task"), ("event", "workflow_dispatch"), ("path", "deploy.yaml@refs/heads/test")):
-            old = self.api.runs[0][key]; self.api.runs[0][key] = bad
+            old = self.api.run_items[0][key]; self.api.run_items[0][key] = bad
             with self.assertRaises(Blocked): self.update(q.operation, op)
-            self.api.runs[0][key] = old
+            self.api.run_items[0][key] = old
         self.assertTrue(self.update(q.operation, op)["execute"])
         self.assertEqual(self.api.writes, [])
 
@@ -422,14 +424,14 @@ class QueueTests(unittest.TestCase):
         spec = self.admit()
         self.set_cancel_policy()
         self.assertEqual(self.update(q.completion, spec)["action"], "post-merge-ci-pending")
-        self.api.runs = [{"id": 10, "head_sha": "merge", "head_branch": "test", "event": "push", "path": "ci.yaml@refs/heads/test", "status": "completed", "conclusion": "cancelled"}]
+        self.api.run_items = [{"id": 10, "head_sha": "merge", "head_branch": "test", "event": "push", "path": "ci.yaml@refs/heads/test", "status": "completed", "conclusion": "cancelled"}]
         result = self.update(q.completion, spec)
         self.assertEqual(result["action"], "completed")
         self.assertEqual(result["cancellation"]["runs"][0]["conclusion"], "cancelled")
 
     def test_existing_terminal_merge_ci_records_its_actual_result(self):
         spec = self.admit(); self.set_cancel_policy()
-        self.api.runs = [{"id": 10, "head_sha": "merge", "head_branch": "test", "event": "push", "path": "ci.yaml", "status": "completed", "conclusion": "failure"}]
+        self.api.run_items = [{"id": 10, "head_sha": "merge", "head_branch": "test", "event": "push", "path": "ci.yaml", "status": "completed", "conclusion": "failure"}]
         result = self.update(q.completion, spec)
         self.assertEqual(result["cancellation"]["runs"][0]["conclusion"], "failure")
 
@@ -475,7 +477,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.store.get()["entries"][0]["status"], "ready")
 
     def test_same_diagnostic_cannot_reset_failure_escalation(self):
-        spec = self.admit(); self.api.checks[0]["status"] = "failure"
+        spec = self.admit(); self.api.status_items[0]["status"] = "failure"
         self.update(q.tick, {"actor": "coordinator"})
         self.update(q.progress, {**spec, "phase": "diagnosed", "evidence": "new scoped trace"})
         with self.assertRaises(Blocked): self.update(q.progress, {**spec, "phase": "diagnosed", "evidence": "new scoped trace"})
@@ -499,14 +501,14 @@ class QueueTests(unittest.TestCase):
         self.target_patch.stop()
         target = deepcopy(self.target) | {"kind": "member", "workspace": "fixture", "member": "app", "lease_id": "lease"}
         member = SimpleNamespace(name="app", path=Path(self.temp.name))
-        ws = SimpleNamespace(marker_prefix="fixture")
+        ws = SimpleNamespace(marker_prefix="fixture", data={"members":{"app":{}}})
         def git(root, *args):
             if args[:2] == ("rev-parse", "--show-toplevel"): return self.temp.name
             if args[:3] == ("remote", "get-url", "origin"): return target["origin"]
             if args[:2] == ("branch", "--show-current"): return target["branch"]
             if args[:2] == ("rev-parse", "HEAD"): return "head"
             return ""
-        with patch.object(q, "load_workspace", return_value=ws), patch.object(q, "member_for", return_value=member), patch.object(q, "select_checkout", return_value=ws), patch.object(q, "read", return_value={}), patch.object(q, "current", return_value=("1", {"lease_id": "lease", "checkout": self.temp.name, "hold": "review", "hold_scope": "merge", "hold_reference": "human scope"})), patch.object(q, "git", side_effect=git), patch.object(q, "Gitea", return_value=self.api):
+        with patch.object(q, "load_workspace", return_value=ws), patch.object(q, "member_for", return_value=member), patch.object(q, "select_checkout", return_value=ws), patch.object(q, "read", return_value={}), patch.object(q, "current", return_value=("1", {"lease_id": "lease", "checkout": self.temp.name, "hold": "review", "hold_scope": "merge", "hold_reference": "human scope"})), patch.object(q, "git", side_effect=git), patch.object(q, "for_repository", return_value=self.api):
             info = q.target_info(target)
             self.assertEqual(info["namespace"], "fixture")
             self.assertEqual((info["hold"], info["hold_scope"], info["hold_reference"]), ("review", "merge", "human scope"))
@@ -523,7 +525,7 @@ class QueueTests(unittest.TestCase):
             if args[:2] == ("rev-parse", "--show-toplevel"): return self.temp.name
             if args[:3] == ("remote", "get-url", "origin"): return "https://other.example/team/project.git"
             return ""
-        with patch.object(q, "git", side_effect=git), patch.object(q, "resolve_harness_checkout", return_value=Path(self.temp.name)), patch.object(q, "Gitea", return_value=self.api):
+        with patch.object(q, "git", side_effect=git), patch.object(q, "resolve_harness_checkout", return_value=Path(self.temp.name)), patch.object(q, "for_repository", return_value=self.api):
             with self.assertRaisesRegex(Blocked, "Origin host"): q.target_info(self.target)
 
     def test_coordinator_rebind_requires_safe_checkpoint_and_new_activation(self):

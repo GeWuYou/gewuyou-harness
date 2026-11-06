@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed Gitea merge and merged-source proof. No force or queued auto-merge."""
+"""Fail-closed hosting merge and exact merged-source proof. No force or polling."""
 import argparse
 import fnmatch
 import json
@@ -8,7 +8,8 @@ from pathlib import Path
 import subprocess
 from urllib.parse import quote
 
-from publication import Blocked, Gitea, command, save
+from publication import command, save
+from hosting import Blocked, for_repository, add_arguments, configure_arguments
 from workspace import resolve_project, resolve_harness_checkout
 
 
@@ -17,7 +18,17 @@ def source(root, api, number, expected_base, branch_override=None, head_override
         raise Blocked('Local changes remain; commit and validate the task scope first')
     branch = branch_override or command(['git', 'branch', '--show-current'], root)
     head = head_override or command(['git', 'rev-parse', branch if branch_override else 'HEAD'], root)
-    pr = api.request(f'{api.prefix}/pulls/{number}')
+    pr = api.get_pull(number)
+    from task_state import current
+    _, lease = current(root)
+    binding = (lease or {}).get('pr', {})
+    if binding.get('hosting') not in (None, api.identity()):
+        raise Blocked('Task PR hosting identity changed')
+    if binding and any(binding.get(k) not in (None, v) for k, v in
+                       [('number', number), ('repository', api.repository), ('branch', branch), ('base', expected_base)]):
+        raise Blocked('Task is bound to another PR identity')
+    if binding.get('url') and binding['url'] != pr.get('html_url'):
+        raise Blocked('Task PR URL changed; reconcile the server identity')
     retained = (merged and pr.get('merged') is True and pr.get('state') == 'closed'
                 and pr['head']['ref'] == f'refs/pull/{number}/head' and pr['head'].get('label') == branch)
     if (not branch or pr['head']['sha'] != head or (pr['head']['ref'] != branch and not retained)
@@ -32,12 +43,16 @@ def merged_proof(root, api, number, base, branch_override=None, head_override=No
     pr = source(root, api, number, base, branch_override, head_override, merged=True)
     if pr.get('merged') is not True or pr.get('state') != 'closed' or not pr.get('merge_commit_sha'):
         raise Blocked('PR is not confirmed merged')
-    remote = api.request(api.prefix + '/branches/' + quote(base, safe=''))
-    target = remote['commit']['id']
+    target = api.branch_head(base)
     # Fetch only the intended base, never switch the main checkout.
     command(['git', 'fetch', 'origin', 'refs/heads/' + base], root)
+    fetched = command(['git', 'rev-parse', 'FETCH_HEAD'], root)
+    if fetched != target:
+        raise Blocked('Hosting API target differs from fetched origin; reconcile server mapping or branch movement')
     command(['git', 'merge-base', '--is-ancestor', pr['merge_commit_sha'], target], root)
-    return {'schema': 1, 'status': 'merged', 'repository': api.repository, 'number': number,
+    if api.config.get('merge_method') == 'merge':
+        command(['git', 'merge-base', '--is-ancestor', pr['head']['sha'], target], root)
+    return {'schema': 1, 'status': 'merged', 'repository': api.repository, 'hosting': api.identity(), 'number': number,
             'head': pr['head']['sha'], 'branch': branch_override or command(['git', 'branch', '--show-current'], root), 'base': base,
             'merge_commit': pr['merge_commit_sha'], 'target': target, 'url': pr['html_url']}
 
@@ -48,32 +63,31 @@ def readiness(root, api, number, base, expected_contexts=()):
         return merged_proof(root, api, number, base)
     if pr.get('state') != 'open' or pr.get('draft') or pr.get('mergeable') is not True:
         raise Blocked('PR is draft, closed, conflicting, or mergeability is unknown')
-    repo = api.request(api.prefix)
-    branch = api.request(api.prefix + '/branches/' + quote(base, safe=''))
-    base_sha = branch['commit']['id']
+    repo = api.repository_info()
+    base_sha = api.branch_head(base)
     if pr['base']['sha'] != base_sha:
         raise Blocked('PR base changed; refresh the PR and affected validation')
     command(['git', 'merge-base', '--is-ancestor', base_sha, pr['head']['sha']], root)
-    # Gitea repoListBranchProtection is a complete, non-paginated endpoint.
-    protections = api.request(api.prefix + '/branch_protections')
-    if not isinstance(protections, list) or any(not isinstance(p, dict) for p in protections):
-        raise Blocked('Branch protection inventory is unavailable')
-    applicable = [p for p in protections if fnmatch.fnmatchcase(base, p.get('rule_name') or p.get('branch_name', ''))]
+    applicable = api.protections(base)
     contexts = set(expected_contexts)
     for protection in applicable:
         if protection.get('enable_status_check'):
             contexts.update(protection.get('status_check_contexts') or [])
-    statuses = api.pages(api.prefix + '/statuses/' + pr['head']['sha'])
-    latest = {}
-    for status in sorted(statuses, key=lambda s: s['id'], reverse=True):
-        latest.setdefault(status['context'], status)
+    statuses = api.checks(pr['head']['sha'])
+    latest = {(s['context'], s.get('kind'), s.get('app_id')): s for s in statuses}
     if not contexts:
         raise Blocked('Declare repository-required CI contexts; an empty inventory is not acceptance')
-    missing = [pattern for pattern in contexts if not any(fnmatch.fnmatchcase(name, pattern) for name in latest)]
-    bad = [name for name, s in latest.items() if s.get('status') != 'success']
+    missing = [pattern for pattern in contexts if not any(fnmatch.fnmatchcase(s['context'], pattern) for s in statuses)]
+    for protection in applicable:
+        missing += [name for name, app in protection.get('required_checks', []) if not any(
+            s['context'] == name and (app is None or app == -1 or s.get('app_id') == app)
+            and s.get('status') == 'success' for s in statuses)]
+    bad = [s['context'] for s in latest.values() if s.get('status') != 'success']
     if missing or bad:
         raise Blocked(f'CI incomplete: missing={missing}; non-success={bad}')
-    reviews = api.pages(f'{api.prefix}/pulls/{number}/reviews')
+    if api.provider == 'github':
+        api.readiness_evidence(number, pr['head']['sha'])
+    reviews = api.reviews(number)
     relevant = [r for r in reviews if not r.get('dismissed')]
     if any(r.get('state') in ('REQUEST_CHANGES', 'REQUEST_REVIEW', 'PENDING') for r in relevant):
         raise Blocked('Review changes or requests remain outstanding')
@@ -83,13 +97,9 @@ def readiness(root, api, number, base, expected_contexts=()):
     approvals = {r['user']['id'] for r in relevant if r.get('state') == 'APPROVED'
                  and r.get('official') and not r.get('stale') and r.get('commit_id') == pr['head']['sha']
                  and r['user']['id'] != pr['user']['id']}
-    if len(approvals) < required:
+    if api.provider != 'github' and len(approvals) < required:
         raise Blocked('Required current official approvals are missing')
-    method = repo.get('default_merge_style', 'merge')
-    allowed = {'merge': 'allow_merge_commits', 'squash': 'allow_squash_merge', 'rebase': 'allow_rebase',
-               'rebase-merge': 'allow_rebase_explicit', 'fast-forward-only': 'allow_fast_forward_only_merge'}
-    if method not in allowed or repo.get(allowed[method]) is not True:
-        raise Blocked('Repository default merge method is unavailable')
+    method = api.merge_method(repo)
     return {'schema': 1, 'status': 'ready', 'number': number, 'head': pr['head']['sha'],
             'base': base, 'base_sha': base_sha, 'method': method, 'url': pr['html_url'],
             'contexts': sorted(contexts)}
@@ -117,9 +127,7 @@ def merge(root, api, number, base, contexts, execute=False):
     if report != again:
         raise Blocked('Merge inputs changed during preflight; retry after revalidation')
     try:
-        api.request(f'{api.prefix}/pulls/{number}/merge', 'POST', {
-            'do': report['method'], 'head_commit_id': report['head'], 'force_merge': False,
-            'delete_branch_after_merge': False, 'merge_when_checks_succeed': False})
+        api.merge_pull(number, report['head'], report['method'])
     except Blocked:
         # An uncertain write must be reconciled, never blindly retried.
         proof = merged_proof(root, api, number, base)
@@ -139,12 +147,14 @@ def main():
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--merged-proof', action='store_true')
     parser.add_argument('--json-output', type=Path)
+    add_arguments(parser)
     args = parser.parse_args()
     try:
         if not args.base or args.number <= 0:
             raise Blocked('Explicit target branch and positive PR number are required')
         root = (resolve_harness_checkout if args.harness else resolve_project)(args.repo_dir)
-        api = Gitea(root)
+        configure_arguments(args)
+        api = for_repository(root)
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else
                   merge(root, api, args.number, args.base, args.required_context, args.execute))
         if args.json_output:

@@ -1,4 +1,4 @@
 interface:
   display_name: "Gewuyou · 创建或更新 PR"
-  short_description: "为已推送任务分支创建或更新 Gitea PR，关联实际解决的议题"
-  default_prompt: "使用 $gewuyou-pr-create 为已安全推送的当前任务分支编写有证据支持的描述，并创建或更新 Gitea PR。"
+  short_description: "为已推送任务分支创建或更新 PR，关联实际解决的议题"
+  default_prompt: "使用 $gewuyou-pr-create 为已安全推送的当前任务分支编写有证据支持的描述，并创建或更新 PR。"

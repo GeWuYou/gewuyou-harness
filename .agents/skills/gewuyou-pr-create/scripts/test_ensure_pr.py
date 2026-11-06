@@ -136,21 +136,18 @@ class BaseBranchTests(unittest.TestCase):
 
 
 class RepositoryDiscoveryTests(unittest.TestCase):
-    @patch.object(ensure_pr, "get_repository_slug", return_value="example/fork")
-    @patch.object(ensure_pr, "run_tea_json")
-    def test_get_repo_info_uses_dynamically_discovered_owner_and_name(self, run_tea_json, _slug) -> None:
-        run_tea_json.return_value = {
-            "default_branch": "trunk",
-            "allow_merge_commits": True,
-            "allow_rebase": False,
-            "allow_squash_merge": True,
-            "html_url": "http://gitea.example/example/fork",
-        }
-
+    @patch.object(ensure_pr, 'hosting')
+    def test_get_repo_info_uses_selected_provider(self, hosting):
+        api = hosting.return_value
+        api.repository = 'example/fork'
+        api.repository_info.return_value = {
+            'default_branch':'trunk', 'allow_merge_commits':True, 'allow_rebase':False,
+            'allow_squash_merge':True, 'html_url':'https://example.invalid/example/fork'}
+        api.merge_method.return_value = 'merge'
         info = ensure_pr.get_repo_info()
-
-        self.assertEqual(info["name_with_owner"], "example/fork")
-        run_tea_json.assert_called_once_with("/repos/example/fork")
+        self.assertEqual(info['name_with_owner'], 'example/fork')
+        self.assertEqual(info['default_branch'], 'trunk')
+        api.repository_info.assert_called_once_with()
 
     def test_branch_syntax_without_product_naming_policy(self):
         for branch in ("feature/pr-helper", "feat/pr-helper", "team/PR-helper"):

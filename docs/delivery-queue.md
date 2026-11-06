@@ -1,7 +1,7 @@
 # Local delivery queues
 
 This optional harness capability separates fast local implementation from scarce
-integration/CI capacity. It is opt-in, local WSL/Linux and Gitea only. It does not
+integration/CI capacity. It is opt-in, local WSL/Linux with Gitea and GitHub providers. It does not
 shorten an individual CI job, replace a repository's checks, or authorize deployment.
 [Task lifecycle](task-lifecycle.md) remains the delivery authority.
 
@@ -93,7 +93,7 @@ Every mutation except init requires the revision from the last status. A global
 local-file lock, atomic replacement and a revision compare-and-swap prevent lost
 updates and cross-queue duplicate PR ownership. Remote reads happen outside the
 file lock; a concurrent update makes the stale operation fail before state commit.
-Files are durable workflow checkpoints, not distributed transactions with Gitea.
+Files are durable workflow checkpoints, not distributed transactions with the hosting server.
 
 `init` input:
 

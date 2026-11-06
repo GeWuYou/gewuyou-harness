@@ -1,0 +1,495 @@
+"""Repository hosting boundary. Workflow policy stays with callers and repositories."""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from urllib.parse import quote, urlsplit
+
+
+class Blocked(RuntimeError):
+    pass
+
+
+class Unsupported(Blocked):
+    pass
+
+
+def command(argv, root, *, input=None, return_status=False):
+    try:
+        result = subprocess.run(argv, cwd=root, input=input, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Blocked(f'{argv[0]} unavailable; inspect the selected repository tooling') from error
+    if result.returncode:
+        # CLI stderr and command bodies can contain credentials or private logs.
+        raise Blocked(f'{argv[0]} operation failed (exit {result.returncode}); inspect the selected repository tooling.')
+    if return_status:
+        codes = re.findall(r'HTTP/[\d.]+\s+(\d{3})', result.stderr)
+        return result.stdout.strip(), int(codes[-1]) if codes else None
+    return result.stdout.strip()
+
+
+def remote_identity(remote):
+    """Parse transport without contacting a server or discarding its port."""
+    if '://' not in remote:
+        match = re.fullmatch(r'(?:[^/@:]+@)?([^/:]+):(.+)', remote)
+        if not match:
+            raise Blocked('Hosting requires an HTTPS/SSH origin, not a local path')
+        host, path = match.groups()
+        # Resolve local SSH aliases without executing a remote command.
+        try:
+            result = subprocess.run(['ssh', '-G', host], capture_output=True, text=True, timeout=5)
+            fields = dict(line.split(None, 1) for line in result.stdout.splitlines() if ' ' in line)
+            if result.returncode == 0:
+                host = fields.get('hostname', host)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        path = path.rstrip('/').removesuffix('.git')
+        if len(path.split('/')) != 2 or any(p in {'', '.', '..'} for p in path.split('/')) or any(c.isspace() or c in '?#' for c in path):
+            raise Blocked('Origin repository path is invalid')
+        return host.casefold(), path
+    parsed = urlsplit(remote)
+    if (parsed.scheme not in {'http', 'https', 'ssh'} or not parsed.hostname or parsed.password
+            or parsed.query or parsed.fragment or (parsed.scheme != 'ssh' and parsed.username)):
+        raise Blocked('Use a credential-free HTTPS/SSH origin')
+    host = parsed.hostname.casefold()
+    if parsed.port and parsed.scheme != 'ssh':
+        host += ':' + str(parsed.port)
+    path = parsed.path.strip('/').removesuffix('.git')
+    if len(path.split('/')) != 2 or any(p in {'', '.', '..'} for p in path.split('/')) or any(c.isspace() for c in path):
+        raise Blocked('Origin repository path is invalid')
+    return host, path
+
+
+def configuration(root, provider=None, api_url=None, merge_method=None, settings=None):
+    try:
+        config = dict(settings) if settings is not None else json.loads(os.environ.get('GEWUYOU_HOSTING', '{}'))
+    except ValueError as error:
+        raise Blocked('Invalid GEWUYOU_HOSTING configuration') from error
+    if not isinstance(config, dict):
+        raise Blocked('Invalid hosting configuration')
+    for key, value in [('provider', provider), ('api_url', api_url), ('merge_method', merge_method)]:
+        if value is not None:
+            if config.get(key) not in (None, value):
+                raise Blocked('Explicit hosting configuration conflicts with the selected adapter')
+            config[key] = value
+    # Read the configured URL, not Git's insteadOf transport rewrite.
+    remote = command(['git', 'config', '--get', 'remote.origin.url'], root)
+    host, repository = remote_identity(remote)
+    if config.get('origin') and config['origin'] != remote:
+        raise Blocked('Hosting origin differs from the selected adapter')
+    kind = config.get('provider') or ('github' if host == 'github.com' else None)
+    if kind not in {'gitea', 'github'}:
+        raise Blocked('Unknown hosting provider; declare member hosting.provider or pass --provider')
+    if host == 'github.com' and kind != 'github':
+        raise Blocked('github.com cannot use the Gitea provider')
+    api = config.get('api_url')
+    if api is not None and not isinstance(api, str):
+        raise Blocked('hosting.api_url must be a credential-free HTTP API base')
+    if not api:
+        if kind == 'github':
+            api = 'https://api.github.com' if host == 'github.com' else 'https://' + host + '/api/v3'
+        elif remote.startswith(('http://', 'https://')):
+            parsed = urlsplit(remote)
+            api = parsed.scheme + '://' + parsed.netloc + '/api/v1'
+        else:
+            raise Blocked('Declare hosting.api_url for a Gitea SSH origin')
+    parsed = urlsplit(api)
+    if (parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username
+            or parsed.password or parsed.query or parsed.fragment):
+        raise Blocked('hosting.api_url must be a credential-free HTTP API base')
+    api_host = parsed.netloc.casefold()
+    if (api_host != host and not (kind == 'github' and host == 'github.com' and api_host == 'api.github.com')
+            and not (kind == 'gitea' and config.get('api_url'))):
+        raise Blocked('Hosting API server does not match origin; resolve the SSH alias or server mapping first')
+    if kind == 'github':
+        expected = 'https://api.github.com' if host == 'github.com' else 'https://' + host + '/api/v3'
+        if api.rstrip('/') != expected:
+            raise Unsupported('GitHub API base must match the selected gh server API')
+    return {**config, 'provider': kind, 'api_url': api.rstrip('/'), 'host': host,
+            'repository': repository, 'origin': remote}
+
+
+def for_repository(root, **options):
+    config = configuration(root, **options)
+    return {'gitea': Gitea, 'github': GitHub}[config['provider']](root, config)
+
+
+def add_arguments(parser):
+    parser.add_argument('--provider', choices=['gitea', 'github'])
+    parser.add_argument('--api-url', help='Credential-free API base for the selected origin')
+    parser.add_argument('--merge-method', choices=['merge', 'squash', 'rebase'])
+
+
+def configure_arguments(args):
+    # Resolve once at the command's selected root; nested lifecycle calls inherit it.
+    options = {k: v for k, v in [('provider', args.provider), ('api_url', args.api_url),
+                                ('merge_method', args.merge_method)] if v is not None}
+    current = json.loads(os.environ.get('GEWUYOU_HOSTING', '{}'))
+    if any(k in current and current[k] != v for k, v in options.items()):
+        raise Blocked('Explicit hosting configuration conflicts with the selected adapter')
+    os.environ['GEWUYOU_HOSTING'] = json.dumps({**current, **options})
+
+
+class Hosting:
+    provider = ''
+
+    def __init__(self, root, config):
+        self.root = root
+        self.config = config
+        self.repository = config['repository']
+        self.prefix = '/repos/' + self.repository
+
+    def identity(self):
+        return {k: self.config[k] for k in ('provider', 'host', 'repository', 'api_url', 'origin')}
+
+    def pages(self, endpoint, key=None):
+        values, seen = [], set()
+        size = 'per_page' if self.provider == 'github' else 'limit'
+        for page in range(1, 10001):
+            response = self.request(endpoint + ('&' if '?' in endpoint else '?') + f'{size}=50&page={page}')
+            items = response.get(key) if key and isinstance(response, dict) else response
+            if not isinstance(items, list) or any(not isinstance(i, dict) for i in items):
+                raise Blocked('Invalid paginated API response')
+            if not items:
+                return values
+            signature = json.dumps(items, sort_keys=True)
+            if signature in seen:
+                raise Blocked('Remote pagination repeated a page; refusing an incomplete inventory')
+            seen.add(signature)
+            values.extend(items)
+        raise Blocked('Remote pagination exceeded the bounded inventory limit')
+
+    def repository_info(self):
+        value = self.request(self.prefix)
+        if not isinstance(value, dict) or not value.get('default_branch'):
+            raise Blocked('Remote repository metadata is incomplete')
+        full_name = value.get('full_name')
+        if not full_name or full_name.casefold() != self.repository.casefold():
+            raise Blocked('Remote repository identity does not match origin')
+        return value
+
+    def template_directory(self, root):
+        return Path(root) / ('.github' if self.provider == 'github' else '.gitea') / 'ISSUE_TEMPLATE'
+
+    def get_pull(self, number):
+        value = self.request(f'{self.prefix}/pulls/{number}')
+        if not isinstance(value, dict) or value.get('number') != number:
+            raise Blocked('Invalid PR identity response')
+        return value
+
+    def list_pulls(self, branches=None):
+        if branches is not None and not branches:
+            return []
+        pulls = self.pages(self.prefix + '/pulls?state=open') + self.pages(self.prefix + '/pulls?state=closed')
+        return pulls if branches is None else [p for p in pulls if (p.get('head') or {}).get('ref') in branches
+                                                or (p.get('head') or {}).get('label') in branches]
+
+    def pulls(self, branch):
+        pulls = self.pages(self.prefix + '/pulls?state=open')
+        if any(not (p.get('head') or {}).get('ref') or
+               not ((p.get('head') or {}).get('repo') or {}).get('full_name') for p in pulls):
+            raise Blocked('An open PR source identity is unavailable; inspect the remote before publication')
+        return [p for p in pulls if p['head']['ref'] == branch and
+                p['head']['repo']['full_name'].casefold() == self.repository.casefold()]
+
+    def create_pull(self, payload):
+        return self.request(self.prefix + '/pulls', 'POST', payload)
+
+    def update_pull(self, number, payload):
+        return self.request(f'{self.prefix}/pulls/{number}', 'PATCH', payload)
+
+    def issues(self):
+        return [i for i in self.pages(self.prefix + '/issues?state=all') if not i.get('pull_request')]
+
+    def labels(self):
+        return self.pages(self.prefix + '/labels')
+
+    def get_issue(self, number):
+        return self.request(f'{self.prefix}/issues/{number}')
+
+    def create_issue(self, payload):
+        return self.request(self.prefix + '/issues', 'POST', payload)
+
+    def assign_issue(self, number, assignees):
+        return self.request(f'{self.prefix}/issues/{number}', 'PATCH', {'assignees': assignees})
+
+    def assignees(self):
+        return self.request(self.prefix + '/assignees')
+
+    def user(self, login):
+        return self.request('/users/' + quote(login, safe=''))
+
+    def branch_head(self, base):
+        value = self.request(self.prefix + '/branches/' + quote(base, safe=''))
+        return value['commit'].get('sha') or value['commit']['id']
+
+    def reviews(self, number):
+        return self.pages(f'{self.prefix}/pulls/{number}/reviews')
+
+    def checks(self, sha):
+        latest = {}
+        for s in sorted(self.pages(self.prefix + '/statuses/' + sha), key=lambda s: s['id'], reverse=True):
+            latest.setdefault(s['context'], s)
+        return list(latest.values())
+
+    def runs(self, sha=None):
+        runs = self.pages(self.prefix + '/actions/runs', 'workflow_runs')
+        return [r for r in runs if not sha or r.get('head_sha') == sha]
+
+    def get_run(self, number):
+        return self.request(f'{self.prefix}/actions/runs/{number}')
+
+    def jobs(self, number):
+        return self.pages(f'{self.prefix}/actions/runs/{number}/jobs', 'jobs')
+
+    def merge_method(self, repo):
+        method = self.config.get('merge_method') or repo.get('default_merge_style') or 'merge'
+        allowed = {'merge': 'allow_merge_commits', 'squash': 'allow_squash_merge', 'rebase': 'allow_rebase',
+                   'rebase-merge': 'allow_rebase_explicit', 'fast-forward-only': 'allow_fast_forward_only_merge'}
+        if method not in allowed or repo.get(allowed[method]) is not True:
+            raise Blocked('Configured/default merge method is unavailable; configure an allowed method')
+        return method
+
+
+class Gitea(Hosting):
+    provider = 'gitea'
+
+    def __init__(self, root, config=None):
+        super().__init__(root, config or configuration(root, provider='gitea'))
+
+    def login(self):
+        if hasattr(self, '_login'):
+            return self._login
+        # Inspect only the existing CLI inventory, never print it or copy credentials.
+        values = json.loads(command(['tea', 'logins', 'list', '--output', 'json'], self.root))
+        if not isinstance(values, list):
+            raise Blocked('Tea login inventory is unavailable')
+        requested = os.environ.get('GEWUYOU_HOSTING_LOGIN')
+        candidates = []
+        for value in values:
+            item = {k.casefold(): v for k, v in value.items()}
+            base = str(item.get('url', '')).rstrip('/') + '/api/v1'
+            if base == self.config['api_url'] and (not requested or item.get('name') == requested):
+                candidates.append(item.get('name'))
+        if len(candidates) != 1 or not candidates[0]:
+            raise Blocked('No unique Tea login matches hosting.api_url; configure its explicit server mapping/login')
+        self._login = candidates[0]
+        return self._login
+
+    def request(self, endpoint, method='GET', payload=None):
+        if not endpoint.startswith('/') or endpoint.startswith('//'):
+            raise Blocked('Invalid hosting endpoint')
+        # Absolute URL prevents Tea from routing a foreign origin to its default server.
+        argv = ['tea', 'api', '--repo', str(self.root), '--login', self.login(), '--include', '-X', method]
+        if payload is not None:
+            argv += ['-d', '@-']
+        output, self.last_status = command([*argv, self.config['api_url'] + endpoint], self.root,
+                                          input=json.dumps(payload) if payload is not None else None,
+                                          return_status=True)
+        try:
+            return json.loads(output) if output else None
+        except ValueError as error:
+            raise Blocked('Hosting returned invalid JSON') from error
+
+    def protections(self, base):
+        values = self.request(self.prefix + '/branch_protections')
+        if not isinstance(values, list) or any(not isinstance(v, dict) for v in values):
+            raise Blocked('Branch protection inventory is unavailable')
+        return [p for p in values if fnmatch.fnmatchcase(base, p.get('rule_name') or p.get('branch_name', ''))]
+
+    def merge_pull(self, number, head, method, *, automatic=False):
+        return self.request(f'{self.prefix}/pulls/{number}/merge', 'POST', {
+            'do': method, 'head_commit_id': head, 'force_merge': False,
+            'delete_branch_after_merge': False, 'merge_when_checks_succeed': automatic})
+
+    def auto_merge(self, number, head, method):
+        repo = self.repository_info()
+        if repo.get('allow_auto_merge') is False:
+            raise Unsupported('Gitea automatic merge is unavailable on this repository/server')
+        current = self.get_pull(number)
+        if current['head']['sha'] != head or current['state'] != 'open':
+            raise Blocked('Automatic merge source changed or closed')
+        try:
+            self.merge_pull(number, head, method, automatic=True)
+        except Blocked:
+            # Reconcile once after an uncertain write; never repeat the write.
+            self.last_status = None
+        scheduled = getattr(self, 'last_status', None) == 201
+        pr = self.get_pull(number)
+        if pr['head']['sha'] != head or (not pr.get('merged') and not (scheduled and pr['state'] == 'open')):
+            raise Blocked('Automatic merge setup could not be verified; retain the PR and return')
+        return 'merged' if pr.get('merged') else 'enabled'
+
+    def job_log(self, run, job):
+        return command(['tea', 'actions', 'runs', 'logs', str(run), '--job', str(job),
+                        '--repo', self.repository, '--login', self.login()], self.root)
+
+
+class GitHub(Hosting):
+    provider = 'github'
+
+    def request(self, endpoint, method='GET', payload=None):
+        if not endpoint.startswith('/') or endpoint.startswith('//'):
+            raise Blocked('Invalid hosting endpoint')
+        argv = ['gh', 'api', '--hostname', self.config['host'], '-X', method]
+        if payload is not None:
+            argv += ['--input', '-']
+        output = command([*argv, 'graphql' if endpoint == '/graphql' else endpoint], self.root,
+                         input=json.dumps(payload) if payload is not None else None)
+        try:
+            return json.loads(output) if output else None
+        except ValueError as error:
+            raise Blocked('Hosting returned invalid JSON') from error
+
+    def repository_info(self):
+        repo = super().repository_info()
+        return {**repo, 'allow_rebase': repo.get('allow_rebase_merge')}
+
+    def get_pull(self, number):
+        pr = super().get_pull(number)
+        return {**pr, 'requested_reviewers_teams': pr.get('requested_teams') or []}
+
+    def list_pulls(self, branches=None):
+        # GitHub list responses omit authoritative merged/mergeable information.
+        if branches is not None and not branches:
+            return []
+        pulls = self.pages(self.prefix + '/pulls?state=all')
+        return [self.get_pull(p['number']) for p in pulls if branches is None
+                or (p.get('head') or {}).get('ref') in branches]
+
+    def assignees(self):
+        return self.pages(self.prefix + '/assignees')
+
+    def reviews(self, number):
+        latest = {}
+        pending = []
+        for review in sorted(super().reviews(number), key=lambda r: r['id']):
+            if review['state'] == 'PENDING':
+                pending.append(review)
+            elif review['state'] in {'APPROVED','CHANGES_REQUESTED','DISMISSED'}:
+                latest[review['user']['id']] = review
+        return [{**r, 'state': 'REQUEST_CHANGES' if r['state'] == 'CHANGES_REQUESTED' else r['state']}
+                for r in [*latest.values(), *pending] if r['state'] != 'DISMISSED']
+
+    def create_issue(self, payload):
+        # GitHub accepts label names, Gitea accepts numeric IDs.
+        return super().create_issue({**payload, 'labels': [str(v) for v in payload.get('labels', [])]})
+
+    def checks(self, sha):
+        values = []
+        latest_statuses = {}
+        for s in sorted(self.pages(f'{self.prefix}/commits/{sha}/statuses'), key=lambda s: s['id'], reverse=True):
+            latest_statuses.setdefault(s['context'], s)
+        for s in latest_statuses.values():
+            values.append({**s, 'status': s.get('state'), 'kind': 'status', 'app_id': None})
+        latest = {}
+        for c in sorted(self.pages(f'{self.prefix}/commits/{sha}/check-runs', 'check_runs'),
+                        key=lambda c: c['id'], reverse=True):
+            key = (c['name'], (c.get('app') or {}).get('id'))
+            latest.setdefault(key, c)
+        for (name, app), c in latest.items():
+            conclusion = c.get('conclusion')
+            state = 'pending' if c.get('status') != 'completed' else (
+                'success' if conclusion in {'success', 'neutral', 'skipped'} else 'failure')
+            values.append({'id': c['id'], 'context': name, 'app_id': app, 'kind': 'check',
+                           'status': state, 'conclusion': conclusion, 'target_url': c.get('html_url')})
+        return values
+
+    def protections(self, base):
+        # Classic protection is only queried when the branch advertises protection.
+        branch = self.request(self.prefix + '/branches/' + quote(base, safe=''))
+        rules = self.pages(self.prefix + '/rules/branches/' + quote(base, safe=''))
+        classic = None
+        if branch.get('protected'):
+            # A ruleset-only branch may have no classic protection. GraphQL distinguishes
+            # absence from a denied REST protection request without swallowing a 404.
+            query = ('query($owner:String!,$name:String!,$ref:String!){repository(owner:$owner,name:$name)'
+                     '{ref(qualifiedName:$ref){branchProtectionRule{requiresStatusChecks '
+                     'requiresStrictStatusChecks requiredStatusCheckContexts requiresApprovingReviews '
+                     'requiredApprovingReviewCount}}}}')
+            data = self.graphql(query, {'owner': self.repository.split('/')[0],
+                                      'name': self.repository.split('/')[1], 'ref': 'refs/heads/' + base})
+            ref = data['repository']['ref']
+            if ref is None:
+                raise Blocked('Protected branch identity is unavailable')
+            classic = ref['branchProtectionRule']
+        contexts, required_checks, approvals = set(), [], 0
+        strict = False
+        if classic:
+            contexts.update(classic['requiredStatusCheckContexts'] if classic['requiresStatusChecks'] else [])
+            approvals = classic['requiredApprovingReviewCount'] if classic['requiresApprovingReviews'] else 0
+            strict = classic['requiresStrictStatusChecks']
+            details = self.request(self.prefix + '/branches/' + quote(base, safe='') + '/protection')
+            status_policy = details.get('required_status_checks') or {}
+            required_checks.extend((c['context'], c.get('app_id')) for c in status_policy.get('checks', []))
+            # These require evidence beyond statuses/approvals. Server readiness below
+            # includes them; permissions or unknown fields never become approval.
+        for rule in rules:
+            kind, params = rule.get('type'), rule.get('parameters') or {}
+            if kind == 'required_status_checks':
+                for check in params.get('required_status_checks', []):
+                    contexts.add(check['context'])
+                    required_checks.append((check['context'], check.get('integration_id')))
+                strict |= params.get('strict_required_status_checks_policy', False)
+            elif kind == 'pull_request':
+                approvals = max(approvals, params.get('required_approving_review_count', 0))
+            elif kind not in {'required_signatures', 'required_linear_history', 'required_deployments',
+                              'merge_queue', 'required_workflows', 'code_scanning', 'code_quality', 'creation', 'deletion',
+                              'non_fast_forward', 'update'}:
+                raise Unsupported('Unknown active GitHub rule; cannot establish merge readiness: ' + str(kind))
+        return [{'rule_name': base, 'enable_status_check': bool(contexts),
+                 'status_check_contexts': sorted(contexts), 'required_checks': required_checks,
+                 'required_approvals': approvals, 'strict': strict, 'classic': classic, 'rules': rules}]
+
+    def graphql(self, query, variables):
+        value = self.request('/graphql', 'POST', {'query': query, 'variables': variables})
+        if not isinstance(value, dict) or value.get('errors') or not isinstance(value.get('data'), dict):
+            raise Blocked('GitHub GraphQL evidence is incomplete')
+        return value['data']
+
+    def readiness_evidence(self, number, head):
+        query = ('query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)'
+                 '{pullRequest(number:$number){headRefOid mergeable mergeStateStatus reviewDecision}}}')
+        pr = self.graphql(query, {'owner': self.repository.split('/')[0],
+                                'name': self.repository.split('/')[1], 'number': number})['repository']['pullRequest']
+        if not pr or pr['headRefOid'] != head or pr['mergeable'] != 'MERGEABLE':
+            raise Blocked('GitHub mergeability is unknown, conflicting or changed')
+        if pr['mergeStateStatus'] != 'CLEAN' or pr.get('reviewDecision') in {'CHANGES_REQUESTED', 'REVIEW_REQUIRED'}:
+            raise Blocked('GitHub required checks, reviews, rules or merge queue remain outstanding')
+        return pr
+
+    def merge_pull(self, number, head, method, *, automatic=False):
+        if automatic:
+            return self.auto_merge(number, head, method)
+        return self.request(f'{self.prefix}/pulls/{number}/merge', 'PUT', {'sha': head, 'merge_method': method})
+
+    def auto_merge(self, number, head, method):
+        if method not in {'merge', 'squash', 'rebase'}:
+            raise Unsupported('Unsupported GitHub merge method')
+        try:
+            command(['gh', 'pr', 'merge', str(number), '--repo', self.config['host'] + '/' + self.repository,
+                     '--auto', '--' + method, '--match-head-commit', head], self.root)
+        except Blocked:
+            pass  # One authoritative readback reconciles an uncertain setup.
+        query = ('query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)'
+                 '{pullRequest(number:$number){headRefOid merged autoMergeRequest{enabledAt} '
+                 'mergeQueueEntry{id}}}}')
+        pr = self.graphql(query, {'owner': self.repository.split('/')[0],
+                                'name': self.repository.split('/')[1], 'number': number})['repository']['pullRequest']
+        if not pr or pr['headRefOid'] != head:
+            raise Blocked('Automatic merge head changed; retain the PR and return')
+        if pr['merged']:
+            return 'merged'
+        if pr.get('mergeQueueEntry'):
+            return 'queued'
+        if pr.get('autoMergeRequest'):
+            return 'enabled'
+        raise Blocked('Automatic merge setup could not be verified; retain the PR and return')
+
+    def job_log(self, run, job):
+        return command(['gh', 'run', 'view', str(run), '--job', str(job), '--log-failed',
+                        '--repo', self.config['host'] + '/' + self.repository], self.root)

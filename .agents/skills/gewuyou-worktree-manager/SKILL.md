@@ -13,7 +13,7 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 - The primary checkout is a stable reference and is never switched, reset, or released by this manager. Task worktrees own implementation, acceptance and independent PRs; use a temporary integration worktree for combined changes.
 - `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
-- Pool growth defaults to eight slots. Existing excess slots remain reusable; inspect `audit --remote` and recover delivered tasks before expanding. Capacity is local policy, not a product branch.
+- Pool growth defaults to eight slots. Existing excess slots remain reusable. Remote audit and delivered-task recovery are explicit maintenance commands; acquire never triggers them. Capacity is local policy, not a product branch.
 - Each acquired task uses one unique legal branch following the member repository's naming policy.
 - Operational lease and lock filenames use the adapter-supplied marker prefix under the Git common directory. Keep the prefix stable for an existing pool; never create a second lock domain. They are local metadata and must not be committed or pushed.
 
@@ -32,7 +32,7 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py relocate --confirm
 ```
 
-`status` is read-only; `doctor` includes concrete broken-slot reasons. `acquire` serializes allocation, fetches `origin`, refreshes the lowest clean reusable slot, safely recovers the lowest ancestor marker, or lazily creates the lowest missing slot. Any broken directory/registration evidence or divergent marker blocks allocation.
+`status` is read-only; `doctor` includes concrete broken-slot reasons. `acquire` serializes allocation, fetches `origin`, refreshes the lowest clean reusable slot, safely recovers the lowest ancestor marker, or lazily creates the lowest missing slot. Any broken directory/registration evidence or divergent marker blocks allocation. Acquisition preserves other tasks, performs no hosting API calls, and reports capacity exhaustion with explicit audit/recovery instructions.
 
 `closeout` requires an acquired, clean task worktree and records its exact HEAD as release-ready. `release` previews first; mutation requires `--confirm-integrated <ref>`, a clean release-ready lease (or explicitly reported legacy-untracked branch), and proof that the task branch is an ancestor of the confirmation ref. It then restores `main-XX` at current the adapter-declared pool base (or configured origin/HEAD) and deletes only the local task branch.
 

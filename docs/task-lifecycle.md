@@ -137,7 +137,9 @@ Local `.local/targets.toml` supports `[workspaces.<id>.worktree]` with
 `max_slots = 8` (default) and optional `runtime_checkout` for current recovery
 tools. The limit prevents new slots; existing excess slots remain reusable.
 Primary and non-pool worktrees are not capacity slots. Acquire reuses the lowest
-available slot, or recovers provably delivered registered tasks before growth.
+available slot or creates a capacity-bounded slot. It still fetches origin for the
+base, but never audits a hosting platform or recovers another task. Use explicit
+`audit --remote` and `recover` commands for maintenance.
 
 Legacy leases retain a version-one backup. Product-owned recovery evidence is
 required before introducing a bookkeeping identity; it does not assert ownership

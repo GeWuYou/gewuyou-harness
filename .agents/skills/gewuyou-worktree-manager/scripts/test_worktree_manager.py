@@ -184,17 +184,19 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         row=next(r for r in json.loads(self.manager('audit').stdout)['slots'] if r['slot']==1)
         self.assertEqual(row['outcome'],'acquired-not-delivered')
 
-    def test_allocation_audits_unbound_tasks_before_growing_pool(self):
+    def test_allocation_never_recovers_other_tasks_before_growing_pool(self):
         self.manager('acquire','feature/unbound')
         worker=self.repo/'.worktrees/01'
         (worker/'README.md').write_text('committed task with pending PR association')
         run('git','add','README.md',cwd=worker)
         run('git','commit','-m','feat(test): unbound task',cwd=worker)
+        before = worktree_manager.load_leases(self.repo)['1'].copy()
         with mock.patch.object(worktree_manager,'recover_tasks',return_value=[]) as recover:
             worktree_manager.acquire(self.repo,'feature/other',None)
-        self.assertEqual(recover.call_args.args[1],[1])
-        self.assertTrue(recover.call_args.kwargs['automatic'])
+        recover.assert_not_called()
+        self.assertEqual(worktree_manager.load_leases(self.repo)['2']['branch'], 'feature/other')
         self.assertIn('1',worktree_manager.load_leases(self.repo))
+        self.assertEqual(worktree_manager.load_leases(self.repo)['1'],before)
 
     def test_runtime_cleanup_rejects_foreign_identity_before_destroy(self):
         env = {'GEWUYOU_RUNTIME_CAPABILITIES': json.dumps({'status': ['status'], 'destroy': ['destroy']})}

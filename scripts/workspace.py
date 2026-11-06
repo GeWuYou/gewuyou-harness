@@ -29,6 +29,21 @@ def keys(table, allowed, label):
     if not isinstance(table, dict) or set(table) - set(allowed):
         raise ValueError(f"invalid or unknown fields in {label}")
 
+
+def validate_hosting(hosting, *, local=False):
+    keys(hosting, {'provider', 'api_url'} if local else {'provider', 'api_url', 'merge_method'}, 'member hosting')
+    if ('provider' in hosting or (hosting and not local)) and hosting.get('provider') not in {'gitea', 'github'}:
+        raise ValueError('hosting.provider must be gitea or github')
+    if 'api_url' in hosting:
+        from urllib.parse import urlsplit
+        if not isinstance(hosting['api_url'], str):
+            raise ValueError('hosting.api_url must be a credential-free HTTP API base')
+        url = urlsplit(hosting['api_url'])
+        if url.scheme not in {'http', 'https'} or not url.hostname or url.username or url.password or url.query or url.fragment:
+            raise ValueError('hosting.api_url must be a credential-free HTTP API base')
+    if 'merge_method' in hosting and hosting['merge_method'] not in {'merge', 'squash', 'rebase'}:
+        raise ValueError('invalid hosting.merge_method')
+
 def read_toml(path):
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
@@ -107,7 +122,9 @@ def validate_manifest(adapter):
         raise ValueError("declare at least one repository member")
     for name,spec in members.items():
         identifier(name)
-        keys(spec, {"role","required_files","repository"}, f"member {name}")
+        keys(spec, {"role","required_files","repository","hosting"}, f"member {name}")
+        hosting = spec.get('hosting', {})
+        validate_hosting(hosting)
         if not isinstance(spec.get("role"),str) or not spec["role"]:
             raise ValueError("member role is required")
         files=spec.get("required_files",[])
@@ -233,6 +250,15 @@ class Workspace:
     @property
     def default_base_branch(self): return self.data["workspace"].get("default_base_branch")
 
+def hosting_context(member, spec):
+    from hosting import configuration, Blocked
+    try:
+        value = configuration(member.path, settings=spec.get('hosting', {}))
+        return {k: value[k] for k in ('provider', 'host', 'repository', 'api_url')}
+    except (Blocked, ValueError) as error:
+        return {'status': 'unresolved', 'reason': str(error)}
+
+
 def instruction_context(ws):
     readme = contained(ws.adapter, "README.md")
     return {
@@ -279,7 +305,14 @@ def load_workspace(name=None, config_path=None):
     members={}
     roots=set()
     for name,spec in manifest["members"].items():
-        keys(mapped[name], {"path"}, "local member")
+        keys(mapped[name], {"path", "hosting"}, "local member")
+        local_hosting = mapped[name].get('hosting', {})
+        validate_hosting(local_hosting, local=True)
+        declared = spec.get('hosting', {})
+        if declared.get('provider') and local_hosting.get('provider', declared['provider']) != declared['provider']:
+            raise ValueError('local hosting provider conflicts with adapter')
+        if declared or local_hosting:
+            spec['hosting'] = {**declared, **local_hosting}
         root=resolve_project(local_path(mapped[name].get("path")))
         if root==adapter or root in adapter.parents or adapter in root.parents:
             raise ValueError("member overlaps adapter")

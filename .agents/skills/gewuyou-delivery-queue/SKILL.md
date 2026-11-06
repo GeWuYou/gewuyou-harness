@@ -1,6 +1,6 @@
 ---
 name: gewuyou-delivery-queue
-description: Enroll an explicitly selected task or PR in a local Gitea delivery queue, coordinate hourly CI follow-up and recover interrupted delivery without transferring code ownership.
+description: Enroll an explicitly selected task or PR in a local delivery queue, coordinate hourly CI follow-up and recover interrupted delivery without transferring code ownership.
 ---
 
 # Delivery Queue

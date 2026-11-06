@@ -19,7 +19,9 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
 - `workspace`: required `schema = 1`, `id`; optional `default_member`,
   stable operational `marker_prefix` and publication `default_base_branch`.
 - `members.<id>`: one distinct Git checkout per member, with `role`, optional
-  `required_files` relative to its root, optional `repository` remote identity.
+  `required_files` relative to its root, optional `repository` remote identity and `hosting` table. Hosting declares
+  `provider` (`gitea` or `github`), optional credential-free `api_url` and
+  `merge_method` (`merge`, `squash` or `rebase`). See [hosting](docs/hosting.md).
   Remote identities normalize HTTPS/SSH transport, without contacting the remote.
 - `capabilities.<id>`: required `member`, nonempty string-array `argv`,
   `effect` (`check`, `generate`, `service`, `publish`, `deploy`), optional
@@ -47,6 +49,10 @@ projects need not declare or implement it.
 The ignored targets file maps each workspace id to an adapter path, and each
 member id to a checkout root. Paths resolve relative to that file. Default
 selection is local convenience; the resolved identity and HEAD appear in context.
+Each local member may also declare `hosting.provider` and `hosting.api_url` for
+existing adapters and local server aliases. A local provider must agree with an
+adapter declaration; merge policy remains in the adapter/member. Local API
+mapping overrides the adapter address without rewriting its manifest.
 Missing mappings, mismatched ids/remotes, duplicate checkouts, missing required
 files, invalid references and path escapes fail without selecting another target.
 

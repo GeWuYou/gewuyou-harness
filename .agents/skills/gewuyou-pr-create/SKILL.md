@@ -1,6 +1,6 @@
 ---
 name: gewuyou-pr-create
-description: Create or reconcile the current selected workspace Gitea pull request through an idempotent helper. Use after the legal task branch is safely pushed; do not use for implicit commits, pushes, or unguarded auto-merge.
+description: Create or reconcile the current selected workspace Gitea or GitHub pull request through an idempotent helper. Use after the legal task branch is safely pushed; do not use for implicit commits, pushes, or unguarded auto-merge.
 ---
 
 # PR Create
@@ -26,7 +26,7 @@ reconciliation and a unified issue/PR dry-run; semantic matching remains your de
 
 A PR creation request includes the issue creation, linkage, and assignment described here for the same target and committed scope. Explicit read-only, preview, or no-issue-creation instructions take precedence. Diagnosis alone does not authorize remote writes. For a read-only or dry-run workflow, inspect and report proposed issue operations without creating or assigning issues or updating the PR; the helper's `--dry-run` does not guard separate issue API calls.
 
-1. Resolve the target repository from its Gitea `origin` and query its remote issues through the repository's declared entrypoint and available Gitea tooling. Inspect explicit commit references, titles, bodies, and acceptance requirements against the actual diff; keyword similarity alone is insufficient. Follow pagination as needed to cover candidates, distinguish issues from PRs, and inspect closed issues for duplicate detection. A query failure is not evidence that no matching issue exists: report the blocker before creating issues or publishing the PR. Clarify ambiguous matches rather than guessing; do not automatically reopen closed issues or create duplicates of them.
+1. Resolve the target repository from its selected `origin` and query its remote issues through the repository's declared entrypoint and selected hosting provider. Inspect explicit commit references, titles, bodies, and acceptance requirements against the actual diff; keyword similarity alone is insufficient. Follow pagination as needed to cover candidates, distinguish issues from PRs, and inspect closed issues for duplicate detection. A query failure is not evidence that no matching issue exists: report the blocker before creating issues or publishing the PR. Clarify ambiguous matches rather than guessing; do not automatically reopen closed issues or create duplicates of them.
 2. Reuse matching issues. For each independent problem or requirement in the committed scope that has no issue, prepare one issue; multiple commits for the same requirement share an issue. Read the target project's applicable issue templates and contribution rules, choose the appropriate template, and fill it with supported facts, expected behavior, and acceptance criteria. Do not invent reproduction steps or test results. If no template exists, use a concise background, problem or requirement, expected result, and acceptance criteria. Ask for specific missing mandatory information when the template cannot be completed truthfully.
 3. Recheck remote issues immediately before creating each missing issue. Reuse an issue created by an earlier attempt; after an uncertain API outcome, reconcile remote state before retrying. If required issue creation fails or is explicitly prohibited, report the unresolved coverage and blocker rather than silently publishing an incomplete PR. Preserve successfully created issue URLs so a later retry can reuse them.
 4. For both reused and new issues, try to identify the requesting user's remote account from the current repository's effective Git `user.email` and `user.name`, using this branch's commit identities as supporting evidence. Do not assume every commit author, a similar display name, or the authenticated API account is that user. Add the account only when the match is unambiguous and the account is assignable; preserve existing assignees and avoid duplicate assignment. Missing or ambiguous identity, unavailable lookup, or assignment failure is non-blocking: skip it and report why.
@@ -40,7 +40,7 @@ not from the helper. Explicit preparation-only or no-merge limits remain binding
 
 ## Reconcile Through The Helper
 
-The helper dynamically discovers `owner/repo` from the Gitea `origin`, reads repository metadata through `tea api`, and creates or updates one Gitea pull request. It reuses one matching open PR and fails closed on ambiguity. It owns only its adapter-namespaced description and metadata marker regions, preserving human or reviewer content elsewhere.
+The helper dynamically discovers `owner/repo` from the selected `origin`, reads repository metadata through the hosting boundary, and creates or updates one Gitea or GitHub pull request. It reuses one matching open PR and fails closed on ambiguity. It owns only its adapter-namespaced description and metadata marker regions, preserving human or reviewer content elsewhere.
 
 ```bash
 python3 <harness>/.agents/skills/gewuyou-pr-create/scripts/ensure_pr.py --dry-run --description-file /tmp/gewuyou-pr-description.md
@@ -52,13 +52,12 @@ python3 <harness>/.agents/skills/gewuyou-pr-create/scripts/ensure_pr.py --base m
 
 The helper uses the adapter-mapped base, otherwise the repository default. `--base` and `--title` are explicit overrides, so `--base main` deliberately targets `main`. `--description-file` is required and rejects empty text or reserved markers.
 
-The PR helper refuses queued auto-merge; that helper restriction does not require
-foreground CI waiting. If the selected workspace explicitly calls for automatic
-merge, use its supported Gitea API/UI path separately, preserving the permitted
-merge method, required checks, reviews and branch protection; confirm the intended
-PR/head and queued state once. Follow that workspace's stop condition even if
-setup/readback fails: report the blocker, retain the exact PR/head and next action,
-and return without polling, watch/sleep loops or a background monitor.
+Automatic merge is opt-in through `--enable-auto-merge --confirm-automerge`;
+existing task authorization determines whether to use those flags. The provider
+pins the exact head and performs one readback. Report `enabled`, `queued`,
+`merged` or `blocked` separately from PR publication. An unsupported server or
+failed setup retains the actual PR URL and task binding. Never substitute a watch
+loop for an adapter-required return after setup/readback.
 
 Use the separate [verified merge helper](../../../scripts/merge_pr.py) and
 [task release workflow](../../../docs/task-lifecycle.md) only when the workspace

@@ -16,7 +16,7 @@ import sys
 import uuid
 from urllib.parse import urlsplit
 
-from publication import Blocked, Gitea
+from hosting import Blocked, for_repository, add_arguments, configure_arguments
 from task_state import atomic_json, common, current, read
 from workspace import load_workspace, member_for, select_checkout, resolve_harness_checkout
 import merge_pr
@@ -91,7 +91,10 @@ def target_info(target, check_task=True, allow_released=False):
     else:
         raise Blocked("Target kind must be member or harness; no inferred sibling repository")
     require(origin_key(git(root, "remote", "get-url", "origin")) == origin_key(target["origin"]), "Origin host/repository changed")
-    api = Gitea(root)
+    settings = selected.data['members'][member.name].get('hosting', {}) if kind == 'member' else target.get('hosting')
+    api = for_repository(root, **({'settings': settings} if settings is not None else {}))
+    if target.get('hosting') and any(api.identity().get(k) != v for k,v in target['hosting'].items()):
+        raise Blocked('Queue hosting identity changed')
     require(api.repository.casefold() == target["repository"].casefold(), "Origin repository changed")
     branch = git(root, "branch", "--show-current")
     if check_task:
@@ -99,6 +102,13 @@ def target_info(target, check_task=True, allow_released=False):
     return {"root": root, "api": api, "namespace": namespace, "limits": limits, "hold": hold, "hold_scope": hold_scope, "hold_reference": hold_reference,
             "head": git(root, "rev-parse", "HEAD"), "branch": branch,
             "dirty": bool(git(root, "status", "--porcelain"))}
+
+
+def queue_target(e, **kwargs):
+    info = target_info(e['target'], **kwargs)
+    if e.get('hosting') not in (None, info['api'].identity()):
+        raise Blocked('Queue hosting identity changed; reconcile before continuing')
+    return info
 
 
 def authorization(value):
@@ -222,14 +232,14 @@ def enroll(data, spec):
         return {"action": "already-enrolled", "task": e["id"]}
     info = target_info(target) if target else None
     e = {"id": task, "title": spec["title"], "owner_thread_id": owner, "target": deepcopy(target),
-         "pr": pr, "status": "unready", "phase": "prepare", "claim": None,
+         "hosting": info["api"].identity() if info else None, "pr": pr, "status": "unready", "phase": "prepare", "claim": None,
          "authorization": auth, "depends_on": spec.get("depends_on", []),
          "independent": spec.get("independent", False), "cancel_policy": None,
          "created_at": now(), "ready_at": None, "completed_at": None, "snapshot": None,
          "failure": None, "blocked_reason": None, "completion": None,
          "metrics": {"base_updates": 0, "ci_runs": [], "human_interventions": 0, "resource_residue": None}}
     if pr:
-        verify_pr(e, info["api"].request(f'{info["api"].prefix}/pulls/{pr}'), info)
+        verify_pr(e, info['api'].get_pull(pr), info)
         e["delivery_head"] = info["head"]
     data["entries"].append(e)
     if pr:
@@ -263,7 +273,7 @@ def prepare(data, spec):
     if spec.get("target"):
         require(e["target"] in (None, spec["target"]), "Use explicit rebind to change target")
         e["target"] = deepcopy(spec["target"])
-    info = target_info(e["target"])
+    info = queue_target(e)
     task_permissions(e, "publish", info)
     require(not info["dirty"], "Commit and validate task-owned changes before ready")
     e.update(status="active" if e["claim"] else "ready", ready_at=e["ready_at"] or now())
@@ -274,11 +284,11 @@ def bind_pr(data, spec):
     e = entry(data, spec["task"])
     require(spec.get("actor") in {e["owner_thread_id"], data["coordinator"]["thread_id"]}, "Unknown binding actor")
     require(e["status"] not in TERMINAL, "Task is terminal")
-    info = target_info(e["target"])
+    info = queue_target(e)
     number = spec["pr"]
     require(isinstance(number, int) and number > 0, "Invalid PR")
     require(e["pr"] in (None, number), "Task already bound to another PR")
-    p = info["api"].request(f'{info["api"].prefix}/pulls/{number}')
+    p = info['api'].get_pull(number)
     verify_pr(e, p, info, number)
     require(p["state"] == "open" and not p.get("merged"), "Only open PRs can bind")
     e["pr"] = number
@@ -332,7 +342,7 @@ def claim(data, spec):
         chosen = e
         break
     require(chosen is not None, "No eligible ready task")
-    info = target_info(chosen["target"])
+    info = queue_target(chosen)
     task_permissions(chosen, "publish", info)
     token = uuid.uuid4().hex
     chosen.update(status="active", phase="prepare", claim=token, admitted_at=now())
@@ -358,15 +368,16 @@ def adopt_merged(data, spec):
     require(isinstance(number, int) and not isinstance(number, bool) and number > 0, "Invalid PR")
     require(e["pr"] in (None, number), "Task already bound to another PR")
     info = target_info(target)
+    require(e.get('hosting') in (None, info['api'].identity()), 'Queue hosting identity changed')
     task_permissions(e, "cleanup", info)
     require(spec.get("head") == info["head"] and not info["dirty"], "Recovery source differs from clean original task")
     candidate = deepcopy(e) | {"target": deepcopy(target), "pr": number}
-    pr = info["api"].request(f'{info["api"].prefix}/pulls/{number}')
+    pr = info['api'].get_pull(number)
     require(pr.get("merged") is True and pr.get("state") == "closed", "PR is not confirmed merged")
     verify_pr(candidate, pr, info)
     proof = merge_pr.merged_proof(info["root"], info["api"], number, target["base"], target["branch"], info["head"])
     token = uuid.uuid4().hex
-    e.update(target=deepcopy(target), pr=number, delivery_head=info["head"], status="cleanup_pending",
+    e.update(hosting=info["api"].identity(), target=deepcopy(target), pr=number, delivery_head=info["head"], status="cleanup_pending",
              phase="cleanup", claim=token, admitted_at=now(), blocked_reason=None,
              snapshot={"at": now(), **proof, "next": "cleanup"},
              recovery={"human_reference": spec["human_reference"], "at": now(), "kind": "external-merge"})
@@ -384,7 +395,7 @@ def claimed(data, spec):
 
 def observe(e):
     try:
-        info = target_info(e["target"])
+        info = queue_target(e)
     except Blocked:
         proof, _ = resource_proof(e)
         return {"at": now(), "head": proof["head"], "base": proof["target"], "merged": True, "next": "cleanup", "merge_commit": proof["merge_commit"]}
@@ -392,9 +403,9 @@ def observe(e):
     if not e["pr"]:
         return {"next": "publish-and-bind-pr", "head": info["head"]}
     api = info["api"]
-    p = api.request(f'{api.prefix}/pulls/{e["pr"]}')
+    p = api.get_pull(e["pr"])
     verify_pr(e, p, info)
-    base = api.request(api.prefix + "/branches/" + merge_pr.quote(e["target"]["base"], safe=""))["commit"]["id"]
+    base = api.branch_head(e["target"]["base"])
     snapshot = {"at": now(), "head": p["head"]["sha"], "base": base, "merged": p.get("merged", False)}
     if p.get("merged"):
         snapshot.update(next="cleanup", merge_commit=p["merge_commit_sha"])
@@ -407,11 +418,9 @@ def observe(e):
         integrated = False  # A freshly advanced base may not be fetched locally yet.
     if p["base"]["sha"] != base or not integrated:
         return {**snapshot, "next": "integrate-base"}
-    statuses = api.pages(api.prefix + "/statuses/" + snapshot["head"])
-    latest = {}
-    for s in sorted(statuses, key=lambda x: x["id"], reverse=True):
-        latest.setdefault(s["context"], s)
-    snapshot["checks"] = [{"context": s["context"], "status": s["status"], "target_url": s.get("target_url")} for s in latest.values()]
+    statuses = api.checks(snapshot['head'])
+    latest = {(s['context'], s.get('kind'), s.get('app_id')): s for s in statuses}
+    snapshot['checks'] = [{k: s.get(k) for k in ('context','status','target_url','kind','app_id')} for s in latest.values()]
     # Pending work stays quiet. All actual merge rules remain owned by merge_pr.
     bad = [s for s in latest.values() if s["status"] not in {"success", "pending"}]
     if bad or not latest:
@@ -465,11 +474,11 @@ def tick(data, spec):
 
 def progress(data, spec):
     e = claimed(data, spec)
-    info = target_info(e["target"])
+    info = queue_target(e)
     task_permissions(e, "publish", info)
     require(spec.get("evidence"), "Progress needs actual scoped verification evidence")
     if spec["phase"] == "base-integrated":
-        base = info["api"].request(info["api"].prefix + "/branches/" + merge_pr.quote(e["target"]["base"], safe=""))["commit"]["id"]
+        base = info["api"].branch_head(e["target"]["base"])
         require(git(info["root"], "merge-base", "HEAD", base) == base, "Actual remote base is not integrated")
         if e.get("integrated_base") != base:
             e["metrics"]["base_updates"] += 1
@@ -505,7 +514,7 @@ def operation(data, spec):
         claimed(data, spec)
         if kind in {"publish", "merge"}:
             require(e["status"] == "active", "Publishing/merging requires an active delivery phase")
-        task_permissions(e, kind, target_info(e["target"], check_task=kind != "cancel-merge-ci", allow_released=kind == "cancel-merge-ci"))
+        task_permissions(e, kind, queue_target(e, check_task=kind != "cancel-merge-ci", allow_released=kind == "cancel-merge-ci"))
         require(not data["paused"], "Queue paused")
         if kind == "merge":
             snapshot = observe(e)
@@ -513,12 +522,12 @@ def operation(data, spec):
             require(spec["payload"].get("head") == snapshot["head"] and spec["payload"].get("base_sha") == snapshot["base"], "Merge operation is stale")
             e["delivery_head"] = snapshot["head"]
         elif kind == "publish":
-            info = target_info(e["target"])
+            info = queue_target(e)
             require(not info["dirty"] and spec["payload"].get("head") == info["head"] and spec["payload"].get("branch") == e["target"]["branch"], "Publish intent must match committed task head/branch")
         else:
             proof, info = resource_proof(e)
             require(e["cancel_policy"], "Cancellation policy is disabled")
-            run = info["api"].request(f'{info["api"].prefix}/actions/runs/{int(spec["payload"]["run_id"])}')
+            run = info['api'].get_run(int(spec['payload']['run_id']))
             require(matches_run(e, proof, run) and run.get("status") in {"queued", "waiting", "in_progress", "pending", "requested"}, "Run is not an active exact-merge CI candidate")
     require(not any(o["task"] == e["id"] and o["state"] in {"prepared", "unknown"} for o in data["operations"].values()), "Reconcile previous uncertain task action")
     op = {"id": key, **intent, "digest": digest(intent), "state": "prepared", "created_at": now(), "result": None}
@@ -569,8 +578,8 @@ def control(data, spec):
             prepare(data, {"task": e["id"], "actor": spec.get("actor")})
         elif action == "rebind":
             require(e["status"] in {"blocked", "unready"}, "Block/reconcile task before rebinding")
-            target_info(spec["target"])
-            e.update(owner_thread_id=spec["owner_thread_id"], target=deepcopy(spec["target"]), claim=None,
+            info = target_info(spec["target"])
+            e.update(hosting=info['api'].identity(), owner_thread_id=spec["owner_thread_id"], target=deepcopy(spec["target"]), claim=None,
                      authorization=authorization(spec["authorization"]), status="unready", snapshot=None)
         elif action == "cancel-policy":
             task_permissions(e, "cancel-merge-ci")
@@ -583,7 +592,7 @@ def control(data, spec):
 
 
 def resource_proof(e):
-    info = target_info(e["target"], check_task=False, allow_released=True)
+    info = queue_target(e, check_task=False, allow_released=True)
     require(e.get("delivery_head"), "Missing recorded delivered source")
     proof = merge_pr.merged_proof(info["root"], info["api"], e["pr"], e["target"]["base"],
                                   e["target"]["branch"], e["delivery_head"])
@@ -609,24 +618,9 @@ def matches_run(e, proof, run):
 
 
 def cancel_inventory(e, proof, api):
-    found, signatures = [], set()
-    for page in range(1, 101):
-        response = api.request(f'{api.prefix}/actions/runs?limit=50&page={page}')
-        require(isinstance(response, dict), "Invalid Actions run inventory")
-        runs = response.get("workflow_runs", response.get("runs"))
-        require(isinstance(runs, list), "Missing Actions run inventory")
-        if not runs:
-            break
-        signature = digest(runs)
-        require(signature not in signatures, "Actions pagination repeated; no cancellation proof")
-        signatures.add(signature)
-        found.extend(r for r in runs if matches_run(e, proof, r))
-        if len(runs) < 50:
-            break
-    else:
-        raise Blocked("Actions inventory exceeded bounded limit")
-    # Re-read each exact run. No API cancellation endpoint or deletion is called.
-    result = [api.request(f'{api.prefix}/actions/runs/{r["id"]}') for r in found]
+    found = [r for r in api.runs() if matches_run(e, proof, r)]
+    # Read exact runs; this reconciliation never cancels or deletes a run.
+    result = [api.get_run(r['id']) for r in found]
     require(all(matches_run(e, proof, r) for r in result), "Actions identity changed during cancellation reconciliation")
     terminal = {"success", "failure", "cancelled", "skipped", "neutral", "timed_out", "action_required"}
     settled = bool(result) and all(r.get("status") in terminal or
@@ -686,7 +680,7 @@ def doctor(data):
         if e["status"] in TERMINAL or not e["target"]:
             continue
         try:
-            target_info(e["target"])
+            queue_target(e)
         except (Blocked, OSError, KeyError, ValueError) as error:
             findings.append({"task": e["id"], "reason": str(error)})
     return {"schema": SCHEMA, "id": data["id"], "revision": data["revision"], "findings": findings,
@@ -695,6 +689,7 @@ def doctor(data):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    add_arguments(parser)
     parser.add_argument("--state-dir", type=Path, default=common(ROOT).parent / ".local/delivery-queues")
     parser.add_argument("--queue", required=True)
     parser.add_argument("--revision", type=int)
@@ -702,6 +697,7 @@ def main(argv=None):
     parser.add_argument("command", choices=["init", "status", "doctor", "enroll", "ready", "bind-pr", "activate", "claim", "adopt-merged", "tick", "progress", "prepare-action", "receipt", "control", "complete", "import-preview", "import-relay"])
     args = parser.parse_args(argv)
     try:
+        configure_arguments(args)
         spec = json.loads(args.input.read_text()) if args.input else {}
         local_root = (common(ROOT).parent / ".local").resolve()
         require(args.state_dir.resolve().is_relative_to(local_root), "Queue state must stay under this harness ignored .local directory")

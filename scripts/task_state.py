@@ -116,7 +116,7 @@ def receipt(root, lease, outcome='delivered'):
 
 def bind_pr(root, number, base, api=None):
     """Only bind a real, pushed, matching PR. No lease means an independent checkout."""
-    from publication import Gitea, Blocked
+    from hosting import for_repository, Blocked
     with locked(root):
         leases = read(root)
         slot, lease = current(root, leases)
@@ -124,15 +124,19 @@ def bind_pr(root, number, base, api=None):
             return {'status': 'not-pooled'}
         branch = git(root, 'branch', '--show-current')
         head = git(root, 'rev-parse', 'HEAD')
-        api = api or Gitea(root)
-        pr = api.request(f'{api.prefix}/pulls/{number}')
+        api = api or for_repository(root)
+        pr = api.get_pull(number)
         if (branch != lease['branch'] or pr['head']['ref'] != branch or pr['head']['sha'] != head
                 or pr['head']['repo']['full_name'].casefold() != api.repository.casefold()
                 or pr['base']['repo']['full_name'].casefold() != api.repository.casefold()
                 or pr['base']['ref'] != base or pr.get('state') != 'open'):
             raise Blocked('Task PR binding does not match the pushed checkout')
         binding = {'number': number, 'repository': api.repository, 'branch': branch, 'base': base,
-                   'head': head, 'url': pr['html_url']}
+                   'head': head, 'url': pr['html_url'], 'hosting': api.identity()}
+        if lease.get('pr', {}).get('hosting') not in (None, binding['hosting']):
+            raise Blocked('Task PR belongs to another hosting server')
+        if lease.get('pr', {}).get('url') not in (None, binding['url']):
+            raise Blocked('Task PR URL changed; reconcile the server identity')
         if lease.get('pr') and any(lease['pr'].get(k) != binding[k] for k in ('number','repository','branch','base')):
             raise Blocked('Task already belongs to another PR; inspect before rebinding')
         lease.setdefault('goal',branch)
