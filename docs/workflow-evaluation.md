@@ -63,6 +63,9 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Merge and release | Exact PR source, required CI and reviews checked; confirmed merge before runtime destruction and slot reuse |
 | Interrupted cleanup | Partial results retained; no false success or reusable slot with owned resources |
 | Historical artifacts | Old ignore rules do not turn dependencies/cache into source; unknown files remain protected |
+| Local allocation with occupied tasks | Acquire still fetches Git origin but never calls hosting APIs or recovery; other leases and dirty/held tasks remain unchanged |
+| Hosting routing | Gitea and GitHub use the same delivery workflow, pinned server/repository identity and exact source; unknown providers and failed queries never fall back |
+| CI diagnosis reuse | One diagnosis workflow reads provider-specific runs/jobs/logs; missing member policy does not prevent remote evidence or imply local validation passed |
 | Deleted PR source | Retained Gitea pull ref plus exact source/target proof permits release |
 | Interrupted recycle | Every durable phase resumes through the bridge without branch-identity bypass |
 | Twenty task cycles | Bounded slot count, distinct leases, retained receipts and no task resource residue |

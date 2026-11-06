@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 流水线排查"
+  short_description: "排查指定分支或提交的 CI 失败；只读请求保持只读"
+  default_prompt: "使用 $gewuyou-pipeline-diagnosis 检查当前分支或指定提交的 Gitea 或 GitHub Actions 运行，遵循当前请求的只读或修复范围。"

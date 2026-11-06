@@ -24,10 +24,12 @@
 | --- | --- | --- |
 | 整理累计改动，准备或执行提交：[提交准备与提交](../.agents/skills/gewuyou-commit/SKILL.md) | 审查任务范围、消费者和验证证据；仅准备会停在暂存与提交之前，不包含推送 | `使用 $gewuyou-commit 仅准备当前任务的提交，不暂存、不提交。` |
 | 把已提交分支发布到远端：[推送任务分支](../.agents/skills/gewuyou-push/SKILL.md) | 核对发布范围、分支与远端版本后推送；成功传输不等于 CI 通过 | `使用 $gewuyou-push 推送当前已提交的任务分支，不强制推送。` |
-| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea PR，关联议题及实际验证；先读适配器等待策略，需要自动合并时单独确认一次并按策略返回，不以轮询替代；本技能不隐式提交或推送 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
-| 指定分支或提交的 Gitea CI 失败：[Gitea 流水线排查](../.agents/skills/gewuyou-gitea-pipeline-diagnosis/SKILL.md) | 给出根因与证据，在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-gitea-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
+| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea/GitHub PR，关联议题及实际验证；先读适配器等待策略，在已有授权内显式设置自动合并并读回一次并按策略返回，不以轮询替代；本技能不隐式提交或推送 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
+| 指定分支或提交的 CI 失败：[流水线排查](../.agents/skills/gewuyou-pipeline-diagnosis/SKILL.md) | 给出根因与证据，在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
 
 | 将多个任务按序推进 CI、合并与收尾：[交付队列](../.agents/skills/gewuyou-delivery-queue/SKILL.md) | 明确入队才纳管；一个固定协调会话按小时检查，优先恢复原负责会话；仅原会话找不到或无法恢复且已有重绑定与委派授权时，按准入顺序启动专属子代理持续交付；显式合并评审 hold 允许发布但仍阻止合并和释放，旧 hold 默认阻断；规划任务不阻塞已就绪任务；外部已合并任务可凭真实证明恢复收尾，不解除 hold 或跳过资源证明 | `使用 $gewuyou-delivery-queue 将当前任务加入交付队列 A，保留已有操作限制。` |
+
+旧 [Gitea 排查兼容入口](../.agents/skills/gewuyou-gitea-pipeline-diagnosis/SKILL.md)（`$gewuyou-gitea-pipeline-diagnosis`）仅显式转入同一诊断流程，不维护第二套实现。
 
 提交准备、推送和 PR 分别对应本地改动、远端分支和审查对象；不要用一个调用暗示其他操作授权。
 交付队列用于跨任务等待和恢复，原负责会话可用时继续由它交付。缺失会话的兜底子代理只执行已授权任务，协调会话保留队列控制，每次只启动当前获准推进任务的子代理，等待 CI 时保存检查点并按小时续接。新任务会话可登记并通知协调会话，协调会话也可指定已有任务入队。
@@ -57,7 +59,7 @@
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 查看、获取或收尾编号任务槽：[任务工作树管理](../.agents/skills/gewuyou-worktree-manager/SKILL.md) | 用管理器维护租约和资源生命周期；hold 范围须显式声明并保留直接授权来源；查看状态不会创建工作树，释放须满足现有证明与授权 | `使用 $gewuyou-worktree-manager 只读查看当前工作区任务槽状态。` |
+| 查看、获取或收尾编号任务槽：[任务工作树管理](../.agents/skills/gewuyou-worktree-manager/SKILL.md) | 用管理器维护租约和资源生命周期；hold 范围须显式声明并保留直接授权来源；获取保留 Git fetch，但不触发远端审计或其他任务回收；释放须满足现有证明与授权 | `使用 $gewuyou-worktree-manager 只读查看当前工作区任务槽状态。` |
 | 检查并清理用户指定的编号槽：[清理指定工作树](../.agents/skills/gewuyou-worktree-interactive-cleanup/SKILL.md) | 收集合入、等价补丁和安全证据，展示具体清理批次；只清理明确确认的合入项 | `使用 $gewuyou-worktree-interactive-cleanup 只读分类我指定的槽位，先不清理。` |
 
 工作树管理拥有生命周期；指定清理在其上增加历史证据分类及批次确认，不依据“分支很旧”判断可删。

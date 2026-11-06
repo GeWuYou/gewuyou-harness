@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from workspace import (ROOT, head, load_workspace, member_for, local_config,
+from workspace import (ROOT, head, load_workspace, member_for, local_config, hosting_context,
                        validate_manifest, contained, select_checkout, instruction_context)
 from diagnostics import compact_context, diagnose, finding
 
@@ -21,6 +21,10 @@ def environment(ws, member):
                GEWUYOU_DEFAULT_BASE_BRANCH=ws.default_base_branch or "",
                GEWUYOU_POOL_BASE_REF=ws.data.get("worktree",{}).get("base_ref",""))
     env['GEWUYOU_MAX_WORKTREE_SLOTS']=str((ws.policy or {}).get('max_slots',8))
+    hosting = ws.data['members'][member.name].get('hosting', {})
+    origin = subprocess.run(['git', '-C', str(member.path), 'config', '--get', 'remote.origin.url'],
+                            capture_output=True, text=True)
+    env['GEWUYOU_HOSTING'] = json.dumps({**hosting, **({'origin': origin.stdout.strip()} if origin.returncode == 0 else {})})
     if (ws.policy or {}).get('runtime_checkout'):
         env['GEWUYOU_RUNTIME_CHECKOUT']=ws.policy['runtime_checkout']
     # Optional CI report capability is an interface, not a hardcoded task runner.
@@ -53,7 +57,8 @@ def context(ws, selected=None):
         "workspace": ws.name, "adapter": str(ws.adapter), "manifest": str(ws.manifest),
         "members": [{"name": m.name, "role": m.role, "checkout": str(m.path),
                      "head": head(m.path), "instructions": str(m.path/"AGENTS.md"),
-                     "instructions_exist": (m.path/"AGENTS.md").is_file()}
+                     "instructions_exist": (m.path/"AGENTS.md").is_file(),
+                     "hosting": hosting_context(m, ws.data['members'][m.name])}
                     for m in ws.members.values() if selected is None or m.name==selected],
         "relations": ws.data.get("relations",[]),
         "capabilities": ws.data.get("capabilities",{}),

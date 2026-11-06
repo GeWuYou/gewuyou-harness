@@ -9,9 +9,11 @@ import unittest
 from unittest.mock import patch
 
 import publication as pub
+from hosting import Gitea
 
 
-class FakeAPI:
+class FakeAPI(Gitea):
+    config = dict(provider="gitea", host="example.invalid", repository="team/app", api_url="https://example.invalid/api/v1", origin="https://example.invalid/team/app.git")
     repository = 'team/app'
     prefix = '/repos/team/app'
 
@@ -187,7 +189,7 @@ class PreflightTests(unittest.TestCase):
         (self.root / 'source.txt').write_text('new task\n')
         self.git('commit', '-qam', 'current requirement')
         self.api = SimpleNamespace(repository='team/app', prefix='/repos/team/app',
-            request=lambda path: {'default_branch': 'main'}, pulls=lambda branch: [])
+            repository_info=lambda: {'default_branch': 'main'}, pulls=lambda branch: [])
 
     def git(self, *args):
         return subprocess.check_output(['git', '-C', str(self.root), *args], stderr=subprocess.PIPE).decode().strip()
@@ -218,7 +220,8 @@ class PreflightTests(unittest.TestCase):
         remote = Path(self.temp.name) / 'team/app.git'
         remote.parent.mkdir()
         subprocess.run(['git', 'clone', '-q', '--bare', str(self.remote), str(remote)], check=True)
-        self.git('remote', 'set-url', 'origin', str(remote))
+        self.git('remote', 'set-url', 'origin', 'https://example.invalid/team/app.git')
+        self.git('config', 'url.' + str(remote) + '.insteadOf', 'https://example.invalid/team/app.git')
         self.git('push', '-qu', 'origin', 'fix/old-topic')
         tools = Path(self.temp.name) / 'bin'
         tools.mkdir()
@@ -226,10 +229,11 @@ class PreflightTests(unittest.TestCase):
         calls = Path(self.temp.name) / 'calls.jsonl'
         tea.write_text('#!' + sys.executable + '\nimport sys,json,os\n'
             'with open(os.environ["FAKE_CALLS"],"a") as f: f.write(json.dumps(sys.argv[1:])+"\\n")\n'
+            'if sys.argv[1] == "logins": print(json.dumps([{"name":"fixture","url":"https://example.invalid"}])); raise SystemExit(0)\n'
             'method=sys.argv[sys.argv.index("-X")+1]\n'
             'if method != "GET": raise SystemExit(77)\n'
-            'endpoint=sys.argv[-1]\n'
-            'print(json.dumps({"default_branch":"main"} if endpoint == "/repos/team/app" else []))\n')
+            'endpoint=sys.argv[-1].split("/api/v1")[-1]\n'
+            'print(json.dumps({"default_branch":"main","full_name":"team/app","allow_merge_commits":True} if endpoint == "/repos/team/app" else []))\n')
         tea.chmod(0o755)
         plan = Path(self.temp.name) / 'plan.json'
         plan.write_text(json.dumps({'repository': 'team/app', 'head': self.git('rev-parse', 'HEAD'),
@@ -243,11 +247,12 @@ class PreflightTests(unittest.TestCase):
             '--issue-plan', str(plan), '--issue-result', str(journal), '--description-file', str(description)],
             cwd=self.root, capture_output=True, text=True,
             env={**os.environ, 'PATH': str(tools) + os.pathsep + os.environ['PATH'], 'FAKE_CALLS': str(calls),
-                 'GEWUYOU_PROJECT_ROOT': str(self.root), 'GEWUYOU_MARKER_PREFIX': 'fixture'})
+                 'GEWUYOU_PROJECT_ROOT': str(self.root), 'GEWUYOU_MARKER_PREFIX': 'fixture',
+                 'GEWUYOU_HOSTING': json.dumps({'provider':'gitea'})})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)['issues']['status'], 'planned')
         self.assertFalse(journal.exists())
         self.assertTrue(all(json.loads(line)[json.loads(line).index('-X') + 1] == 'GET'
-                            for line in calls.read_text().splitlines()))
+                            for line in calls.read_text().splitlines() if json.loads(line)[0] == 'api'))
 if __name__ == '__main__':
     unittest.main()

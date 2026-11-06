@@ -6,9 +6,11 @@ from unittest.mock import patch
 import merge_pr
 import task_state
 from publication import Blocked
+from hosting import Gitea
 
 
-class Remote:
+class Remote(Gitea):
+    config = dict(provider="gitea", host="example.invalid", repository="owner/repo", api_url="https://example.invalid/api/v1", origin="https://example.invalid/owner/repo.git")
     prefix = '/repos/owner/repo'
     repository = 'owner/repo'
 
@@ -18,8 +20,8 @@ class Remote:
                    'base': {'sha': 'base', 'ref': 'test', 'repo': {'full_name': self.repository}},
                    'user': {'id': 1}, 'html_url': 'https://example.invalid/pulls/1'}
         self.statuses = [{'id': 1, 'context': 'acceptance', 'status': 'success'}]
-        self.reviews = []
-        self.protections = []
+        self.review_items = []
+        self.protection_items = []
         self.writes = []
 
     def request(self, endpoint, method='GET', payload=None):
@@ -32,18 +34,20 @@ class Remote:
         if '/branches/' in endpoint:
             return {'commit': {'id': 'base'}}
         if endpoint.endswith('/branch_protections'):
-            return self.protections
-        return {'default_merge_style': 'squash', 'allow_squash_merge': True}
+            return self.protection_items
+        return {'default_branch':'test', 'full_name':self.repository, 'default_merge_style': 'squash', 'allow_squash_merge': True}
 
     def pages(self, endpoint):
         if '/statuses/' in endpoint:
             return self.statuses
         if '/reviews' in endpoint:
-            return self.reviews
-        return self.protections
+            return self.review_items
+        return self.protection_items
 
 
 def local(argv, root):
+    if argv[1:3] == ['rev-parse', 'FETCH_HEAD']:
+        return 'base'
     if argv[1:3] == ['rev-parse', 'HEAD']:
         return 'head'
     if argv[1] == 'branch':
@@ -95,11 +99,11 @@ class MergeTests(unittest.TestCase):
             self.run_merge(True)
 
     def test_unresolved_or_missing_review_blocks(self):
-        self.api.reviews = [{'state': 'REQUEST_CHANGES'}]
+        self.api.review_items = [{'state': 'REQUEST_CHANGES'}]
         with self.assertRaises(Blocked):
             self.run_merge(True)
-        self.api.reviews = []
-        self.api.protections = [{'rule_name': 'test', 'required_approvals': 1}]
+        self.api.review_items = []
+        self.api.protection_items = [{'rule_name': 'test', 'required_approvals': 1}]
         with self.assertRaises(Blocked):
             self.run_merge(True)
 
@@ -135,6 +139,15 @@ class MergeTests(unittest.TestCase):
         self.api.pr['state'] = 'closed'
         with self.assertRaises(Blocked):
             merge_pr.merged_proof(Path('/fixture'), self.api, 1, 'test')
+
+    def test_api_target_must_equal_fetched_origin(self):
+        self.api.pr.update(merged=True,state='closed',merge_commit_sha='merged')
+        original = local
+        def moved(argv,root):
+            return 'different-server-target' if argv[1:3] == ['rev-parse','FETCH_HEAD'] else original(argv,root)
+        with patch.object(merge_pr,'command',side_effect=moved):
+            with self.assertRaisesRegex(Blocked,'differs from fetched origin'):
+                merge_pr.merged_proof(Path('/fixture'),self.api,1,'test')
 
     def test_deleted_source_uses_retained_ref_and_exact_label(self):
         self.api.pr.update(merged=True,state='closed',merge_commit_sha='merged')

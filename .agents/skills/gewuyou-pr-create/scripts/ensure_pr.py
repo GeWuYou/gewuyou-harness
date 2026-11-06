@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create or reconcile the current branch pull request in Gitea."""
+"""Create or reconcile the selected branch PR through its hosting provider."""
 
 from __future__ import annotations
 
@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
+from hosting import for_repository, Blocked, add_arguments, configure_arguments
 
 MARKER_PREFIX = os.environ.get("GEWUYOU_MARKER_PREFIX", "workspace")
 DESCRIPTION_BLOCK_START = f"<!-- {MARKER_PREFIX}-pr-create:description-start -->"
@@ -61,27 +64,8 @@ def run_optional_command(args: list[str]) -> str:
     return process.stdout.strip()
 
 
-def run_tea_json(endpoint: str, *, method: str = "GET", payload: dict[str, Any] | None = None) -> Any:
-    """Run Tea against the configured Gitea instance and parse JSON stdout."""
-    args = ["tea", "api", "-X", method]
-    if payload is not None:
-        args.extend(["-d", json.dumps(payload, ensure_ascii=False)])
-    args.append(endpoint)
-    process = subprocess.run(
-        args,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if process.returncode != 0:
-        raise PrCreateError(
-            f"tea command failed: {' '.join(args)}",
-            diagnostics=[process.stderr.strip() or process.stdout.strip()],
-        )
-    stdout = process.stdout.strip()
-    if not stdout:
-        return None
-    return json.loads(stdout)
+def hosting():
+    return for_repository(Path.cwd())
 
 
 def valid_task_branch(branch: str) -> bool:
@@ -142,32 +126,22 @@ def load_description_file(path: str) -> str:
 
 
 def get_repository_slug() -> str:
-    remote = run_command(["git", "remote", "get-url", "origin"])
-    match = re.search(r"[:/]([^/:]+/[^/]+?)(?:\.git)?$", remote)
-    if not match:
-        raise PrCreateError(f"Cannot determine Gitea repository from origin URL: {remote!r}")
-    return match.group(1)
+    return hosting().repository
 
 
 def get_repo_info() -> dict[str, Any]:
-    name_with_owner = get_repository_slug()
-    try:
-        name_with_owner.split("/", 1)
-    except ValueError as exc:
-        raise PrCreateError(
-            f"Gitea returned an invalid repository name: {name_with_owner!r}"
-        ) from exc
-    repo = run_tea_json(f"/repos/{name_with_owner}")
+    api = hosting()
+    repo = api.repository_info()
     return {
-        "name_with_owner": name_with_owner,
-        "default_branch": repo.get("default_branch", "main"),
-        "viewer_default_merge_method": "MERGE",
-        "merge_commit_allowed": bool(repo.get("allow_merge_commits", True)),
-        "rebase_merge_allowed": bool(repo.get("allow_rebase", True)),
-        "squash_merge_allowed": bool(repo.get("allow_squash_merge", True)),
-        "auto_merge_allowed": False,
+        "name_with_owner": api.repository,
+        "default_branch": repo['default_branch'],
+        "viewer_default_merge_method": (api.config.get("merge_method") or repo.get("default_merge_style") or "merge").upper(),
+        "merge_commit_allowed": bool(repo.get('allow_merge_commits')),
+        "rebase_merge_allowed": bool(repo.get('allow_rebase')),
+        "squash_merge_allowed": bool(repo.get('allow_squash_merge')),
+        "auto_merge_allowed": repo.get('allow_auto_merge', api.provider == 'gitea'),
         "branch_protection_rules": [],
-        "url": repo.get("html_url", ""),
+        "url": repo.get('html_url', ''),
     }
 
 
@@ -185,27 +159,7 @@ def branch_has_protection(repo_info: dict[str, Any], branch: str) -> bool:
 
 
 def get_open_pull_requests(branch: str) -> list[dict[str, Any]]:
-    repository = get_repository_slug()
-    payload, seen = [], set()
-    for page in range(1, 10001):
-        items = run_tea_json(f"/repos/{repository}/pulls?state=open&limit=50&page={page}")
-        if not isinstance(items, list):
-            raise PrCreateError('Invalid PR inventory response')
-        if not items:
-            break
-        signature = json.dumps(items, sort_keys=True)
-        if signature in seen:
-            raise PrCreateError('PR pagination repeated; inventory is incomplete')
-        seen.add(signature)
-        for item in items:
-            source = item.get('head') or {}
-            source_repo = source.get('repo') or {}
-            if not source.get('ref') or not source_repo.get('full_name') or not (item.get('base') or {}).get('ref'):
-                raise PrCreateError('PR source identity is unavailable; inspect the remote before publication')
-            if source['ref'] == branch and source_repo['full_name'].casefold() == repository.casefold():
-                payload.append(item)
-    else:
-        raise PrCreateError('PR inventory exceeded its bounded pagination limit')
+    payload = hosting().pulls(branch)
     return [
         {
             "number": item["number"],
@@ -339,15 +293,18 @@ def update_pull_request(
         payload["body"] = body
     if not payload:
         return
-    run_tea_json(f"/repos/{repository}/pulls/{pr_number}", method="PATCH", payload=payload)
+    hosting().update_pull(pr_number, payload)
 
 
 def create_pull_request(*, title: str, body: str, base_branch: str, head_branch: str) -> dict[str, Any]:
-    payload = run_tea_json(
-        f"/repos/{get_repository_slug()}/pulls",
-        method="POST",
-        payload={"title": title, "body": body, "base": base_branch, "head": head_branch},
-    )
+    api = hosting()
+    try:
+        payload = api.create_pull({"title": title, "body": body, "base": base_branch, "head": head_branch})
+    except Blocked:
+        matches = api.pulls(head_branch)
+        if len(matches) != 1 or matches[0]['base']['ref'] != base_branch:
+            raise PrCreateError('PR creation outcome is uncertain; reconcile the remote before retrying')
+        payload = matches[0]
     return {
         "number": payload["number"],
         "url": payload.get("html_url", ""),
@@ -359,7 +316,7 @@ def create_pull_request(*, title: str, body: str, base_branch: str, head_branch:
 
 
 def enable_auto_merge(pr_number: int, merge_method: str) -> None:
-    raise PrCreateError("Gitea auto-merge is not supported by this helper.")
+    return hosting().auto_merge(pr_number, run_command(['git', 'rev-parse', 'HEAD']), merge_method.lower())
 
 
 def build_result(
@@ -388,8 +345,9 @@ def build_result(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_arguments(parser)
     parser.add_argument("--harness", action="store_true", help="Explicit harness self-maintenance target")
-    parser.add_argument("--dry-run", action="store_true", help="Print the planned action without changing Gitea state.")
+    parser.add_argument("--dry-run", action="store_true", help="Print the planned action without changing remote state.")
     parser.add_argument(
         "--base",
         help=f"Override the default PR base branch ({DEFAULT_BASE_BRANCH}).",
@@ -449,8 +407,9 @@ def main() -> int:
         except (OSError, ValueError) as error:
             raise PrCreateError(str(error)) from error
         os.chdir(selected)
-        if args.enable_auto_merge:
-            raise PrCreateError('Auto-merge is unsupported; rejected before any issue or PR mutation.')
+        configure_arguments(args)
+        if args.enable_auto_merge and not args.confirm_automerge:
+            raise PrCreateError('Auto-merge requires --confirm-automerge; rejected before remote writes.')
         branch = get_current_branch()
         status_lines = get_status_lines()
         repo_info = get_repo_info()
@@ -483,6 +442,8 @@ def main() -> int:
         description = load_description_file(args.description_file)
         from task_state import current as current_task
         _, task = current_task(selected)
+        if not args.dry_run and task and task.get('hold') and task.get('hold_scope','all') != 'merge':
+            raise PrCreateError('Task hold prohibits publication; resolve the recorded human operation')
         if not args.dry_run and task and set(task.get('limits', [])) & {'read-only','implement-only','prepare-only','no-pr'}:
             raise PrCreateError('Recorded task limits prohibit PR or issue writes')
         # Validate existing managed regions before any optional issue creation.
@@ -492,7 +453,7 @@ def main() -> int:
                                         repo_info=repo_info, diagnostics=[]))
         issue_result = None
         if args.issue_plan:
-            from publication import Gitea, reconcile, Blocked
+            from publication import reconcile
             if not args.dry_run and not args.issue_result:
                 raise PrCreateError('--issue-result is required for reconciled issue writes')
             if args.issue_result and Path(args.issue_result).resolve().is_relative_to(selected):
@@ -500,7 +461,7 @@ def main() -> int:
             try:
                 issue_plan = json.loads(Path(args.issue_plan).read_text())
                 issue_plan['base'] = base_branch
-                issue_result = reconcile(selected, Gitea(selected), issue_plan, args.dry_run, args.issue_result)
+                issue_result = reconcile(selected, hosting(), issue_plan, args.dry_run, args.issue_result)
             except (Blocked, OSError, ValueError) as error:
                 raise PrCreateError(str(error)) from error
             references = [item['reference'] for item in issue_result['issues'] if item.get('reference')]
@@ -563,25 +524,24 @@ def main() -> int:
 
         auto_merge = "not_requested"
         if args.enable_auto_merge:
-            if not args.confirm_automerge:
-                raise PrCreateError(
-                    "Refusing to enable auto-merge without --confirm-automerge.",
-                    diagnostics=["Auto-merge requires both --enable-auto-merge and --confirm-automerge."],
-                )
-            if not repo_info["auto_merge_allowed"]:
-                raise PrCreateError("Gitea auto-merge is not enabled for this repository.")
-            if not branch_has_protection(repo_info, base_branch):
-                auto_merge = "would_enable"
-                diagnostics.append(
-                    f"base branch '{base_branch}' has no detected protection or required checks; auto-merge was not enabled"
-                )
+            if task and (task.get('hold') or set(task.get('limits', [])) & {'read-only','implement-only','prepare-only','no-merge'}):
+                auto_merge = 'blocked'
+                diagnostics.append('Task hold or limits prohibit automatic merge; PR identity is retained')
             elif args.dry_run:
-                auto_merge = "would_enable"
+                auto_merge = 'would_enable'
             else:
-                if pr is None:
-                    raise PrCreateError("Cannot enable auto-merge because no PR was created or resolved.")
-                enable_auto_merge(pr["number"], choose_merge_method(repo_info))
-                auto_merge = "enabled"
+                try:
+                    if not repo_info['auto_merge_allowed']:
+                        raise Blocked('Automatic merge is unavailable on this repository/server')
+                    api = hosting()
+                    rules = api.protections(base_branch)
+                    if not any(p.get('enable_status_check') or p.get('required_approvals') or p.get('rules') for p in rules):
+                        raise Blocked('No enforcing branch protection found; automatic merge was not enabled')
+                    method = api.merge_method(api.repository_info())
+                    auto_merge = enable_auto_merge(pr['number'], method.upper())
+                except (Blocked, OSError, ValueError) as error:
+                    auto_merge = 'blocked'
+                    diagnostics.append(str(error))
 
         result = build_result(
             action=action,
@@ -608,8 +568,8 @@ def main() -> int:
             print(json.dumps(result, indent=2, ensure_ascii=False))
         else:
             print(render_text(result))
-        return 0
-    except PrCreateError as error:
+        return 1 if auto_merge == 'blocked' else 0
+    except (PrCreateError, Blocked, OSError, ValueError) as error:
         result = {
             "action": "blocked",
             "pr_number": None,
@@ -617,7 +577,7 @@ def main() -> int:
             "head_branch": None,
             "base_branch": None,
             "auto_merge": "blocked",
-            "diagnostics": [str(error), *error.diagnostics],
+            "diagnostics": [str(error), *getattr(error, 'diagnostics', [])],
         }
         maybe_write_json(args.json_output, result)
         if args.format == "json":

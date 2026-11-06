@@ -1,4 +1,6 @@
 interface:
-  display_name: "Gewuyou · Gitea 流水线排查"
-  short_description: "排查指定分支或提交的 Gitea CI 失败；只读请求保持只读"
-  default_prompt: "使用 $gewuyou-gitea-pipeline-diagnosis 检查当前分支或指定提交的 Gitea Actions 运行，遵循当前请求的只读或修复范围。"
+  display_name: "Gewuyou · Gitea 排查兼容入口"
+  short_description: "兼容旧 Gitea 排查调用，转入统一流水线诊断并保留原始请求范围"
+  default_prompt: "使用 $gewuyou-gitea-pipeline-diagnosis 按统一流水线诊断流程处理当前 Gitea 任务，保留只读或修复范围。"
+policy:
+  allow_implicit_invocation: false
