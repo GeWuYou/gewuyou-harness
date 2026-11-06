@@ -82,6 +82,11 @@ an explicit disposition; never discard them through merged-task release.
 and publication one at a time, while local development can continue. One fixed
 coordinator wakes hourly; each owner retains its lease and implementation scope.
 Queue state and messages do not grant authority or replace merge/release proof.
+When the original responsible conversation cannot be found or recovered, the
+queue's [missing-owner fallback](delivery-queue.md#missing-owner-fallback) permits
+one dedicated native execution worker per admitted task after authorized rebinding
+and delegation. Keep that worker and its checkpoint through merge and resource
+release, with the coordinator owning hourly wake-ups and queue actions.
 Default lifecycle behavior is unchanged for tasks not enrolled in a queue.
 
 ## Completion, resumption and capacity

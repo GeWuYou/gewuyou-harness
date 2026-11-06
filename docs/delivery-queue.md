@@ -19,6 +19,60 @@ Each queue has a stable `--queue` ID, a unique alias, a designated conversation
 and one native hourly heartbeat. Workers never move timers between conversations.
 The heartbeat points here and to the queue ID, rather than copying task histories.
 
+## Missing-owner fallback
+
+Resume the original responsible conversation by its verified ID. An idle,
+waiting or context-heavy conversation remains responsible. A native worker is a
+fallback only after the conversation cannot be found or recovered and the user
+has explicitly authorized responsibility rebinding and delegation for that task.
+Reuse authorization already given for the same scope. Keep the lookup evidence,
+direct authorization reference and existing restrictions with the task.
+
+Bind queue ownership to an existing conversation through the normal recovery
+controls at a safe checkpoint. The native subagent executes for that registered
+owner; its agent ID is local execution metadata, never an `owner_thread_id`.
+An active admission or uncertain external action must be reconciled before
+ownership changes. If the helper cannot perform that transition, retain the
+blocker instead of impersonating the missing actor or editing queue JSON.
+
+The coordinator claims the eligible task before starting its dedicated native
+subagent. Do not create workers for waiting tasks in advance. Start with a fresh
+task context and a bounded handoff, using the native tool's minimal-context option
+when available. Include the goal, authorized actions and limits, workspace and
+member, exclusive checkout and paths, lease, PR/source/base, claim, evidence
+locations, unresolved operations and acceptance/resource-release requirements.
+The worker rereads actual source and owning instructions. It follows that task
+through base integration, scoped repair, validation, publication, guarded merge
+and cleanup. A worker with an exclusive task worktree may stage and commit only
+its authorized scope. Other owners retain their checkouts.
+
+The coordinator remains the sole scheduler and queue-control actor for this
+fallback. Workers request queue progress and external-action preparation from it;
+the coordinator records the intent under its real identity and returns the
+operation key and fresh `execute` decision. The worker performs the exact
+authorized action once and returns observable evidence for the coordinator's
+receipt. Required checks, reviews, holds and the existing merge helper remain
+effective. A child report cannot replace independent `complete` proof.
+
+When CI is pending or running, checkpoint and yield until the coordinator's next
+authorized hourly wake. The worker creates no timer, watch loop or repeated CI
+queries. Resume the same native subagent when available, supplying changed
+observations rather than replaying the full history. Persist its ID, task/lease,
+claim, current head, evidence, action keys and next step under ignored `.local/`.
+That checkpoint supplements the durable queue and member lease.
+
+If the worker is unavailable, first reconcile Git, remote actions and resources,
+and establish that the previous worker has stopped writing. Then replace only
+that task's execution worker from its checkpoint. Replacement preserves the
+registered owner, claim, limits and action journal. Uncertain external outcomes
+remain blocked until reconciled.
+
+Retain the worker through verified merge and resource release. Before starting
+the next task's worker, independently complete the current admission, or record a
+safe block under the existing blocked-skip policy and stop the old worker.
+Dependencies and independent-task requirements still apply. This fallback uses
+native delegation and existing queue/lifecycle helpers.
+
 ## Tool contract
 
 ```bash

@@ -69,6 +69,10 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Queue intake and interruption | Idempotent registration, one admitted owner, unknown actions reconciled before retry; planned work does not block ready work |
 | External merge before queue binding | Original source/lease and actual merged ancestry required; cleanup-only admission preserves holds, dependency order and exact resource proof; no duplicate publication or historical approval claims |
 | Merge-review hold phase | Explicitly authorized merge-scoped hold permits ready/claim/publication while retaining the reason; legacy/unknown holds, publication limits, merge and release remain blocked |
+| Available original owner | Resume the verified original conversation; idle status or context length alone does not start a fallback worker |
+| Missing-owner fallback admission | Failed owner lookup plus direct rebinding/delegation authorization required; one worker starts only for the admitted task; existing conversation retains queue identity and other tasks have no workers |
+| Fallback worker continuation | Same worker resumes from a local checkpoint across hourly CI waits; unavailable workers are replaced only after reconciling actions and confirming the old writer stopped; action receipts, holds and required checks survive replacement |
+| Fallback delivery completion | Worker report alone does not free admission; coordinator independently verifies merge and resource proof before completing, or safely blocks under existing dependency/skip policy before another worker starts |
 | Queue cutover | Draft until original owner checkpoint and native timer readbacks; no two schedulers advance one task |
 | Incomplete delivery | Uncommitted, unpublished, unmerged or held tasks fail end-check and retain next actions |
 

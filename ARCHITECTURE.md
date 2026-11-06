@@ -24,6 +24,10 @@ The optional [delivery queue](docs/delivery-queue.md) stores local opt-in state 
 publication, merge and member lifecycle helpers remain authoritative. It performs
 no remote writes, never imports product exceptions, and does not change adapter
 or task schema defaults. Native messaging/automation tools remain agent actions.
+An explicitly authorized missing-owner fallback delegates the admitted task to one
+native worker while an existing conversation retains queue ownership. Worker
+checkpoints stay local; the existing queue and member lifecycle proofs determine
+admission and completion.
 
 ## Maintenance map
 
