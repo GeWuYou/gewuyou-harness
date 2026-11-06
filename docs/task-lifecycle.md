@@ -76,6 +76,17 @@ reconciling actual Git/remote/resource state. Chat
 archive does not authorize worktree deletion. Cancelled/unmerged tasks require
 an explicit disposition; never discard them through merged-task release.
 
+## Review requirements
+
+Derive merge approval requirements from the current user-authorized repository
+policy and actual remote branch protection. Harness skills impose no fixed
+minimum reviewer count or mandatory domain-owner sign-off. Contract analysis
+and migration validation remain engineering work with their applicable evidence.
+When the user explicitly revokes a policy requirement, update its owning source
+and affected references, record the instruction and clear only the hold caused
+by that requirement through the lifecycle tools. Recheck current merge inputs.
+Other effective holds, blocking review decisions and remote protection still apply.
+
 ## Optional queued delivery
 
 [Delivery queues](delivery-queue.md) admit explicitly enrolled tasks to integration

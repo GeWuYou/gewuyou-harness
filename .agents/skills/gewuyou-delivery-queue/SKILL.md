@@ -34,6 +34,10 @@ operator recovery and safe legacy import. The helper is
 `scripts/delivery_queue.py`; run it from the harness, not through a member mapping.
 Member implementation commands still use their declared harness bridge.
 
+Follow the [current review requirements](../../../docs/task-lifecycle.md#review-requirements).
+A revoked policy requirement is resolved through its source and lifecycle hold.
+Queue enrollment does not introduce a reviewer-count or domain-owner gate.
+
 ## Before registration
 
 Read harness/workspace/member instructions and inspect actual task identity.

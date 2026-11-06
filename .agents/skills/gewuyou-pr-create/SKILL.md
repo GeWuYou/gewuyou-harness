@@ -8,6 +8,10 @@ description: Create or reconcile the current selected workspace Gitea pull reque
 Use this skill for requested PR operations or the user's standing autonomous delivery workflow. Explicit task limits win. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
 
+Apply the [current review requirements](../../../docs/task-lifecycle.md#review-requirements)
+when preparing delivery. Creating or reconciling a PR adds no separate minimum
+approval count or mandatory domain-owner reviewer.
+
 ## Prepare Evidence
 
 1. Read the selected adapter README from `workspace context` before choosing the delivery path, including its CI-waiting, auto-merge and handoff policy. Inspect the branch, upstream, status, merge-base diff, commits, changed modules, the member root `AGENTS.md`, relevant repository documentation, and actual validation results.
