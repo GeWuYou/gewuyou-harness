@@ -102,6 +102,24 @@ class ProviderContractTests(unittest.TestCase):
             with patch.object(api, 'request', return_value={}):
                 with self.assertRaises(hosting.Blocked): api.get_pull(1)
 
+    def test_github_native_merge_permission_is_normalized_and_fails_closed(self):
+        api = api_for('github')
+        for allowed in (True, False, None):
+            repo = {'full_name':'team/app','default_branch':'main', 'allow_rebase_merge':True,
+                    'allow_squash_merge':True}
+            if allowed is not True:
+                repo['allow_merge_commits'] = True  # A foreign field cannot override native denial/absence.
+            if allowed is not None:
+                repo['allow_merge_commit'] = allowed
+            with self.subTest(allowed=allowed), patch.object(api,'request',return_value=repo):
+                info = api.repository_info()
+            self.assertIs(info['allow_merge_commits'],allowed)
+            self.assertIs(info['allow_rebase'],True)
+            if allowed is True:
+                self.assertEqual(api.merge_method(info),'merge')
+            else:
+                with self.assertRaises(hosting.Blocked): api.merge_method(info)
+
     def test_github_audit_fetches_merged_details_not_list_inferences(self):
         api = api_for('github')
         with patch.object(api, 'pages', return_value=[{'number':3}]), patch.object(api, 'get_pull', return_value={'number':3,'merged':True}) as get:
@@ -226,7 +244,9 @@ class DeliveryContractTests(unittest.TestCase):
                     if '/pulls/' in endpoint: return deepcopy(pr)
                     if '/branches/' in endpoint: return {'commit':{'sha':'base'},'protected':False}
                     if endpoint.endswith('/branch_protections'): return []
-                    return {'full_name':'team/app','default_branch':'main','allow_merge_commits':True}
+                    # Use the native response field for each hosting platform.
+                    permission = 'allow_merge_commit' if provider=='github' else 'allow_merge_commits'
+                    return {'full_name':'team/app','default_branch':'main',permission:True}
                 def pages(endpoint,key=None):
                     if '/statuses/' in endpoint:
                         return [{'id':1,'context':'required','status':'success'}]
