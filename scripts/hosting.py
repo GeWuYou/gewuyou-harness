@@ -347,7 +347,8 @@ class GitHub(Hosting):
 
     def repository_info(self):
         repo = super().repository_info()
-        return {**repo, 'allow_rebase': repo.get('allow_rebase_merge')}
+        return {**repo, 'allow_merge_commits': repo.get('allow_merge_commit'),
+                'allow_rebase': repo.get('allow_rebase_merge')}
 
     def get_pull(self, number):
         pr = super().get_pull(number)

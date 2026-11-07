@@ -16,6 +16,7 @@ SPEC = importlib.util.spec_from_file_location("ensure_pr", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
 ensure_pr = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ensure_pr)
+from hosting import GitHub
 
 
 class MergeBodyTests(unittest.TestCase):
@@ -136,6 +137,17 @@ class BaseBranchTests(unittest.TestCase):
 
 
 class RepositoryDiscoveryTests(unittest.TestCase):
+    def test_github_native_repository_permissions_reach_pr_merge_selection(self):
+        api = GitHub(Path('/fixture'), {'provider':'github','repository':'team/app','merge_method':'merge'})
+        native = {'full_name':'team/app','default_branch':'main','allow_merge_commit':True,
+                  'allow_squash_merge':True,'allow_rebase_merge':True,'allow_auto_merge':True}
+        with patch.object(ensure_pr,'hosting',return_value=api), patch.object(api,'request',return_value=native):
+            info = ensure_pr.get_repo_info()
+            self.assertIs(info['merge_commit_allowed'],True)
+            self.assertIs(info['rebase_merge_allowed'],True)
+            self.assertEqual(ensure_pr.choose_merge_method(info),'MERGE')
+            self.assertEqual(api.merge_method(api.repository_info()),'merge')
+
     @patch.object(ensure_pr, 'hosting')
     def test_get_repo_info_uses_selected_provider(self, hosting):
         api = hosting.return_value
