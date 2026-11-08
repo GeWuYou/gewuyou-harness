@@ -109,6 +109,17 @@ def save(path, value):
         Path(temporary).unlink(missing_ok=True)
 
 
+def github_noreply_matches(email, person):
+    # ID-based addresses survive username changes; legacy addresses do not.
+    match = re.fullmatch(r'(?:(\d+)\+)?([a-z0-9-]+)@users\.noreply\.github\.com', email)
+    if not match:
+        return False
+    account_id, login = match.groups()
+    if account_id:
+        return type(person.get('id')) is int and person['id'] > 0 and str(person['id']) == account_id
+    return person['login'].casefold() == login
+
+
 def resolve_assignee(root, api):
     try:
         email = command(['git', 'config', 'user.email'], root).casefold()
@@ -122,8 +133,15 @@ def resolve_assignee(root, api):
         # GitHub assignee listings omit email; fetch only listed assignable users.
         if getattr(api, 'provider', '') == 'github':
             people = [api.user(p['login']) for p in people]
-        matches = [p for p in people if (p.get('email') or '').casefold() == email]
+        if any(not isinstance(p, dict) or not isinstance(p.get('login'), str) or not p['login']
+               for p in people):
+            raise Blocked('Invalid assignable-user identity')
+        github_com = getattr(api, 'provider', '') == 'github' and api.config['host'] == 'github.com'
+        matches = [p for p in people if (p.get('email') or '').casefold() == email
+                   or (github_com and github_noreply_matches(email, p))]
         if len(matches) == 1:
+            if github_com and github_noreply_matches(email, matches[0]):
+                return matches[0]['login'], f'GitHub noreply identity match; local name: {name}'
             return matches[0]['login'], f'Exact Git email match; local name: {name}'
         return None, 'No unique assignable account matches the effective Git email'
     except (Blocked, OSError, ValueError, subprocess.SubprocessError):

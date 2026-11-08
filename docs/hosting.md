@@ -56,6 +56,16 @@ merge state; checks include commit statuses and check runs with application
 identity. Effective rules and server merge readiness are checked before an
 immediate merge; unknown or unavailable rules block it.
 
+Issue assignment matches the selected repository's effective Git email against
+assignable users. On github.com it also recognizes the documented
+[`noreply` formats](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#your-noreply-email-address):
+`ID+USERNAME@users.noreply.github.com` uses the remote numeric account ID (which
+survives username changes), while `USERNAME@users.noreply.github.com` uses the
+case-insensitive login. Public profile email may be empty. This inference is not
+applied to Gitea or GitHub Enterprise accounts. A display name or authenticated
+API account alone is insufficient; ambiguous identities and lookup/assignment
+failures remain non-blocking and are reported without guessing.
+
 Explicit merge method wins, otherwise the platform default is used. GitHub has
 no repository default merge style, so `merge` is selected if allowed; configure
 an allowed method when it is unavailable. Automatic merge is explicitly requested,
