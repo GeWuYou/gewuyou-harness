@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import publication as pub
-from hosting import Gitea
+from hosting import Gitea, GitHub
 
 
 class FakeAPI(Gitea):
@@ -151,6 +151,80 @@ class PublicationTests(unittest.TestCase):
 
 
 class AssigneeTests(unittest.TestCase):
+    def github_api(self, host='github.com'):
+        return GitHub(Path('/fixture'), dict(provider='github', host=host,
+            repository='team/app', api_url='https://' + host, origin='https://' + host + '/team/app.git'))
+
+    def resolve_github(self, email, people, host='github.com'):
+        api = self.github_api(host)
+        profiles = {p['login']: p for p in people}
+        with patch.object(pub, 'command', side_effect=[email, 'Local User']), \
+                patch.object(api, 'assignees', return_value=[{'login': p['login']} for p in people]), \
+                patch.object(api, 'user', side_effect=profiles.__getitem__):
+            return pub.resolve_assignee(Path('/fixture'), api)
+
+    def test_github_id_noreply_matches_without_public_email(self):
+        login, reason = self.resolve_github('12345+Remote-User@users.noreply.github.com',
+            [{'id': 12345, 'login': 'Remote-User', 'email': None}])
+        self.assertEqual(login, 'Remote-User')
+        self.assertIn('GitHub noreply identity match', reason)
+
+    def test_github_id_noreply_survives_username_change(self):
+        self.assertEqual(self.resolve_github('12345+old-name@users.noreply.github.com',
+            [{'id': 12345, 'login': 'new-name', 'email': None}])[0], 'new-name')
+
+    def test_github_legacy_noreply_matches_case_insensitive_login(self):
+        self.assertEqual(self.resolve_github('remote-user@USERS.NOREPLY.GITHUB.COM',
+            [{'id': 12345, 'login': 'Remote-User', 'email': None}])[0], 'Remote-User')
+
+    def test_github_public_email_match_is_preserved(self):
+        self.assertEqual(self.resolve_github('Exact@Example.invalid',
+            [{'id': 12345, 'login': 'remote-user', 'email': 'exact@example.invalid'}])[0], 'remote-user')
+
+    def test_github_noreply_rejects_wrong_id_or_address(self):
+        for email in ('999+remote-user@users.noreply.github.com',
+                      '12345+remote-user@users.noreply.github.com.evil.invalid',
+                      'not-remote@users.noreply.github.com',
+                      '12345+@users.noreply.github.com'):
+            with self.subTest(email=email):
+                self.assertIsNone(self.resolve_github(email,
+                    [{'id': 12345, 'login': 'remote-user', 'email': None}])[0])
+
+    def test_github_noreply_does_not_cross_host_boundary(self):
+        self.assertIsNone(self.resolve_github('12345+remote-user@users.noreply.github.com',
+            [{'id': 12345, 'login': 'remote-user', 'email': None}], host='github.example.invalid')[0])
+
+    def test_gitea_does_not_infer_github_noreply_identity(self):
+        api = FakeAPI()
+        with patch.object(pub, 'command', side_effect=['12345+remote-user@users.noreply.github.com', 'Local User']), \
+                patch.object(api, 'assignees', return_value=[{'id': 12345, 'login': 'remote-user', 'email': None}]):
+            self.assertIsNone(pub.resolve_assignee(Path('/fixture'), api)[0])
+
+    def test_github_only_queries_assignable_users(self):
+        api = self.github_api()
+        with patch.object(pub, 'command', side_effect=['12345+remote-user@users.noreply.github.com', 'Local User']), \
+                patch.object(api, 'assignees', return_value=[]), patch.object(api, 'user') as user:
+            self.assertIsNone(pub.resolve_assignee(Path('/fixture'), api)[0])
+        user.assert_not_called()
+
+    def test_github_conflicting_email_and_noreply_matches_do_not_guess(self):
+        email = '12345+remote-user@users.noreply.github.com'
+        self.assertIsNone(self.resolve_github(email, [
+            {'id': 12345, 'login': 'remote-user', 'email': None},
+            {'id': 999, 'login': 'another-user', 'email': email}])[0])
+
+    def test_github_lookup_failure_or_malformed_profile_is_nonblocking(self):
+        for response in (pub.Blocked('lookup failed'), None, {'id': 12345}):
+            api = self.github_api()
+            kwargs = {'side_effect': response} if isinstance(response, Exception) else {'return_value': response}
+            with self.subTest(response=response), \
+                    patch.object(pub, 'command', side_effect=['12345+remote-user@users.noreply.github.com', 'Local User']), \
+                    patch.object(api, 'assignees', return_value=[{'login': 'remote-user'}]), \
+                    patch.object(api, 'user', **kwargs):
+                login, reason = pub.resolve_assignee(Path('/fixture'), api)
+            self.assertIsNone(login)
+            self.assertIn('lookup unavailable', reason)
+
     def test_complete_nonpaginated_inventory_matches_git_email(self):
         api = FakeAPI()
         with patch.object(pub, 'command', side_effect=['Exact@Example.invalid', 'Local User']), \
