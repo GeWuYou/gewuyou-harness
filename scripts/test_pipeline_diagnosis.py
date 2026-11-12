@@ -20,7 +20,7 @@ class DiagnosisTests(unittest.TestCase):
         self.git('init','-q','-b','main')
         self.git('config','user.name','Fixture')
         self.git('config','user.email','fixture@example.invalid')
-        (self.repo/'README.md').write_text('fixture')
+        (self.repo/'README.md').write_text('fixture', newline='\n')
         self.git('add','README.md')
         self.git('commit','-qm','seed')
         self.sha = self.git('rev-parse','HEAD')
@@ -65,6 +65,7 @@ print(json.dumps(value))
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         return json.loads(result.stdout)
 
+    @unittest.skipIf(os.name == 'nt', 'fake CLI fixture needs POSIX shebang execution')
     def test_missing_ci_policy_does_not_prevent_remote_diagnosis_on_either_platform(self):
         for provider in ('gitea','github'):
             with self.subTest(provider=provider):
@@ -75,6 +76,7 @@ print(json.dumps(value))
                 self.assertEqual(failure['failed_steps'][0]['name'],'test fixture')
                 self.assertEqual(self.git('status','--porcelain'),'')
 
+    @unittest.skipIf(os.name == 'nt', 'fake CLI fixture needs POSIX shebang execution')
     def test_old_entrypoint_forwards_without_a_second_implementation(self):
         report=self.invoke('gitea',legacy=True)
         self.assertEqual(report['remote']['hosting']['provider'],'gitea')

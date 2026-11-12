@@ -588,4 +588,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from platform_support import utf8_entry
+    utf8_entry()
     sys.exit(main())

@@ -1,13 +1,14 @@
 """Durable local task metadata shared by publication and worktree helpers."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, UTC
-import fcntl
 import ast
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+
+from platform_support import file_lock, replace_file
 
 
 def git(root, *args):
@@ -31,8 +32,7 @@ def lease_path(root, namespace=None):
 
 @contextmanager
 def locked(root):
-    with (common(root) / (prefix() + '-worktree-manager.lock')).open('a') as stream:
-        fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+    with file_lock(common(root) / (prefix() + '-worktree-manager.lock')):
         yield
 
 
@@ -42,9 +42,9 @@ def command_guard(root, exclusive=False, namespace=None):
     import hashlib
     identity=hashlib.sha256(str(Path(root).resolve()).encode()).hexdigest()[:24]
     path=common(root)/((namespace or prefix())+'-checkout-'+identity+'.lock')
-    with path.open('a') as stream:
+    with ExitStack() as stack:
         try:
-            fcntl.flock(stream.fileno(),(fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)|fcntl.LOCK_NB)
+            stack.enter_context(file_lock(path, shared=not exclusive, blocking=False))
         except BlockingIOError as error:
             raise RuntimeError('Checkout is in use; preserve its task and retry after the active command') from error
         yield
@@ -54,12 +54,12 @@ def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent)
     try:
-        with os.fdopen(descriptor, 'w') as stream:
+        with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as stream:
             json.dump(value, stream, indent=2, ensure_ascii=False)
             stream.write('\n')
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
 
