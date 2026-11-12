@@ -50,6 +50,8 @@ def uninstall(target, apply=False):
     return len(owned)
 
 if __name__ == '__main__':
+    from platform_support import utf8_entry
+    utf8_entry()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', type=Path, required=True)
     parser.add_argument('--apply', action='store_true')

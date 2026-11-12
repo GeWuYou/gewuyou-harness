@@ -18,6 +18,10 @@ parameter or defer to its owning repository.
 
 ## Workspace boundary
 
+- `python3` in harness commands means the harness Python. Where it does not run
+  Python 3 (for example the Windows Store placeholder), use the interpreter that
+  `workspace doctor` reports as `HARNESS_PYTHON`; helpers handle locks and UTF-8
+  through `scripts/platform_support.py` on every platform.
 - At the start of a product task, run `python3 scripts/harness.py workspace context`
   once to resolve the local default; explicit user targets take precedence.
 - Read the selected adapter README reported by context before starting work,

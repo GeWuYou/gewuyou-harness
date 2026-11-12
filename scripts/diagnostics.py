@@ -3,7 +3,9 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
+from platform_support import python3_usable
 from workspace import contained, head, instruction_context, hosting_context
 
 
@@ -50,6 +52,12 @@ def diagnose(ws, selected=None):
             findings.append(finding('EXECUTABLE_AVAILABLE' if available else 'EXECUTABLE_MISSING',
                                     subject, 'ok' if available else 'missing', executable,
                                     '' if available else 'Use the member-owned toolchain setup guidance.'))
+    if python3_usable():
+        findings.append(finding('HARNESS_PYTHON', 'python3', 'ok', sys.executable))
+    else:
+        findings.append(finding('HARNESS_PYTHON', 'python3', 'unavailable',
+                                f'`python3` does not run Python 3 here; this harness runs with {sys.executable}.',
+                                f'Use "{sys.executable}" wherever harness documentation says python3.'))
     findings.append(finding('RUNTIME_NOT_PROBED', ws.name, 'not_probed',
                             'Dependencies, services, authentication and capability behavior were not executed.',
                             'Use the member-owned diagnostic entrypoint when needed.'))

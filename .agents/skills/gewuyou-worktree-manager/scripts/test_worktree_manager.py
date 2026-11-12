@@ -255,8 +255,11 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         self.assertEqual(before, worktree_manager.load_leases(self.repo))
 
     def setUp(self) -> None:
+        # Fixture commits must not depend on the developer's global line-ending policy.
         env = mock.patch.dict(os.environ, {"GEWUYOU_MARKER_PREFIX": "workspace", "GEWUYOU_POOL_BASE_REF": "origin/main",
-                "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]])})
+                "GEWUYOU_SHARED_LINKS": json.dumps([[".env", ".env"]]),
+                "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "core.autocrlf", "GIT_CONFIG_VALUE_0": "false",
+                "GIT_CONFIG_KEY_1": "core.safecrlf", "GIT_CONFIG_VALUE_1": "false"})
         env.start()
         self.addCleanup(env.stop)
         self.temp = tempfile.TemporaryDirectory()
@@ -285,7 +288,7 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
     def manager(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["python3", str(SCRIPT), "--repo-dir", str(self.repo), *args],
+            [sys.executable, str(SCRIPT), "--repo-dir", str(self.repo), *args],
             cwd=self.repo,
             text=True,
             capture_output=True,

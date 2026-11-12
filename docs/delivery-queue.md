@@ -1,7 +1,7 @@
 # Local delivery queues
 
 This optional harness capability separates fast local implementation from scarce
-integration/CI capacity. It is opt-in, local WSL/Linux with Gitea and GitHub providers. It does not
+integration/CI capacity. It is opt-in and local (Linux, WSL, macOS or native Windows) with Gitea and GitHub providers. It does not
 shorten an individual CI job, replace a repository's checks, or authorize deployment.
 [Task lifecycle](task-lifecycle.md) remains the delivery authority.
 

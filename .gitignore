@@ -9,3 +9,5 @@ __pycache__/
 .zcode
 /output/
 /.data/
+.claude/worktrees/
+.claude/settings.local.json

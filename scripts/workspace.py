@@ -46,9 +46,16 @@ def validate_hosting(hosting, *, local=False):
 
 def read_toml(path):
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as error:
-        raise ValueError(f"invalid TOML configuration: {path}") from error
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        hint = " (copy targets.toml.example to .local/targets.toml)" if path.name == "targets.toml" else ""
+        raise ValueError(f"missing TOML configuration: {path}{hint}") from error
+    except OSError as error:
+        raise ValueError(f"unreadable TOML configuration: {path}") from error
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"invalid TOML configuration: {path}: {error}") from error
 
 def _git_root(path):
     try:

@@ -11,6 +11,7 @@ import sys
 import tempfile
 from hosting import Blocked, Gitea, for_repository, add_arguments, configure_arguments
 
+from platform_support import replace_file
 from workspace import resolve_project, resolve_harness_checkout
 
 
@@ -67,7 +68,7 @@ def templates(root, api=None):
     directory = api.template_directory(root) if api else root / '.gitea/ISSUE_TEMPLATE'
     if api is None and not directory.is_dir():
         directory = root / '.github/ISSUE_TEMPLATE'
-    return {str(p.relative_to(root)): p.read_text() for p in sorted(directory.glob('*'))
+    return {p.relative_to(root).as_posix(): p.read_text() for p in sorted(directory.glob('*'))
             if p.is_file() and p.suffix in {'.md', '.yaml', '.yml'} and p.stem != 'config'}
 
 
@@ -101,10 +102,10 @@ def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=path.parent)
     try:
-        with os.fdopen(fd, 'w') as stream:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as stream:
             json.dump(value, stream, indent=2)
             stream.write('\n')
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
 
@@ -275,4 +276,6 @@ def main():
 
 
 if __name__ == '__main__':
+    from platform_support import utf8_entry
+    utf8_entry()
     raise SystemExit(main())

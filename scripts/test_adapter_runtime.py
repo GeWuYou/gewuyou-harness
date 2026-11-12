@@ -57,15 +57,17 @@ steps = ["first", "last"]
 [workflows.failure]
 steps = ["fail", "last"]
 """
+        # Use this interpreter: `python3` is not portable to Windows (Store stub).
+        self.manifest=self.manifest.replace('"python3"',json.dumps(sys.executable))
         (self.adapter/"workspace.toml").write_text(self.manifest)
         self.config=self.root/"targets.toml"
         self.config.write_text(f"""default_workspace = "fixture"
 [workspaces.fixture]
-adapter = "{self.adapter}"
+adapter = "{self.adapter.as_posix()}"
 [workspaces.fixture.members.alpha]
-path = "{self.repos['alpha']}"
+path = "{self.repos['alpha'].as_posix()}"
 [workspaces.fixture.members.beta]
-path = "{self.repos['beta']}"
+path = "{self.repos['beta'].as_posix()}"
 """)
         env=patch.dict(os.environ,{key:value for key,value in os.environ.items()
                                   if not key.startswith("GEWUYOU_")},clear=True)
@@ -119,10 +121,10 @@ path = "{self.repos['beta']}"
         self.assertNotEqual(self.cli('workspace','context').returncode,0)
 
     def test_parameter_wins_over_session_member_and_workspace(self):
-        result=self.cli("run","--workspace","fixture","--member","alpha","--","pwd",
+        result=self.cli("run","--workspace","fixture","--member","alpha","--",sys.executable,"-c","import os; print(os.getcwd())",
                         extra_env={"GEWUYOU_WORKSPACE":"wrong","GEWUYOU_MEMBER":"beta"})
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout.strip(),str(self.repos["alpha"]))
+        self.assertEqual(Path(result.stdout.strip()).resolve(),self.repos["alpha"].resolve())
 
     def test_invalid_session_selection_does_not_fall_back(self):
         result=self.cli("workspace","context",extra_env={"GEWUYOU_WORKSPACE":"wrong"})
@@ -163,9 +165,9 @@ path = "{self.repos['beta']}"
 
     def test_missing_member_and_duplicate_checkout_fail(self):
         original=self.config.read_text()
-        self.config.write_text(original.replace(str(self.repos["beta"]),str(self.root/"absent")))
+        self.config.write_text(original.replace(self.repos["beta"].as_posix(),(self.root/"absent").as_posix()))
         self.assertNotEqual(self.cli("workspace","context").returncode,0)
-        self.config.write_text(original.replace(str(self.repos["beta"]),str(self.repos["alpha"])))
+        self.config.write_text(original.replace(self.repos["beta"].as_posix(),self.repos["alpha"].as_posix()))
         self.assertNotEqual(self.cli("workspace","context").returncode,0)
 
     def test_nested_skill_in_adapter_rejected(self):
@@ -185,12 +187,12 @@ path = "{self.repos['beta']}"
     def test_harness_and_adapter_cannot_be_members(self):
         original=self.config.read_text()
         for value in (workspace.ROOT,self.adapter):
-            self.config.write_text(original.replace(str(self.repos["alpha"]),str(value)))
+            self.config.write_text(original.replace(self.repos["alpha"].as_posix(),Path(value).as_posix()))
             self.assertNotEqual(self.cli("workspace","context").returncode,0)
 
     def test_relative_bindings_are_relative_to_config_not_process_cwd(self):
-        self.config.write_text(self.config.read_text().replace(str(self.adapter),"adapter")
-                              .replace(str(self.repos["alpha"]),"alpha").replace(str(self.repos["beta"]),"beta"))
+        self.config.write_text(self.config.read_text().replace(self.adapter.as_posix(),"adapter")
+                              .replace(self.repos["alpha"].as_posix(),"alpha").replace(self.repos["beta"].as_posix(),"beta"))
         self.assertEqual(self.cli("workspace","context").returncode,0)
 
     def test_required_files_and_workflow_capabilities_fail_closed(self):

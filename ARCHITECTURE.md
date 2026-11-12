@@ -16,6 +16,15 @@ Capability effects describe commands; they are not authorization or a sandbox.
 Product variation is a generic parameter or a member responsibility. Runtime
 state belongs in ignored local directories; credentials never enter reports.
 
+## Platform adapter
+
+[`scripts/platform_support.py`](scripts/platform_support.py) owns operating-system
+differences: advisory file locks (POSIX `flock`, Windows `LockFileEx`), atomic
+replacement while readers hold a file, UTF-8 text mode for entry scripts and the
+`python3` availability probe. Other helpers import it instead of `fcntl` or
+platform checks, so Linux, WSL, macOS and native Windows share one behavior.
+Files a helper writes into a repository use UTF-8 and LF line endings.
+
 ## Repository hosting
 
 [`scripts/hosting.py`](scripts/hosting.py) resolves hosting identity and exposes
