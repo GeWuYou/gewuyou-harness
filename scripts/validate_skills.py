@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 AUTHORING = 'docs/skill-authoring.md'
-EXPLICIT_PROTOCOLS = {f'gewuyou-multi-agent-{mode}' for mode in ('loop', 'task', 'batch')}
+EXPLICIT_PROTOCOLS = {f'gewuyou-multi-agent-{mode}' for mode in ('loop', 'task', 'batch')} | {'gewuyou-team-lead'}
 INVOCATION = re.compile(r'\$(gewuyou-[a-z0-9-]+)')
 
 
