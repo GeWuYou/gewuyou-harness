@@ -232,17 +232,20 @@ class HeadSubjectTests(unittest.TestCase):
         import subprocess
         import tempfile
         with tempfile.TemporaryDirectory() as temp:
-            def git(*args: str) -> None:
+            def git(*args: str, at: int = 0) -> None:
+                stamp = f"{1_700_000_000 + at} +0000"
                 subprocess.run(["git", "-C", temp, "-c", "user.name=F", "-c", "user.email=f@example.invalid",
-                                "-c", "core.autocrlf=false", *args], check=True, capture_output=True)
+                                "-c", "core.autocrlf=false", *args], check=True, capture_output=True,
+                               env={**os.environ, "GIT_AUTHOR_DATE": stamp, "GIT_COMMITTER_DATE": stamp})
             git("init", "-q", "-b", "main")
-            git("commit", "-q", "--allow-empty", "-m", "base")
+            git("commit", "-q", "--allow-empty", "-m", "base", at=0)
             git("checkout", "-q", "-b", "task")
-            git("commit", "-q", "--allow-empty", "-m", "feat: task change")
+            git("commit", "-q", "--allow-empty", "-m", "feat: task change", at=10)
             git("checkout", "-q", "main")
-            git("commit", "-q", "--allow-empty", "-m", "other work")
+            # The base gains a newer commit than the task's own before it is merged back in.
+            git("commit", "-q", "--allow-empty", "-m", "other work", at=20)
             git("checkout", "-q", "task")
-            git("merge", "-q", "--no-edit", "main")
+            git("merge", "-q", "--no-edit", "main", at=30)
             previous = os.getcwd()
             os.chdir(temp)
             try:

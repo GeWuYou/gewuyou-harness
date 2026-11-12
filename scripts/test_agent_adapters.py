@@ -186,6 +186,38 @@ class HookTests(unittest.TestCase):
         self.assertIn('board outranks conversation memory', context)
         self.assertNotIn('manager board:', other)
 
+    def test_each_lead_session_gets_its_boards_product_from_one_harness(self):
+        import board
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            targets = ['default_workspace = "alpha"']
+            for product in ('alpha', 'beta'):
+                adapter, member = root / f'{product}-adapter', root / f'{product}-app'
+                for path in (adapter, member):
+                    path.mkdir()
+                    subprocess.run(['git', 'init', '-q', str(path)], check=True)
+                (member / 'AGENTS.md').write_text('rules', encoding='utf-8')
+                (adapter / 'workspace.toml').write_text(
+                    f'[workspace]\nid = "{product}"\nschema = 1\ndefault_member = "app"\n\n'
+                    '[members.app]\nrole = "app"\nrequired_files = ["AGENTS.md"]\n', encoding='utf-8')
+                targets += [f'[workspaces.{product}]', f'adapter = "{adapter.as_posix()}"',
+                            f'[workspaces.{product}.members.app]', f'path = "{member.as_posix()}"']
+            config = root / 'targets.toml'
+            config.write_text('\n'.join(targets) + '\n', encoding='utf-8')
+            boards_dir = root / 'boards'
+            with patch.dict(os.environ, {'GEWUYOU_BOARDS_DIR': str(boards_dir), 'GEWUYOU_TARGETS_FILE': str(config)}):
+                os.environ.pop('GEWUYOU_WORKSPACE', None)
+                lead = board.Board('beta-direction')
+                board.init(lead, 'beta work', 'beta')
+                board.bind(lead, 'claude', 's-beta')
+                beta = agent_adapters.session_context({'session_id': 's-beta', 'source': 'startup'})
+                other = agent_adapters.session_context({'session_id': 's-plain', 'source': 'startup'})
+        self.assertIn('from board `beta-direction` product `beta`', beta)
+        self.assertIn('"workspace": "beta"', beta)
+        self.assertIn('pass `--workspace beta` to every harness command', beta)
+        self.assertIn('from local default selection', other)
+        self.assertIn('"workspace": "alpha"', other)
+
 
 if __name__ == '__main__':
     unittest.main()
