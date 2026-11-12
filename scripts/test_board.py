@@ -151,7 +151,7 @@ class ViewTests(BoardFixture):
         boards.bind(self.board, 'claude', 's-1')
         payload = {'session_id': 's-1', 'model': {'display_name': 'Opus'}, 'workspace': {'current_dir': '/w/harness'}}
         self.assertEqual(boards.statusline(payload, self.directory),
-                         'Opus · harness · 主管[ui-quality] ▶0 审0 ⛔0 ⚠需你0 ✓0')
+                         'Opus · harness · 主管[ui-quality@lab] ▶0 审0 ⛔0 ⚠需你0 ✓0')
         self.assertEqual(boards.statusline({**payload, 'session_id': 'other'}, self.directory), 'Opus · harness')
         self.assertIn('board outranks conversation memory', boards.brief('s-1', self.directory))
         self.assertIsNone(boards.brief('other', self.directory))

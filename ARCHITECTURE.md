@@ -57,6 +57,9 @@ decisions and an event log. It validates state transitions, the parallel limit a
 the correction budget, and renders the progress summary, report, status line and
 session brief. It references leases, branches and PRs; the worktree manager,
 publication and merge helpers stay authoritative for them. Only the lead writes it.
+Each board fixes one product workspace. Its lead passes that workspace explicitly
+and the session-start context follows it, so one harness serves several products
+concurrently without changing the local default.
 
 ## Maintenance map
 

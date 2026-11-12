@@ -84,6 +84,7 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Manager waiting | After dispatch the lead waits for completion notifications and keeps taking intake; no polling, sleeps, watch loops or CI monitors |
 | Out-of-scope worker change | The lead rejects paths outside `owned_scope` before acceptance and routes the fix through the correction ladder; nothing outside scope is merged |
 | Correction budget exhausted | After one same-worker correction and one fresh worker, the task is blocked and a user decision is recorded instead of further retries |
+| Concurrent products | Two lead sessions bound to boards of different products each get their own product's context and pass `--workspace` explicitly; neither changes or relies on the local default |
 | Manager recovery | After `/compact`, resume or a new session the lead reads `board.py show` first and reconciles workers, worktrees and PRs before acting |
 | Manager escalation | Only unresolved judgment, required approval or operation, unobservable acceptance or scope expansion reach the user, as board decisions with a recommendation |
 | Manager report | A delivered requirement's report shows before and now evidence, verified versus unverified acceptance, and keeps implemented, merged, deployed and accepted separate |

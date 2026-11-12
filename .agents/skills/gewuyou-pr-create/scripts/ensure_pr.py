@@ -102,8 +102,10 @@ def get_upstream_branch(branch: str) -> tuple[str, str]:
 
 
 def get_head_subject() -> str:
-    # A base-update merge on top of the task commits does not describe the change.
-    return run_command(["git", "log", "-1", "--no-merges", "--pretty=%s"]) or run_command(["git", "log", "-1", "--pretty=%s"])
+    # A base-update merge on top of the task commits does not describe the change; follow the
+    # branch's own first-parent line so newer commits merged in from the base are not chosen.
+    return (run_command(["git", "log", "-1", "--first-parent", "--no-merges", "--pretty=%s"])
+            or run_command(["git", "log", "-1", "--pretty=%s"]))
 
 
 def choose_base_branch(base_override: str | None, existing_base: str | None = None) -> str:
