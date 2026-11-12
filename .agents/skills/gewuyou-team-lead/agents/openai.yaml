@@ -1,0 +1,7 @@
+interface:
+  display_name: "Gewuyou · 会话主管"
+  short_description: "显式开启主管模式：建台账拆分需求，派发子代理，审查交付并汇报前后对比"
+  default_prompt: "使用 $gewuyou-team-lead 以主管模式接手本会话方向：建立台账、拆分我的需求并派发子代理，交付后汇报之前与现在。"
+
+policy:
+  allow_implicit_invocation: false

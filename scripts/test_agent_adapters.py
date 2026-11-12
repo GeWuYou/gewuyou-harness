@@ -81,6 +81,23 @@ class ProjectionTests(AdapterFixture):
     def test_repository_adapter_output_is_current(self):
         self.assertEqual(agent_adapters.check(agent_adapters.ROOT), [])
 
+    def test_claude_roles_wrap_canonical_briefs_with_client_limits(self):
+        agent_adapters.sync(self.root, ['claude'])
+        self.assertFalse((self.root / '.claude/agents').exists())
+        references = self.root / '.agents/skills/gewuyou-team-lead/references'
+        references.mkdir(parents=True)
+        for brief in ('worker-brief.md', 'reviewer-brief.md'):
+            (references / brief).write_text('# Brief\n', encoding='utf-8')
+        agent_adapters.sync(self.root, ['claude'])
+        worker = (self.root / '.claude/agents/gewuyou-worker.md').read_text(encoding='utf-8')
+        reviewer = (self.root / '.claude/agents/gewuyou-reviewer.md').read_text(encoding='utf-8')
+        self.assertEqual(yaml.safe_load(worker.split('---\n')[1])['disallowedTools'], 'Agent')
+        self.assertIn('Edit', yaml.safe_load(reviewer.split('---\n')[1])['disallowedTools'])
+        self.assertIn('.agents/skills/gewuyou-team-lead/references/worker-brief.md', worker)
+        (references / 'reviewer-brief.md').unlink()
+        self.assertIn('.claude/agents/gewuyou-reviewer.md: orphan claude adapter output; run '
+                      '`python3 scripts/agent_adapters.py sync`', agent_adapters.check(self.root))
+
 
 class SetupTests(AdapterFixture):
     def test_setup_merges_managed_keys_and_is_idempotent(self):
@@ -100,6 +117,12 @@ class SetupTests(AdapterFixture):
         commands = [hook['command'] for entry in data['hooks']['SessionStart'] for hook in entry['hooks']]
         self.assertEqual(commands[0], 'mine')
         self.assertEqual(sum('agent_adapters.py' in c and 'hook session-start' in c for c in commands), 1)
+        self.assertTrue(data['statusLine']['command'].endswith('board.py" statusline'))
+
+    def test_existing_status_line_is_preserved(self):
+        custom = {'type': 'command', 'command': 'my-status'}
+        merged = agent_adapters.claude_settings(self.root, {'statusLine': custom})
+        self.assertEqual(merged['statusLine'], custom)
 
     def test_dry_run_writes_nothing(self):
         agent_adapters.setup(self.root, 'claude', dry_run=True)
@@ -127,6 +150,20 @@ class HookTests(unittest.TestCase):
         self.assertIn('session_id: s-1 (source: compact)', output['additionalContext'])
         self.assertIn('workspace context unavailable', output['additionalContext'])
         self.assertLess(len(output['additionalContext']), 8000)
+
+    def test_bound_manager_board_is_appended_after_compaction(self):
+        import board
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {'GEWUYOU_BOARDS_DIR': temp,
+                                         'GEWUYOU_TARGETS_FILE': str(Path(temp) / 'absent.toml')}):
+                lead = board.Board('ui-quality')
+                board.init(lead, '前端体验优化')
+                board.bind(lead, 'claude', 's-9')
+                context = agent_adapters.session_context({'session_id': 's-9', 'source': 'compact'})
+                other = agent_adapters.session_context({'session_id': 's-0', 'source': 'startup'})
+        self.assertIn('manager board:', context)
+        self.assertIn('board outranks conversation memory', context)
+        self.assertNotIn('manager board:', other)
 
 
 if __name__ == '__main__':

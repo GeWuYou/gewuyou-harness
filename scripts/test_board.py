@@ -1,0 +1,171 @@
+"""Manager board state machine, budgets, scope conflicts, reports and session views."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import board as boards
+from board import Board, BoardError
+
+
+class BoardFixture(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.board = Board('ui-quality', self.directory)
+        boards.init(self.board, '前端体验优化', 'lab', ['web'], max_parallel=2)
+        self.requirement = boards.add_item(self.board, 'requirement', {
+            'title': '分页错乱', 'kind': 'bug', 'source': '修复翻页后重复的数据',
+            'acceptance': [{'what': '翻页不重复', 'how': '预览中对比第 2 页 ID'}],
+            'before': {'sha': 'abc123', 'summary': '第 2 页重复第 1 页末尾', 'evidence': ['before.png']}})
+
+    def task(self, objective='修正游标', scope=('src/devices/',), **extra):
+        item, conflicts = boards.add_task(self.board, 'R1', {'objective': objective, 'member': 'web',
+                                                              'owned_scope': list(scope), **extra})
+        return item, conflicts
+
+    def advance(self, task_id, *statuses):
+        for status in statuses:
+            boards.move(self.board, task_id, status)
+
+
+class StateMachineTests(BoardFixture):
+    def test_ids_defaults_and_events_are_recorded(self):
+        item, _ = self.task()
+        self.assertEqual((self.requirement['id'], item['id']), ('R1', 'R1.T1'))
+        self.assertEqual(self.requirement['acceptance'][0],
+                         {'what': '翻页不重复', 'how': '预览中对比第 2 页 ID', 'id': 'A1', 'by': 'agent',
+                          'passes': None, 'evidence': None})
+        data = self.board.read()
+        self.assertEqual(data['revision'], 2)
+        self.assertEqual([e['action'] for e in data['events']], ['init', 'add-requirement', 'add-task'])
+
+    def test_illegal_transition_is_refused_without_writing(self):
+        item, _ = self.task()
+        revision = self.board.read()['revision']
+        with self.assertRaisesRegex(BoardError, 'pending -> running is not allowed'):
+            boards.move(self.board, item['id'], 'running')
+        self.assertEqual(self.board.read()['revision'], revision)
+
+    def test_dependencies_gate_dispatch(self):
+        first, _ = self.task()
+        second, _ = self.task('接入列表', ('src/pages/',), depends_on=[first['id']])
+        boards.move(self.board, second['id'], 'ready')
+        with self.assertRaisesRegex(BoardError, 'waits for'):
+            boards.move(self.board, second['id'], 'running')
+        self.advance(first['id'], 'ready', 'running', 'review', 'accepted')
+        boards.move(self.board, second['id'], 'running')
+
+    def test_parallel_limit_counts_running_and_correcting(self):
+        tasks = [self.task(f'任务 {n}', (f'src/area{n}/',))[0] for n in range(3)]
+        for item in tasks:
+            boards.move(self.board, item['id'], 'ready')
+        self.advance(tasks[0]['id'], 'running', 'review', 'correcting')
+        boards.move(self.board, tasks[1]['id'], 'running')
+        with self.assertRaisesRegex(BoardError, 'max_parallel 2'):
+            boards.move(self.board, tasks[2]['id'], 'running')
+
+    def test_correction_budget_forces_escalation(self):
+        item, _ = self.task()
+        self.advance(item['id'], 'ready', 'running', 'review', 'correcting', 'review', 'correcting', 'review')
+        with self.assertRaisesRegex(BoardError, 'correction budget'):
+            boards.move(self.board, item['id'], 'correcting')
+        boards.move(self.board, item['id'], 'blocked')
+
+    def test_delivery_requires_closed_tasks_and_after_evidence(self):
+        item, _ = self.task()
+        for status in ('planned', 'in_progress', 'verifying'):
+            boards.move(self.board, 'R1', status)
+        with self.assertRaisesRegex(BoardError, 'open tasks'):
+            boards.move(self.board, 'R1', 'delivered')
+        self.advance(item['id'], 'ready', 'running', 'review', 'accepted', 'done')
+        with self.assertRaisesRegex(BoardError, 'after evidence'):
+            boards.move(self.board, 'R1', 'delivered')
+        boards.update(self.board, 'R1', {'after': {'summary': '不再重复', 'pr': '#7'}})
+        boards.move(self.board, 'R1', 'delivered')
+        with self.assertRaisesRegex(BoardError, 'generated report'):
+            boards.move(self.board, 'R1', 'reported')
+        boards.report(self.board, 'R1')
+        boards.move(self.board, 'R1', 'reported')
+
+    def test_unknown_fields_and_ids_are_rejected(self):
+        with self.assertRaisesRegex(BoardError, 'unknown task fields'):
+            self.task(owner='me')
+        with self.assertRaisesRegex(BoardError, 'unknown id'):
+            boards.move(self.board, 'R9', 'planned')
+        with self.assertRaisesRegex(BoardError, 'board id'):
+            Board('Bad Id', self.directory)
+
+
+class OwnershipTests(BoardFixture):
+    def test_rebinding_requires_explicit_takeover(self):
+        boards.bind(self.board, 'claude', 's-1')
+        boards.bind(self.board, 'claude', 's-1')
+        with self.assertRaisesRegex(BoardError, 'takeover'):
+            boards.bind(self.board, 'codex', 't-2')
+        self.assertEqual(boards.bind(self.board, 'codex', 't-2', takeover=True)['session_id'], 't-2')
+
+    def test_overlapping_scope_is_reported_across_boards_for_the_same_member(self):
+        self.task(scope=('src/devices/',))
+        other = Board('perf', self.directory)
+        boards.init(other, '性能')
+        boards.add_item(other, 'requirement', {'title': '列表性能'})
+        _, conflicts = boards.add_task(other, 'R1', {'objective': '缓存', 'member': 'web',
+                                                     'owned_scope': ['src/devices/list.ts']})
+        self.assertEqual(conflicts, ['ui-quality:R1.T1'])
+        _, separate = boards.add_task(other, 'R1', {'objective': '后端', 'member': 'api',
+                                                    'owned_scope': ['src/devices/']})
+        self.assertEqual(separate, [])
+
+
+class ViewTests(BoardFixture):
+    def test_show_puts_open_decisions_first(self):
+        item, _ = self.task()
+        self.advance(item['id'], 'ready', 'running')
+        boards.add_item(self.board, 'decision', {'question': '游标还是页码？', 'blocking': [item['id']]})
+        lines = boards.show(self.board.read()).splitlines()
+        self.assertTrue(lines[2].startswith('需要你决定'))
+        self.assertIn('D1 游标还是页码？（阻塞 R1.T1）', lines[3])
+        self.assertTrue(any(line.startswith('进行中') for line in lines[4:]))
+        boards.decide(self.board, 'D1', '游标')
+        self.assertNotIn('需要你决定：', boards.show(self.board.read()))
+
+    def test_report_separates_before_after_and_unverified(self):
+        item, _ = self.task()
+        boards.update(self.board, item['id'], {'pr': '#7', 'commits': ['def456']})
+        boards.update(self.board, 'R1', {'after': {'summary': '第 2 页正确', 'merge_sha': 'fed789'}})
+        text = boards.report(self.board, 'R1')
+        before, after = text.index('## 之前'), text.index('## 现在')
+        self.assertLess(before, after)
+        self.assertIn('第 2 页重复第 1 页末尾', text[before:after])
+        self.assertIn('merge_sha: fed789', text[after:])
+        self.assertIn('A1 翻页不重复（agent，passes=None）', text)
+        self.assertIn('PR #7', text)
+        self.assertTrue(Path(self.board.read()['requirements'][0]['report']['path']).is_file())
+
+    def test_statusline_and_brief_follow_the_bound_session(self):
+        boards.bind(self.board, 'claude', 's-1')
+        payload = {'session_id': 's-1', 'model': {'display_name': 'Opus'}, 'workspace': {'current_dir': '/w/harness'}}
+        self.assertEqual(boards.statusline(payload, self.directory),
+                         'Opus · harness · 主管[ui-quality] ▶0 审0 ⛔0 ⚠需你0 ✓0')
+        self.assertEqual(boards.statusline({**payload, 'session_id': 'other'}, self.directory), 'Opus · harness')
+        self.assertIn('board outranks conversation memory', boards.brief('s-1', self.directory))
+        self.assertIsNone(boards.brief('other', self.directory))
+
+    def test_cli_reports_blocked_operations_as_json(self):
+        env = {**os.environ, 'GEWUYOU_BOARDS_DIR': str(self.directory)}
+        script = str(Path(boards.__file__))
+        result = subprocess.run([sys.executable, script, 'move', 'ui-quality', 'R1', 'reported'],
+                                capture_output=True, encoding='utf-8', env=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)['status'], 'blocked')
+        listed = subprocess.run([sys.executable, script, 'list'], capture_output=True, encoding='utf-8', env=env)
+        self.assertIn('ui-quality: 前端体验优化', listed.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()
