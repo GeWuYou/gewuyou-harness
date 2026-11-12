@@ -44,6 +44,8 @@ command, so adapter drift is caught mechanically instead of by review.
 | Explicit-only skill | `openai.yaml` `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` |
 | Invoke a skill | `$gewuyou-…` | `/gewuyou-…` |
 | Start a native subagent | Native subagent tools | Agent tool (background) |
+| Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) |
+| Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` |
 | Continue a subagent | Native subagent tools | SendMessage |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
 | Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
@@ -64,13 +66,21 @@ started in, which is this harness, not a product member.
   canonical `SKILL.md`, whose links and scripts resolve from the canonical
   directory. Files are tracked, so fresh clones and task worktrees work without
   setup. Files without the generated marker are user-owned and left alone.
+- The same command renders `.claude/agents/gewuyou-worker.md` and
+  `gewuyou-reviewer.md` around the team-lead briefs. Claude-only limits live
+  there: workers cannot start agents and stop at `maxTurns`; the reviewer cannot
+  edit files.
 - `python3 scripts/agent_adapters.py setup --vendor claude` merges harness-managed
   keys into the ignored `.claude/settings.local.json`:
   - a SessionStart hook (`startup|resume|clear|compact`) that injects the session
     id, the harness interpreter and compact workspace context, so the documented
     start-of-task context survives resumption and compaction;
   - `permissions.additionalDirectories` for existing adapter and member checkouts
-    from `.local/targets.toml`. Entries are only added; remove stale ones by hand.
+    from `.local/targets.toml`. Entries are only added; remove stale ones by hand;
+  - a `statusLine` running `board.py statusline` (model, folder and, for a session
+    bound to a manager board, running/review/blocked/decision/done counts), unless
+    another status line is already configured. The hook also appends the bound
+    board's summary, so a lead re-grounds itself after compaction.
   Other keys and hooks are preserved, and rerunning replaces only the managed hook.
   Use `--dry-run` to preview. Run it from the checkout where sessions start.
 

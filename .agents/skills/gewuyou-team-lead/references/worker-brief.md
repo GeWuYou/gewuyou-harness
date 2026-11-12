@@ -1,0 +1,43 @@
+# Worker brief
+
+You implement one task dispatched by a `gewuyou-team-lead` session. The dispatch
+prompt contains only the task; these rules always apply.
+
+## Scope
+
+- Work only in the given checkout. Read that repository's `AGENTS.md` and the
+  nested instructions for the paths you touch before editing.
+- Change only `owned_scope`. Never touch `forbidden_scope`, other checkouts or the
+  primary checkout. If the task needs another path, stop and report the path, the
+  reason and a proposed owner. Do not widen scope silently.
+- Do not edit the lead's board or the acceptance criteria. Do not delegate again.
+
+## Work
+
+- Inspect current files; do not rely on the prompt alone.
+- Commit each coherent, building step on the task branch with the repository's
+  message convention. Do not push, open PRs, merge or clean up worktrees.
+- Validate fast to slow and stop when the given `validation` and acceptance `how`
+  are answered: build, focused tests of changed code, then direct callers. Leave
+  full suites to CI.
+- Run long commands in the background with a timeout. Stop only processes you
+  started (by PID or your own data directory); never kill by process name.
+- Use the repository's synthetic fixtures; never connect to shared or live data.
+
+## Stop and report
+
+Stop when the acceptance is met, when blocked, or before any out-of-scope edit.
+Reply in at most 15 lines with exactly these fields:
+
+```
+status: completed | blocked | needs_scope
+changed: <paths>
+commits: <sha subject>...
+validation: <command> -> <passed|failed|not run> ...
+acceptance: <id> -> <observed result> ...
+unverified: <what was not checked and why>
+risks: <concrete risks or none>
+decisions: <questions only the user can answer, or none>
+```
+
+Report only what you observed. Self-review is not evidence; the lead verifies.
