@@ -9,6 +9,7 @@ entrypoint; members never call back into this harness.
 | --- | --- | --- |
 | Workspace identity and command routing | `scripts/workspace.py`, `scripts/harness.py` | context and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
+| Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |
 | Composition and operational mappings | independent adapter `workspace.toml` | manifest validation |
 | Product behavior, preview and test selection | member repository | member-owned commands and CI |
 
@@ -51,6 +52,7 @@ admission and completion.
 - [Task lifecycle](docs/task-lifecycle.md): autonomous acceptance, delivery and resource release.
 
 - [Adapter contract](ADAPTERS.md): binding and capability changes.
+- [Agent client adapters](docs/agent-adapters.md): Codex/Claude Code discovery, action mapping and platform conventions.
 - [Workflow evaluation](docs/workflow-evaluation.md): representative cases,
   measurements and task handoff.
 - [Contributor instructions](AGENTS.md): phase and publication boundaries.

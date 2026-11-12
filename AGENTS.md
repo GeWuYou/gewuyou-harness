@@ -1,7 +1,8 @@
 # Gewuyou harness
 
-Use [the architecture map](ARCHITECTURE.md) for ownership and
-[workflow evaluation](docs/workflow-evaluation.md) for maintenance evidence.
+Use [the architecture map](ARCHITECTURE.md) for ownership,
+[workflow evaluation](docs/workflow-evaluation.md) for maintenance evidence and
+[agent adapters](docs/agent-adapters.md) for client-specific tool mappings.
 
 When adding, adopting, renaming or changing a skill, follow
 [skill authoring](docs/skill-authoring.md) and update the

@@ -117,7 +117,7 @@ def validate_manifest(adapter):
                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
             raise ValueError("invalid default base branch")
     # Structural guard only; prose semantics still require review.
-    forbidden = {"AGENTS.md","SKILL.md",".agents",".codex","skills"}
+    forbidden = {"AGENTS.md","CLAUDE.md","SKILL.md",".agents",".codex",".claude","skills"}
     for path in adapter.rglob("*"):
         parts = path.relative_to(adapter).parts
         if any(part in {".git",".local"} for part in parts):

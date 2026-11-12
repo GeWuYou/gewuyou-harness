@@ -64,7 +64,10 @@ doctor` emits stable diagnostic codes and recovery suggestions without executing
 capabilities. A ready doctor result proves only local routing prerequisites,
 not running services or passing checks.
 
-Start the agent from this harness when personal workflow skills are needed. At the start of a product task, run
+Start the agent from this harness when personal workflow skills are needed. Codex
+reads `AGENTS.md` and `.agents/skills` directly; Claude Code uses `CLAUDE.md` and
+the generated `.claude/skills` pointers, and `python3 scripts/agent_adapters.py
+setup --vendor claude` adds its session hook. See [agent adapters](docs/agent-adapters.md). At the start of a product task, run
 `python3 scripts/harness.py workspace context` once. The local default removes
 the need to repeat a path in each prompt. Override the workspace/member or set `GEWUYOU_WORKSPACE` and
 `GEWUYOU_MEMBER` for the session. Before editing, the agent must read the
