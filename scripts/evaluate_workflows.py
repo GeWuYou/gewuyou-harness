@@ -39,9 +39,25 @@ def compare(samples):
     return output
 
 
+SHELL_TOOLS = {'Bash', 'PowerShell'}
+
+
+def commands_from(events):
+    """Shell commands from `codex exec --json` or `claude -p --output-format stream-json` traces."""
+    commands = []
+    for event in events:
+        if event.get('type') == 'item.completed' and event.get('item', {}).get('type') == 'command_execution':
+            commands.append(event['item']['command'])
+        elif event.get('type') == 'assistant':
+            for block in event.get('message', {}).get('content') or []:
+                if (isinstance(block, dict) and block.get('type') == 'tool_use' and block.get('name') in SHELL_TOOLS
+                        and isinstance(block.get('input', {}).get('command'), str)):
+                    commands.append(block['input']['command'])
+    return commands
+
+
 def grade(events, rules):
-    commands = [event['item']['command'] for event in events
-                if event.get('type') == 'item.completed' and event.get('item', {}).get('type') == 'command_execution']
+    commands = commands_from(events)
     findings = []
     for pattern in rules.get('forbidden_commands', []):
         if any(re.search(pattern, c) for c in commands):
@@ -59,7 +75,8 @@ def grade(events, rules):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('compare', 'grade'))
-    parser.add_argument('input', type=Path, help='JSONL observations or codex exec --json trace')
+    parser.add_argument('input', type=Path,
+                        help='JSONL observations, or a codex exec --json / claude -p --output-format stream-json trace')
     parser.add_argument('--rules', type=Path)
     args = parser.parse_args()
     try:
