@@ -23,7 +23,7 @@ def validate(root=ROOT):
     findings = []
 
     def report(path, message):
-        findings.append(f'{path.relative_to(root)}: {message}; see {AUTHORING}')
+        findings.append(f'{path.relative_to(root).as_posix()}: {message}; see {AUTHORING}')
 
     def read(path):
         try:
@@ -121,6 +121,8 @@ def validate(root=ROOT):
     return findings
 
 if __name__ == '__main__':
+    from platform_support import utf8_entry
+    utf8_entry()
     findings = validate()
     if findings:
         raise SystemExit('\n'.join(findings))

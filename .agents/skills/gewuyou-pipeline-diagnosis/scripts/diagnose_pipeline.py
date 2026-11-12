@@ -158,7 +158,7 @@ def repair_workflow(path: Path, *, write: bool = True) -> list[dict[str, str]]:
     replacements: dict[int, str] = {}
     insertions: dict[int, list[str]] = {}
     changes: list[dict[str, str]] = []
-    relative_path = str(path.relative_to(path.parents[2]))
+    relative_path = path.relative_to(path.parents[2]).as_posix()
 
     for start, end in step_ranges(lines):
         run_indices = property_lines(lines, start, end, "run")
@@ -451,4 +451,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    from platform_support import utf8_entry
+    utf8_entry()
     raise SystemExit(main())

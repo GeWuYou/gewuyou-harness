@@ -1,4 +1,5 @@
 import json
+import sys
 import unittest
 from unittest.mock import patch
 import test_adapter_runtime as fixtures
@@ -13,11 +14,14 @@ class DiagnosticTests(unittest.TestCase):
         data = json.loads(result.stdout)
         self.assertEqual(data['status'], 'ready')
         self.assertTrue(any(f['code'] == 'RUNTIME_NOT_PROBED' for f in data['findings']))
+        interpreter = [f for f in data['findings'] if f['code'] == 'HARNESS_PYTHON']
+        self.assertEqual(len(interpreter), 1)
+        self.assertIn(interpreter[0]['status'], {'ok', 'unavailable'})
         self.assertFalse((self.repos['alpha'] / 'ran').exists())
 
     def test_doctor_reports_missing_tool(self):
         path = self.adapter / 'workspace.toml'
-        path.write_text(self.manifest.replace('"python3"', '"certainly-missing-harness-tool"'))
+        path.write_text(self.manifest.replace(json.dumps(sys.executable), '"certainly-missing-harness-tool"'))
         result = self.cli('workspace', 'doctor')
         self.assertEqual(result.returncode, 2)
         self.assertIn('EXECUTABLE_MISSING', result.stdout)

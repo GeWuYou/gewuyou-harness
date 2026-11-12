@@ -7,7 +7,6 @@ import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-import fcntl
 import json
 import os
 import re
@@ -18,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
 import task_state
+from platform_support import file_lock, utf8_entry
 from hosting import Blocked
 
 
@@ -383,13 +383,8 @@ def print_status(root: Path, as_json: bool, doctor: bool = False) -> None:
 
 @contextmanager
 def manager_lock(root: Path):
-    lock_path = git_common_dir(root) / lock_file_name()
-    with lock_path.open("w", encoding="utf-8") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+    with file_lock(git_common_dir(root) / lock_file_name()):
+        yield
 
 
 def fetch(root: Path) -> None:
@@ -664,7 +659,8 @@ def runtime_cleanup(target, lease, runtime_checkout=None):
         except ValueError as error:
             raise WorktreeManagerError(f'Runtime {action} returned no valid report; preserve lease') from error
         if (report.get('schema') != 1 or not isinstance(report.get('instance'), str) or not report['instance']
-                or report.get('checkout') != str(target) or report.get('task') != lease['lease_id']):
+                or not isinstance(report.get('checkout'), str) or Path(report['checkout']) != Path(target)
+                or report.get('task') != lease['lease_id']):
             raise WorktreeManagerError('Runtime identity does not match task lease')
         if result.returncode and not (action == 'status' and report.get('status') in ('failed', 'unhealthy', 'cleanup_failed')):
             raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs')
@@ -1180,4 +1176,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_entry()
     raise SystemExit(main())

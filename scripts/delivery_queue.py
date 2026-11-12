@@ -5,7 +5,6 @@ import argparse
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, UTC
-import fcntl
 import hashlib
 import json
 import os
@@ -20,6 +19,7 @@ from hosting import Blocked, for_repository, add_arguments, configure_arguments
 from task_state import atomic_json, common, current, read
 from workspace import load_workspace, member_for, select_checkout, resolve_harness_checkout
 import merge_pr
+from platform_support import file_lock, utf8_entry
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 2
@@ -165,8 +165,7 @@ class Store:
     @contextmanager
     def lock(self):
         self.directory.mkdir(parents=True, exist_ok=True)
-        with (self.directory / "queues.lock").open("a") as stream:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        with file_lock(self.directory / "queues.lock"):
             yield
 
     def get(self):
@@ -724,4 +723,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    utf8_entry()
     raise SystemExit(main())
