@@ -65,16 +65,17 @@ class MergeBodyTests(unittest.TestCase):
 
 class DescriptionInputTests(unittest.TestCase):
     def test_load_description_file_rejects_empty_content(self) -> None:
-        with NamedTemporaryFile(mode="w", encoding="utf-8") as handle:
+        # Close before reading: Windows cannot reopen a file that is still open.
+        with NamedTemporaryFile(mode="w", encoding="utf-8", delete_on_close=False) as handle:
             handle.write(" \n")
-            handle.flush()
+            handle.close()
             with self.assertRaisesRegex(ensure_pr.PrCreateError, "empty"):
                 ensure_pr.load_description_file(handle.name)
 
     def test_load_description_file_rejects_managed_markers(self) -> None:
-        with NamedTemporaryFile(mode="w", encoding="utf-8") as handle:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", delete_on_close=False) as handle:
             handle.write(ensure_pr.DESCRIPTION_BLOCK_START)
-            handle.flush()
+            handle.close()
             with self.assertRaisesRegex(ensure_pr.PrCreateError, "managed markers"):
                 ensure_pr.load_description_file(handle.name)
 

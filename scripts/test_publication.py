@@ -254,13 +254,13 @@ class PreflightTests(unittest.TestCase):
         subprocess.run(['git', 'init', '-q', '-b', 'main', str(self.root)], check=True)
         self.git('config', 'user.name', 'Fixture')
         self.git('config', 'user.email', 'fixture@example.invalid')
-        (self.root / 'source.txt').write_text('base\n')
+        (self.root / 'source.txt').write_text('base\n', newline='\n')
         self.git('add', 'source.txt')
         self.git('commit', '-qm', 'base')
         self.git('remote', 'add', 'origin', str(self.remote))
         self.git('push', '-q', 'origin', 'main')
         self.git('checkout', '-qb', 'fix/old-topic')
-        (self.root / 'source.txt').write_text('new task\n')
+        (self.root / 'source.txt').write_text('new task\n', newline='\n')
         self.git('commit', '-qam', 'current requirement')
         self.api = SimpleNamespace(repository='team/app', prefix='/repos/team/app',
             repository_info=lambda: {'default_branch': 'main'}, pulls=lambda branch: [])
@@ -289,6 +289,7 @@ class PreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(pub.Blocked, 'Multiple'):
             pub.preflight(self.root, self.api)
 
+    @unittest.skipIf(os.name == 'nt', 'fake CLI fixture needs POSIX shebang execution')
     def test_unified_pr_dry_run_performs_only_remote_reads(self):
         # A local bare remote and fake tea ensure this test cannot publish externally.
         remote = Path(self.temp.name) / 'team/app.git'

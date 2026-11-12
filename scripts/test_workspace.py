@@ -110,18 +110,27 @@ class WorkspaceTests(unittest.TestCase):
             config.write_text(
                 'default_workspace = "fixture"\n\n'
                 '[workspaces.fixture]\n'
-                f'adapter = "{adapter}"\n'
+                f'adapter = "{adapter.as_posix()}"\n'
                 'default_member = "service"\n\n'
                 '[workspaces.fixture.members.service]\n'
-                f'path = "{service}"\n\n'
+                f'path = "{service.as_posix()}"\n\n'
                 '[workspaces.fixture.members.client]\n'
-                f'path = "{client}"\n',
+                f'path = "{client.as_posix()}"\n',
                 encoding='utf-8',
             )
             selected = workspace.load_workspace(config_path=config)
             self.assertEqual(selected.marker_prefix, 'fixture')
             self.assertEqual(workspace.member_for(selected).name, 'service')
             self.assertEqual(workspace.member_for(selected, 'client').role, 'client')
+
+    def test_missing_and_malformed_configuration_are_distinguished(self):
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / 'targets.toml'
+            with self.assertRaisesRegex(ValueError, 'missing TOML configuration.*targets.toml.example'):
+                workspace.load_workspace(config_path=config)
+            config.write_text('default_workspace = "C:\\quiet"\n', encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'invalid TOML configuration.*line 1'):
+                workspace.load_workspace(config_path=config)
 
     def test_workspace_rejects_missing_member_and_harness_targets(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -155,9 +164,9 @@ class WorkspaceTests(unittest.TestCase):
             config.write_text(
                 'default_workspace = "fixture"\n'
                 '[workspaces.fixture]\n'
-                f'adapter = "{adapter}"\n'
+                f'adapter = "{adapter.as_posix()}"\n'
                 '[workspaces.fixture.members.one]\n'
-                f'path = "{target}"\n',
+                f'path = "{target.as_posix()}"\n',
                 encoding='utf-8',
             )
             with self.assertRaisesRegex(ValueError, 'project knowledge'):
