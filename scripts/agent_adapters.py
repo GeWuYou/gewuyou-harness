@@ -13,6 +13,7 @@ docs/agent-adapters.md.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -150,11 +151,25 @@ def local_directories():
     return sorted(paths)
 
 
+def shell_command(*argv, windows=None):
+    """A command line the client can run through bash, PowerShell or cmd.
+
+    Claude Code runs hook and status-line commands through the platform shell,
+    which is PowerShell on some Windows installations. Unquoted words with
+    forward slashes parse identically in all three; a quoted executable needs
+    PowerShell's call operator, so quoting is used only when a path has spaces.
+    """
+    words = [Path(a).as_posix() if isinstance(a, Path) else str(a) for a in argv]
+    if not any(' ' in word for word in words):
+        return ' '.join(words)
+    quoted = ' '.join(f'"{word}"' if ' ' in word else word for word in words)
+    return ('& ' + quoted) if (os.name == 'nt' if windows is None else windows) else quoted
+
+
 def claude_settings(root, existing):
     """Merge harness-managed keys into `.claude/settings.local.json` content."""
     settings = json.loads(json.dumps(existing))
-    script = (root / 'scripts/agent_adapters.py').as_posix()
-    command = f'"{Path(sys.executable).as_posix()}" -X utf8 "{script}" hook session-start'
+    command = shell_command(Path(sys.executable), '-X', 'utf8', root / 'scripts/agent_adapters.py', 'hook', 'session-start')
     hooks = settings.setdefault('hooks', {})
     entries = [entry for entry in hooks.get('SessionStart', [])
                if not any('agent_adapters.py' in hook.get('command', '') for hook in entry.get('hooks', []))]
@@ -163,9 +178,8 @@ def claude_settings(root, existing):
     hooks['SessionStart'] = entries
     status = settings.get('statusLine')
     if not status or 'board.py' in str(status.get('command', '')):
-        board = (root / 'scripts/board.py').as_posix()
-        settings['statusLine'] = {'type': 'command',
-                                  'command': f'"{Path(sys.executable).as_posix()}" -X utf8 "{board}" statusline'}
+        settings['statusLine'] = {'type': 'command', 'command': shell_command(
+            Path(sys.executable), '-X', 'utf8', root / 'scripts/board.py', 'statusline')}
     permissions = settings.setdefault('permissions', {})
     permissions['additionalDirectories'] = sorted(set(permissions.get('additionalDirectories', []))
                                                   | set(local_directories()))

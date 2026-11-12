@@ -117,7 +117,28 @@ class SetupTests(AdapterFixture):
         commands = [hook['command'] for entry in data['hooks']['SessionStart'] for hook in entry['hooks']]
         self.assertEqual(commands[0], 'mine')
         self.assertEqual(sum('agent_adapters.py' in c and 'hook session-start' in c for c in commands), 1)
-        self.assertTrue(data['statusLine']['command'].endswith('board.py" statusline'))
+        self.assertRegex(data['statusLine']['command'], r'board\.py"? statusline$')
+
+    def test_commands_parse_in_bash_powershell_and_cmd(self):
+        plain = agent_adapters.shell_command(Path('D:/Py/python.exe'), '-X', 'utf8', Path('E:/h/scripts/x.py'), 'hook')
+        self.assertEqual(plain, 'D:/Py/python.exe -X utf8 E:/h/scripts/x.py hook')
+        spaced = [Path('C:/Program Files/Py/python.exe'), '-X', 'utf8', Path('E:/h/x.py')]
+        self.assertEqual(agent_adapters.shell_command(*spaced, windows=True),
+                         '& "C:/Program Files/Py/python.exe" -X utf8 E:/h/x.py')
+        self.assertEqual(agent_adapters.shell_command(*spaced, windows=False),
+                         '"C:/Program Files/Py/python.exe" -X utf8 E:/h/x.py')
+
+    def test_generated_command_runs_in_the_platform_shell(self):
+        script = self.root / 'scripts' / 'answer.py'
+        script.parent.mkdir()
+        script.write_text('print(42)\n', encoding='utf-8')
+        command = agent_adapters.shell_command(Path(sys.executable), '-X', 'utf8', script, 'hook')
+        shells = [['powershell', '-NoProfile', '-Command', command], ['cmd', '/c', command]] if os.name == 'nt' \
+            else [['sh', '-c', command]]
+        for argv in shells:
+            with self.subTest(shell=argv[0]):
+                result = subprocess.run(argv, capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.stdout.strip(), '42', result.stderr)
 
     def test_existing_status_line_is_preserved(self):
         custom = {'type': 'command', 'command': 'my-status'}

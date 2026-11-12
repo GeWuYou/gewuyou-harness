@@ -226,5 +226,30 @@ class ResultRenderingTests(unittest.TestCase):
         self.assertEqual(result["working_tree_status"], [" M AGENTS.md"])
 
 
+class HeadSubjectTests(unittest.TestCase):
+    def test_base_update_merge_does_not_become_the_title(self) -> None:
+        import os
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            def git(*args: str) -> None:
+                subprocess.run(["git", "-C", temp, "-c", "user.name=F", "-c", "user.email=f@example.invalid",
+                                "-c", "core.autocrlf=false", *args], check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("commit", "-q", "--allow-empty", "-m", "base")
+            git("checkout", "-q", "-b", "task")
+            git("commit", "-q", "--allow-empty", "-m", "feat: task change")
+            git("checkout", "-q", "main")
+            git("commit", "-q", "--allow-empty", "-m", "other work")
+            git("checkout", "-q", "task")
+            git("merge", "-q", "--no-edit", "main")
+            previous = os.getcwd()
+            os.chdir(temp)
+            try:
+                self.assertEqual(ensure_pr.get_head_subject(), "feat: task change")
+            finally:
+                os.chdir(previous)
+
+
 if __name__ == "__main__":
     unittest.main()
