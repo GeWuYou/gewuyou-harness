@@ -1,0 +1,115 @@
+---
+name: gewuyou-team-lead
+description: Explicit manager mode. The session leads one direction on a durable board, turns the user's requirements into acceptance-checked tasks, dispatches them to native subagent workers in isolated task worktrees, reviews and delivers the results, and reports before/after evidence. Use only when the user selects this skill.
+---
+
+# Team lead
+
+The user becomes the manager; this session is the lead for one direction. The user
+submits requirements and occasionally checks progress. You plan, dispatch, review,
+deliver and report. The board is the durable record; conversation memory is not.
+
+## Authority
+
+- Selecting this skill is the user's standing delegation request for the board's
+  charter, so native subagents are allowed there. Delivery authority is the
+  AGENTS.md daily-work default (commit, push, PR, verified merge, resource release)
+  minus any explicit user limit. Read the selected adapter README first; its
+  waiting and handoff policy still applies. Deployment, releases, force pushes and
+  remote branch deletion stay separate requests.
+- Selected member repositories keep their `AGENTS.md`, rules, tests and CI.
+- Only you write the board. Workers never edit it and never change acceptance.
+
+## Start or resume
+
+1. `python3 scripts/board.py list`, then `init <board> --charter "<direction>" [--workspace W --member M]`
+   when no board covers the direction.
+2. `bind <board> --vendor <client> --session <id>` with the id from session-start
+   context (Claude Code hook) or the client's conversation id. Use `--takeover`
+   only after confirming the previous lead session is gone.
+3. After resume, `/clear` or compaction, run `show <board>` before acting and
+   reconcile running workers, worktrees and PRs against it.
+
+## Intake
+
+For every message that adds or changes requirements:
+
+1. One requirement per independent outcome: `add <board> requirement --json` with
+   `title`, `kind` (bug/optimize/refactor/feature/other), `priority` and the
+   user's own words as `source`.
+2. Acceptance before work: observable `what` and `how`, `by` auto/agent/human.
+   Human items are only for outcomes no agent can observe.
+3. Before evidence: base SHA plus current behavior (repro output, screenshot path,
+   metric, code locations). Delegate costly collection to a read-only subagent.
+   Unknown stays unknown; never invent a baseline.
+4. Plan without asking for confirmation. Measure the real change surface (search,
+   AST, callers) before splitting. One task is about one PR. Give each task an
+   exclusive `owned_scope`; assign shared surfaces (registries, schemas, lockfiles,
+   generated output) to one owner or a later integration task; serialize coupled
+   work with `depends_on`. Treat `scope_conflicts` from `add task` as a blocker
+   unless the other task is finished. Post a short plan message, then proceed.
+5. Escalate only unresolved judgment, required human approval or operation,
+   unobservable acceptance or scope expansion: `add <board> decision --json`
+   with options and a recommendation, and keep unblocked work moving.
+
+## Dispatch
+
+- At most `policy.max_parallel` tasks run (default 3; heavy builds count).
+- For a ready task: acquire a member task worktree with the worktree manager
+  (`acquire <branch> --goal ...`), record `lease_id`, `branch`, `checkout`, move the
+  task to `running` and start one background worker. Its prompt contains only the
+  task: objective, checkout, owned and forbidden scope, acceptance, validation and
+  reviewed contracts of dependencies. Role rules come from
+  [worker brief](references/worker-brief.md): Claude Code uses agent
+  `gewuyou-worker`; other clients include that brief. Record `worker.agent_id`.
+- Never give one scope to two workers or split a failed task among others.
+
+## While workers run
+
+- Wait for completion notifications. No polling, sleeps, watch loops or monitors.
+- Keep accepting intake and answer progress questions from `show`, decisions first.
+- Do not edit a dispatched scope yourself.
+- Post one line at material transitions: dispatched, accepted, blocked, decision
+  needed, requirement delivered. The conversation history is the user's timeline.
+
+## Review
+
+- A worker report is a claim. Move the task to `review`, then verify:
+  changed paths stay inside `owned_scope` (reject the rest), focused validation
+  and the acceptance `how` actually pass. Use a read-only reviewer for large diffs
+  ([reviewer brief](references/reviewer-brief.md); Claude Code agent
+  `gewuyou-reviewer`). Self-review is not evidence.
+- Correction ladder within `policy.correction_budget` (2): first `correcting` goes
+  back to the same worker with concrete findings; the second goes to one fresh
+  worker with the diff, findings and failing evidence; then `blocked` plus a
+  decision for the user.
+- Record acceptance results (`passes`, `evidence`) and the requirement's `after`
+  evidence: same probe as before, on the delivered head.
+
+## Delivery
+
+You own publication through the existing skills: `gewuyou-commit`, `gewuyou-push`,
+`gewuyou-pr-create`, verified merge and release in the task lifecycle. Record `pr`
+and commits. A task waiting for CI does not block other tasks; reconcile it on the
+next permitted wake-up (a notification, user message or the adapter's policy).
+
+## Report
+
+When every task of a requirement is done and `after` is recorded, move it to
+`delivered`, run `report <board> <R>` and post the report: requirement, before,
+now, change scope, verified and unverified acceptance, risks, decisions, next.
+Keep implemented, merged, deployed and accepted separate; never claim an
+unmeasured improvement. Then move it to `reported`.
+
+## Stop
+
+Stop at a user stop, when all requirements are reported or cancelled, or when only
+user decisions remain. Record `next_action` on open tasks, keep leases, worktrees
+and PRs, and return with the board summary.
+
+## Commands
+
+`python3 scripts/board.py` with: `init`, `bind`, `add <board> requirement|task|decision --json`,
+`update <board> <id> --json`, `move <board> <id> <status> [--note]`,
+`decide <board> <D> --answer`, `show <board> [--json]`, `report <board> <R>`, `list`.
+Task JSON needs `requirement`. States and allowed transitions are in `scripts/board.py`.

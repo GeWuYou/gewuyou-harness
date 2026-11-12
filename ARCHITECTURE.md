@@ -47,6 +47,17 @@ native worker while an existing conversation retains queue ownership. Worker
 checkpoints stay local; the existing queue and member lifecycle proofs determine
 admission and completion.
 
+## Manager mode
+
+The explicit [team-lead skill](.agents/skills/gewuyou-team-lead/SKILL.md) lets one
+session lead a direction. [`scripts/board.py`](scripts/board.py) stores its board in
+the shared `.local/boards/`: requirements with acceptance and before/after
+evidence, tasks with exclusive scopes, dependencies and worker references, open
+decisions and an event log. It validates state transitions, the parallel limit and
+the correction budget, and renders the progress summary, report, status line and
+session brief. It references leases, branches and PRs; the worktree manager,
+publication and merge helpers stay authoritative for them. Only the lead writes it.
+
 ## Maintenance map
 
 - [Task lifecycle](docs/task-lifecycle.md): autonomous acceptance, delivery and resource release.

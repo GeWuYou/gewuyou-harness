@@ -33,7 +33,7 @@
   提示会成为调用上下文，不能扩大原始请求或已有操作授权。
 - 保留已有 `policy`、`dependencies` 及其他界面配置。未要求仅显式调用时沿用默认的隐式选用，
   不因低频、高级或需操作授权而自动禁用。仅显式调用使用 `policy.allow_implicit_invocation: false`。
-- 现有三个高级多 agent 协议继续仅显式调用；普通原生 subagent 协作无需加载它们。
+- 现有三个高级多 agent 协议和会话主管继续仅显式调用；普通原生 subagent 协作无需加载它们。
   协议内部工作单元在简介和速查表中标明角色，避免被误认为日常入口。
 
 最小示例（实际采用时替换为本 skill 的标识和用途）：
@@ -54,7 +54,7 @@ interface:
 速查条目使用直接指向 `../.agents/skills/<name>/SKILL.md` 的相对 Markdown 链接，
 调用示例使用完整英文标识。重命名时同时检查提示中的旧调用名和其他 skill 的引用。
 不要增加第二套技能清单、生成器或导航 skill 作为维护前置条件。唯一例外是
-[客户端适配](agent-adapters.md)的确定性投影：`.claude/skills/` 只含由规范 skill 生成的发现元数据和指向，
+[客户端适配](agent-adapters.md)的确定性投影：`.claude/skills/` 与 `.claude/agents/` 只含由规范 skill 及简报生成的发现元数据和指向，
 不复制正文；新增、删除、重命名或修改 `description`、调用策略后运行
 `python3 scripts/agent_adapters.py sync`，`check.py` 会报告漂移。客户端专有字段不写入规范 frontmatter。
 

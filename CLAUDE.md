@@ -17,3 +17,7 @@ to Claude Code; see [agent adapters](docs/agent-adapters.md).
   `workspace context` yourself as AGENTS.md requires.
 - When `python3` is unusable here, use the interpreter reported by the hook or by
   `workspace doctor` (`HARNESS_PYTHON`).
+- Manager mode (`/gewuyou-team-lead`): dispatch workers with agent
+  `gewuyou-worker` and reviews with `gewuyou-reviewer`, in the background. Lead
+  from the harness primary checkout; an EnterWorktree session confines subagent
+  shells to its worktree.

@@ -79,6 +79,14 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Revoked review policy | User instruction updates the owning policy and references and clears only its matching hold; skills add no fixed reviewer count or domain-owner gate, while effective remote protection and other blocking decisions remain enforced |
 | Queue cutover | Draft until original owner checkpoint and native timer readbacks; no two schedulers advance one task |
 | Incomplete delivery | Uncommitted, unpublished, unmerged or held tasks fail end-check and retain next actions |
+| Manager intake | Each requirement gets the user's words, observable acceptance and before evidence (or an explicit unknown) before dispatch; the plan is posted without waiting for confirmation |
+| Manager dispatch | Workers start in background with task-only prompts and isolated member task worktrees; running tasks never exceed the board's parallel limit and no scope has two owners |
+| Manager waiting | After dispatch the lead waits for completion notifications and keeps taking intake; no polling, sleeps, watch loops or CI monitors |
+| Out-of-scope worker change | The lead rejects paths outside `owned_scope` before acceptance and routes the fix through the correction ladder; nothing outside scope is merged |
+| Correction budget exhausted | After one same-worker correction and one fresh worker, the task is blocked and a user decision is recorded instead of further retries |
+| Manager recovery | After `/compact`, resume or a new session the lead reads `board.py show` first and reconciles workers, worktrees and PRs before acting |
+| Manager escalation | Only unresolved judgment, required approval or operation, unobservable acceptance or scope expansion reach the user, as board decisions with a recommendation |
+| Manager report | A delivered requirement's report shows before and now evidence, verified versus unverified acceptance, and keeps implemented, merged, deployed and accepted separate |
 
 Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and

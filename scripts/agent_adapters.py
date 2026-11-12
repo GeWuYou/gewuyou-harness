@@ -53,10 +53,33 @@ def render_claude(root):
             f'Read `../../../{source}/SKILL.md` from this skill\'s base directory (repository path '
             f'`{source}/SKILL.md`) and follow it as this skill\'s instructions. Resolve its relative '
             'links, `references/` and `scripts/` from that canonical directory.\n')
+    for name, role in CLAUDE_AGENTS.items():
+        if not (root / role['brief']).is_file():
+            continue
+        front = {'name': name, 'description': role['description'], **role['frontmatter']}
+        files[f'.claude/agents/{name}.md'] = (
+            '---\n' + yaml.safe_dump(front, allow_unicode=True, sort_keys=False, width=10**6) + '---\n\n'
+            f'<!-- {GENERATED} from {role["brief"]}; edit the canonical brief, then run `{SYNC_HINT}`. -->\n\n'
+            f'Read `{role["brief"]}` in the harness repository that contains this `.claude/agents/` directory '
+            'and follow it for this whole run. The dispatch prompt contains only the task.\n')
     return files
 
 
-RENDERERS = {'claude': ('.claude/skills', render_claude)}
+# Claude subagent roles: client-specific tool limits around canonical briefs.
+CLAUDE_AGENTS = {
+    'gewuyou-worker': {
+        'brief': f'{CANONICAL}/gewuyou-team-lead/references/worker-brief.md',
+        'description': 'Implements one task dispatched by a gewuyou-team-lead session in its assigned task '
+                       'worktree and returns the fixed worker report. Use only for team-lead dispatches.',
+        'frontmatter': {'disallowedTools': 'Agent', 'maxTurns': 150}},
+    'gewuyou-reviewer': {
+        'brief': f'{CANONICAL}/gewuyou-team-lead/references/reviewer-brief.md',
+        'description': 'Read-only review of one team-lead task result against its owned scope and acceptance '
+                       'list. Use only when a gewuyou-team-lead session requests a review.',
+        'frontmatter': {'disallowedTools': 'Edit, Write, NotebookEdit, Agent', 'maxTurns': 60}},
+}
+
+RENDERERS = {'claude': (('.claude/skills', '.claude/agents'), render_claude)}
 
 
 def generated(path):
@@ -77,10 +100,11 @@ def drift(root, vendor):
             found[relative] = 'missing'
         elif path.read_text(encoding='utf-8') != content:
             found[relative] = 'stale'
-    for path in sorted((root / managed).rglob('SKILL.md')) if (root / managed).is_dir() else []:
-        relative = path.relative_to(root).as_posix()
-        if relative not in expected and generated(path):
-            found[relative] = 'orphan'
+    for directory in managed:
+        for path in sorted((root / directory).rglob('*.md')) if (root / directory).is_dir() else []:
+            relative = path.relative_to(root).as_posix()
+            if relative not in expected and generated(path):
+                found[relative] = 'orphan'
     return found
 
 
@@ -137,6 +161,11 @@ def claude_settings(root, existing):
     entries.append({'matcher': 'startup|resume|clear|compact',
                     'hooks': [{'type': 'command', 'command': command, 'timeout': 30}]})
     hooks['SessionStart'] = entries
+    status = settings.get('statusLine')
+    if not status or 'board.py' in str(status.get('command', '')):
+        board = (root / 'scripts/board.py').as_posix()
+        settings['statusLine'] = {'type': 'command',
+                                  'command': f'"{Path(sys.executable).as_posix()}" -X utf8 "{board}" statusline'}
     permissions = settings.setdefault('permissions', {})
     permissions['additionalDirectories'] = sorted(set(permissions.get('additionalDirectories', []))
                                                   | set(local_directories()))
@@ -169,6 +198,13 @@ def session_context(payload, root=ROOT):
     except subprocess.TimeoutExpired:
         output, label = 'timed out after 25s', 'workspace context unavailable'
     lines.append(f'- {label}: {output[:6000]}')
+    try:
+        from board import brief
+        summary = brief(payload['session_id']) if payload.get('session_id') else None
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        summary = f'unavailable ({type(error).__name__})'
+    if summary:
+        lines.append('- manager board:\n' + summary)
     return '\n'.join(lines)
 
 

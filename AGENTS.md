@@ -66,6 +66,10 @@ and backend in parallel” uses native subagents, not an advanced state machine.
 Agree on interfaces, target members, exclusive write scopes, dependencies, and
 acceptance checks before dispatching. Workers do not stage or commit in a shared
 checkout; the parent agent integrates and verifies cross-boundary behavior.
+Explicitly selecting [manager mode](.agents/skills/gewuyou-team-lead/SKILL.md)
+is a standing delegation request for its board's charter: the session plans,
+dispatches workers to isolated task worktrees, reviews, delivers and reports,
+and only it writes the board.
 
 For queued delivery, resume the original responsible conversation first. Only
 when it cannot be found or recovered, and the user has authorized responsibility
