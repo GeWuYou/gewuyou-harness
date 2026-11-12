@@ -22,8 +22,11 @@ deliver and report. The board is the durable record; conversation memory is not.
 
 ## Start or resume
 
-1. `python3 scripts/board.py list`, then `init <board> --charter "<direction>" [--workspace W --member M]`
-   when no board covers the direction.
+1. `python3 scripts/board.py list`, then `init <board> --charter "<direction>" --workspace <product> [--member M]`
+   when no board covers the direction. The board's product workspace is fixed:
+   pass `--workspace <product>` to every harness command (context, run, member
+   helpers) and never rely on the local default, so several lead sessions can
+   serve different products from one harness at the same time.
 2. `bind <board> --vendor <client> --session <id>` with the id from session-start
    context (Claude Code hook) or the client's conversation id. Use `--takeover`
    only after confirming the previous lead session is gone.
@@ -56,7 +59,8 @@ For every message that adds or changes requirements:
 
 - At most `policy.max_parallel` tasks run (default 3; heavy builds count).
 - For a ready task: acquire a member task worktree with the worktree manager
-  (`acquire <branch> --goal ...`), record `lease_id`, `branch`, `checkout`, move the
+  (`acquire <branch> --goal ...`), or with the entrypoint the adapter README names
+  when the product owns its worktree tooling, record `lease_id`, `branch`, `checkout`, move the
   task to `running` and start one background worker. Its prompt contains only the
   task: objective, checkout, owned and forbidden scope, acceptance, validation and
   reviewed contracts of dependencies. Role rules come from
