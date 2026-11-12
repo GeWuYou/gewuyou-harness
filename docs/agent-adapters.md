@@ -77,11 +77,13 @@ started in, which is this harness, not a product member.
   keys into the ignored `.claude/settings.local.json`:
   - a SessionStart hook (`startup|resume|clear|compact`) that injects the session
     id, the harness interpreter and compact workspace context, so the documented
-    start-of-task context survives resumption and compaction;
+    start-of-task context survives resumption and compaction. For a session bound
+    to a manager board the context is that board's product workspace; other
+    sessions get the local default;
   - `permissions.additionalDirectories` for existing adapter and member checkouts
     from `.local/targets.toml`. Entries are only added; remove stale ones by hand;
   - a `statusLine` running `board.py statusline` (model, folder and, for a session
-    bound to a manager board, running/review/blocked/decision/done counts), unless
+    bound to a manager board, `board@product` and running/review/blocked/decision/done counts), unless
     another status line is already configured. The hook also appends the bound
     board's summary, so a lead re-grounds itself after compaction.
   Other keys and hooks are preserved, and rerunning replaces only the managed hook.

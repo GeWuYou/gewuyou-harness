@@ -205,18 +205,23 @@ def session_context(payload, root=ROOT):
              f'- harness python: {Path(sys.executable).as_posix()}'
              + ('' if python3_usable() else ' (`python3` is unusable here; run harness commands with this interpreter)')]
     try:
-        result = subprocess.run([*PYTHON, str(root / 'scripts/harness.py'), 'workspace', 'context', '--compact'],
+        from board import bound, brief
+        lead = bound(payload['session_id']) if payload.get('session_id') else None
+        summary = brief(payload['session_id']) if lead else None
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        lead, summary = None, f'unavailable ({type(error).__name__})'
+    # A bound board fixes the product; other sessions use the local default selection.
+    product = (lead or {}).get('workspace')
+    try:
+        result = subprocess.run([*PYTHON, str(root / 'scripts/harness.py'), 'workspace', 'context',
+                                 *([product] if product else []), '--compact'],
                                 cwd=root, capture_output=True, encoding='utf-8', timeout=25)
         output = (result.stdout if result.returncode == 0 else result.stderr or result.stdout).strip()
         label = 'workspace context (compact)' if result.returncode == 0 else 'workspace context unavailable'
     except subprocess.TimeoutExpired:
         output, label = 'timed out after 25s', 'workspace context unavailable'
-    lines.append(f'- {label}: {output[:6000]}')
-    try:
-        from board import brief
-        summary = brief(payload['session_id']) if payload.get('session_id') else None
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        summary = f'unavailable ({type(error).__name__})'
+    source = f"board `{lead['id']}` product `{product}`" if product else 'local default selection'
+    lines.append(f'- {label}, from {source}: {output[:6000]}')
     if summary:
         lines.append('- manager board:\n' + summary)
     return '\n'.join(lines)

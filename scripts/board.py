@@ -278,7 +278,7 @@ def counts(data):
 
 def show(data):
     c = counts(data)
-    lines = [f"主管台账 {data['id']} · {data['charter']}",
+    lines = [f"主管台账 {data['id']} · {data['charter']}" + (f" · 产品 {data['workspace']}" if data.get('workspace') else ''),
              f"任务 {c['tasks']}：进行中 {c['running']} · 待审 {c['review']} · 阻塞 {c['blocked']} · 完成 {c['done']}"
              f" · 需要你决定 {c['decisions']}（rev {data['revision']}，{data['updated_at']}）"]
     open_decisions = [d for d in data['decisions'] if d['status'] == 'open']
@@ -367,7 +367,8 @@ def statusline(payload, directory=None):
     parts = [p for p in (model, folder) if p]
     if data:
         c = counts(data)
-        parts.append(f"主管[{data['id']}] ▶{c['running']} 审{c['review']} ⛔{c['blocked']} ⚠需你{c['decisions']} ✓{c['done']}")
+        label = f"{data['id']}@{data['workspace']}" if data.get('workspace') else data['id']
+        parts.append(f"主管[{label}] ▶{c['running']} 审{c['review']} ⛔{c['blocked']} ⚠需你{c['decisions']} ✓{c['done']}")
     return ' · '.join(parts)
 
 
@@ -376,8 +377,10 @@ def brief(session, directory=None):
     data = bound(session, directory)
     if not data:
         return None
+    scope = (f"Product workspace `{data['workspace']}`: pass `--workspace {data['workspace']}` to every harness "
+             'command; never rely on the default workspace.\n') if data.get('workspace') else ''
     text = (f"Bound manager board `{data['id']}` (gewuyou-team-lead). Run `python3 scripts/board.py show {data['id']}` "
-            'before acting; the board outranks conversation memory.\n' + show(data))
+            'before acting; the board outranks conversation memory.\n' + scope + show(data))
     return text[:3000]
 
 
@@ -385,7 +388,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='action', required=True)
     p = sub.add_parser('init'); p.add_argument('board'); p.add_argument('--charter', required=True)
-    p.add_argument('--workspace'); p.add_argument('--member', action='append', default=[])
+    p.add_argument('--workspace', required=True, help='product workspace this direction belongs to')
+    p.add_argument('--member', action='append', default=[])
     p.add_argument('--max-parallel', type=int, default=3)
     p = sub.add_parser('bind'); p.add_argument('board'); p.add_argument('--vendor', required=True)
     p.add_argument('--session', required=True); p.add_argument('--takeover', action='store_true')
