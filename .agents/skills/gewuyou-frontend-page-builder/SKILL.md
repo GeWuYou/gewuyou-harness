@@ -12,7 +12,7 @@ member's designated output location. Service readiness alone is not visual accep
 
 For visible or interactive changes, perform bounded browser acceptance of the
 actual changed behavior and relevant persistence/permission outcomes. Use the
-current chat's in-app browser and product-owned synthetic fixtures. If these
+client's built-in browser for this conversation and product-owned synthetic fixtures. If these
 outcomes are verified, continue authorized delivery without asking the human to
 repeat the steps. Escalate only a concrete subjective choice, required human
 operation or evidence gap. If human input is needed, preserve the preview and

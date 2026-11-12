@@ -171,6 +171,13 @@ class WorkspaceTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, 'project knowledge'):
                 workspace.load_workspace(config_path=config)
+            (adapter / 'AGENTS.md').unlink()
+            for vendor_file in ('CLAUDE.md', '.claude'):
+                with self.subTest(vendor_file=vendor_file):
+                    (adapter / vendor_file).touch()
+                    with self.assertRaisesRegex(ValueError, 'project knowledge'):
+                        workspace.load_workspace(config_path=config)
+                    (adapter / vendor_file).unlink()
 
     def test_generic_example_adapter_contains_only_topology(self):
         manifest_path, manifest = workspace._manifest(

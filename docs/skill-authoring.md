@@ -53,7 +53,10 @@ interface:
 新增、删除、重命名或改变用途时，同步菜单、速查表、相近能力的选择说明及受影响引用。
 速查条目使用直接指向 `../.agents/skills/<name>/SKILL.md` 的相对 Markdown 链接，
 调用示例使用完整英文标识。重命名时同时检查提示中的旧调用名和其他 skill 的引用。
-不要增加第二套技能清单、生成器或导航 skill 作为维护前置条件。
+不要增加第二套技能清单、生成器或导航 skill 作为维护前置条件。唯一例外是
+[客户端适配](agent-adapters.md)的确定性投影：`.claude/skills/` 只含由规范 skill 生成的发现元数据和指向，
+不复制正文；新增、删除、重命名或修改 `description`、调用策略后运行
+`python3 scripts/agent_adapters.py sync`，`check.py` 会报告漂移。客户端专有字段不写入规范 frontmatter。
 
 提交准备或明确验证时：
 
@@ -69,5 +72,6 @@ interface:
 ## 设计依据
 
 - [OpenAI skill 文档](https://learn.chatgpt.com/docs/build-skills)：元数据负责发现，正文与资料按需加载，UI 与调用策略有独立配置。
+- [Agent Skills 规范](https://agentskills.io/specification)与 [Claude Code skills](https://code.claude.com/docs/en/skills)：同一 `SKILL.md` 格式可被多家客户端使用，各客户端的发现位置和调用策略字段不同，由适配层映射。
 - [Harness Engineering](https://openai.com/index/harness-engineering/)：简短入口指向仓库内的权威知识，并对可机械检查的约束提供反馈。
 - [NN/g：识别优于回忆](https://www.nngroup.com/articles/recognition-and-recall/)：把场景和用途放在选择时可见的位置，降低低频使用的记忆负担。
