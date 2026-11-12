@@ -66,6 +66,9 @@ started in, which is this harness, not a product member.
   canonical `SKILL.md`, whose links and scripts resolve from the canonical
   directory. Files are tracked, so fresh clones and task worktrees work without
   setup. Files without the generated marker are user-owned and left alone.
+- Start a manager-mode lead from the harness primary checkout. A session that
+  entered a worktree with EnterWorktree confines its own and its subagents' shell
+  commands to that worktree, so workers cannot run inside member checkouts.
 - The same command renders `.claude/agents/gewuyou-worker.md` and
   `gewuyou-reviewer.md` around the team-lead briefs. Claude-only limits live
   there: workers cannot start agents and stop at `maxTurns`; the reviewer cannot

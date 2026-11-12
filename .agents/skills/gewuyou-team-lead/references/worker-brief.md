@@ -23,6 +23,9 @@ prompt contains only the task; these rules always apply.
 - Run long commands in the background with a timeout. Stop only processes you
   started (by PID or your own data directory); never kill by process name.
 - Use the repository's synthetic fixtures; never connect to shared or live data.
+- Leave the checkout clean: everything you changed is committed, and untracked
+  artifacts your runs generated (for example `__pycache__`) are removed unless the
+  repository ignores them. A dirty checkout blocks closeout and release.
 
 ## Stop and report
 
