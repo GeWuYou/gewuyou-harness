@@ -14,7 +14,7 @@ approval count or mandatory domain-owner reviewer.
 
 ## Prepare Evidence
 
-1. Read the selected adapter README from `workspace context` before choosing the delivery path, including its CI-waiting, auto-merge and handoff policy. Inspect the branch, upstream, status, merge-base diff, commits, changed modules, the member root `AGENTS.md`, relevant repository documentation, and actual validation results.
+1. Read the selected adapter README from `workspace context` for entrypoints and policy references. Choose delivery, CI waiting and handoff using the [task lifecycle's rule order](../../../docs/task-lifecycle.md), applying current user instructions, repository rules and their named authorities, adapter supplements, then harness defaults. Inspect the branch, upstream, status, merge-base diff, commits, changed modules, the member root `AGENTS.md`, relevant repository documentation, and actual validation results.
 2. Require a pushed branch following the repository's naming policy. Apply [Push's branch-name preflight](../gewuyou-push/SKILL.md#branch-name-before-publication) before an authorized preparatory push: preserve a branch with an open PR, otherwise correct a stale task name before publication. If push is not authorized, report the prerequisite rather than pushing implicitly. Detached HEAD and the repository default branch are rejected. The base comes from an explicit override, adapter mapping, or repository default.
 3. Determine the committed scope from the current branch's commits relative to the selected PR base and its merge-base diff. Exclude uncommitted changes and unrelated history. Complete the issue workflow below before finalizing the PR description.
 
@@ -57,11 +57,12 @@ existing task authorization determines whether to use those flags. The provider
 pins the exact head and performs one readback. Report `enabled`, `queued`,
 `merged` or `blocked` separately from PR publication. An unsupported server or
 failed setup retains the actual PR URL and task binding. Never substitute a watch
-loop for an adapter-required return after setup/readback.
+loop for a return required by the effective project policy after setup/readback.
 
 Use the separate [verified merge helper](../../../scripts/merge_pr.py) and
-[task release workflow](../../../docs/task-lifecycle.md) only when the workspace
-policy permits proceeding, including on a later user notification. Queued
+[task release workflow](../../../docs/task-lifecycle.md) according to the effective
+project policy, including continued monitoring through merge and cleanup or
+reconciliation on a later permitted wake-up. Queued
 auto-merge does not authorize closing out or releasing an unverified task.
 
 Pooled tasks automatically bind the verified PR to their lease. If publication

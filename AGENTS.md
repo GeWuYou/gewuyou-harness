@@ -26,9 +26,11 @@ parameter or defer to its owning repository.
 - At the start of a product task, run `python3 scripts/harness.py workspace context`
   once to resolve the local default; explicit user targets take precedence.
 - Read the selected adapter README reported by context before starting work,
-  especially its delivery, CI-waiting, handoff and local resource-use policy. The manifest alone is
-  not the complete workspace usage contract. Do not infer policy from another
-  task's handoff note.
+  including its entrypoints and links to repository-owned rules. For delivery,
+  waiting and handoff decisions, apply current user instructions first, then the
+  selected repository's rules and the authorities it names, then adapter
+  supplements, then harness defaults. Resolve conflicts in that order. Do not
+  infer policy from another task's handoff note.
 - Resolve a workspace through `scripts/harness.py` and the ignored local mapping
   in `.local/targets.toml`.
 - Never infer a repository from the harness location or a sibling directory.
@@ -46,9 +48,11 @@ acceptance, commit preparation, commit, push, PR, verified merge and task-resour
 release. This is the user's standing workflow preference for the requested scope.
 Explicit read-only, plan-only, prepare-only, no-publication or no-merge limits win.
 Deployment, releases, force pushes and unrelated cleanup remain separate.
-The selected workspace's explicit waiting/handoff policy overrides the generic
-continue-to-merge workflow. Autonomous delivery does not itself authorize CI
-polling. When that policy says to return after PR creation or auto-merge setup,
+Use that same rule order for CI waiting, monitoring and completion ownership.
+When the effective project policy requires tracking through merge and cleanup,
+the responsible session continues through those outcomes using its prescribed
+waiting mechanism. A worker handoff follows the project's role assignments.
+When the effective policy says to return after PR creation or auto-merge setup,
 record the exact PR/head and remaining action, retain the task resources, and
 return without a watch loop, repeated status/merge-preflight queries, sleeps
 used to await CI, or a background monitor. Failure to enable auto-merge does not
