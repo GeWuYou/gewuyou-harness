@@ -51,17 +51,19 @@ member id to a checkout root. Paths resolve relative to that file. Default
 selection is local convenience; the resolved identity and HEAD appear in context.
 Each local member may also declare `hosting.provider` and `hosting.api_url` for
 existing adapters and local server aliases. A local provider must agree with an
-adapter declaration; merge policy remains in the adapter/member. Local API
+adapter declaration; merge policy follows the member's owning rules. Local API
 mapping overrides the adapter address without rewriting its manifest.
 Missing mappings, mismatched ids/remotes, duplicate checkouts, missing required
 files, invalid references and path escapes fail without selecting another target.
 
 `workspace context` (including `--compact`) exposes `adapter_guidance.path` and
 `adapter_guidance.exists` for the adapter's conventional `README.md`, alongside
-member instruction paths. Read that README before starting work: it owns adapter
-usage, local resource-use and workspace-level delivery/waiting/handoff choices, which take precedence
-over generic harness lifecycle defaults. It must not duplicate member business or
-engineering rules. A missing README is reported without invalidating a schema 1
+member instruction paths. Read that README for adapter usage, local resource use
+and links to repository-owned policy. Delivery, waiting and handoff decisions
+follow current user instructions, then the selected repository's rules and the
+authorities it names, then adapter supplements, then harness defaults. Resolve
+conflicts in that order. Keep member business and engineering rules in their
+owning sources and link to them. A missing README is reported without invalidating a schema 1
 adapter; no policy is inferred from an absent file. Context reports paths, not
 file contents, and does not execute adapter prose or enable remote actions.
 The agent reads relevant member instructions, including nested ones, before editing. Plain multi-root editor files do not load skills or grant

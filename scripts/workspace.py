@@ -272,10 +272,13 @@ def instruction_context(ws):
     return {
         "adapter_guidance": {"path": str(readme), "exists": readme.is_file()},
         "rule": ("Before starting work, read the file at adapter_guidance.path when "
-                 "adapter_guidance.exists is true, including local resource use, workspace delivery, "
-                 "CI-waiting and handoff policy; explicit workspace policy overrides generic "
-                 "continue-to-merge guidance. Before editing, read applicable repository "
-                 "AGENTS.md files including nested instructions. Mapping does not grant "
+                 "adapter_guidance.exists is true for entrypoints and policy references. "
+                 "For delivery, CI waiting, monitoring and handoff, apply current user instructions, "
+                 "then the selected repository's rules and the authorities it names, then adapter "
+                 "supplements, then harness defaults. Resolve conflicts in that order and follow "
+                 "the project's role assignments through its required completion and cleanup. "
+                 "Before editing, read applicable repository AGENTS.md files including nested "
+                 "instructions. Mapping does not grant "
                  "publication or deployment authority.")
     }
 
