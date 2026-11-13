@@ -1,0 +1,121 @@
+{
+  "source": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+  "source_path": ".claude/skills/ui-ux-pro-max",
+  "revision": "8a1a6d857332da32252d77365da90c3f6293b47b",
+  "installed_at": "2026-08-20",
+  "license": "MIT",
+  "project": "Aruhaia",
+  "adaptations": {
+    "removed_repository_only_tests": [
+      "scripts/tests/test_catalog_refresh.py"
+    ],
+    "reason": "Catalog refresh maintenance remains outside the standalone skill. The relevance evaluator and its tests are restored with local path adaptation; font/icon refresh infrastructure is intentionally excluded."
+  },
+  "local_maintenance": {
+    "project": "Aruhaia",
+    "mode": "maintained-local-fork",
+    "updated_at": "2026-09-14",
+    "adaptations": [
+      "Narrowed discovery and task routing; non-visual logic and type work skip this skill.",
+      "Moved detailed searches and design/persistence workflow into references; project examples use Python 3 and Vue.",
+      "Resolved search from the actual skill directory; retained upstream scripts, data, license, and source revision.",
+      "Merged the selected upstream search warning and LF-normalized catalog hash fix; restored stdlib relevance evaluator and tests with standalone paths.",
+      "Added seven original Refactoring UI paraphrases to UX search data and references with source pages; corrected unsupported verbatim-search coverage claim.",
+      "Preserved original relevance judgments and numeric thresholds; explicitly rebound local runtime/oracle fingerprints after unchanged before/after benchmark results."
+    ],
+    "upgrade_policy": "Explicitly compare and merge upstream updates with these local adaptations; preserve attribution and license."
+  },
+  "selected_upstream": {
+    "revision": "7f69fed6a2717900085f1bc3b263721f8ba025e2",
+    "reviewed_at": "2026-09-14",
+    "mode": "selective-merge-not-full-upgrade",
+    "comparison_base": "8a1a6d857332da32252d77365da90c3f6293b47b",
+    "included": [
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/search.py",
+        "local": "scripts/search.py",
+        "change": "Warn on stderr when --stack is ignored by --design-system."
+      },
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/validate_data.py",
+        "local": "scripts/validate_data.py",
+        "change": "Normalize CRLF to LF for CSV/JSON catalog snapshot validation."
+      },
+      {
+        "upstream": "scripts/evaluate-relevance.py",
+        "local": "scripts/evaluate-relevance.py",
+        "change": "Restore evaluator; adapt runtime to standalone scripts path and document fingerprint evidence."
+      },
+      {
+        "upstream": "scripts/relevance_metrics.py",
+        "local": "scripts/relevance_metrics.py",
+        "change": "Reuse upstream metric math and schema/threshold checks unchanged."
+      },
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/tests/test_relevance_evaluator.py",
+        "local": "scripts/tests/test_relevance_evaluator.py",
+        "change": "Restore evaluator unit tests."
+      },
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/tests/test_design_system_stack.py",
+        "local": "scripts/tests/test_design_system_stack.py",
+        "change": "Use project Vue stack in upstream CLI behavior scenarios."
+      }
+    ],
+    "excluded": [
+      {
+        "paths": [
+          "SKILL.md",
+          "other bundled skills",
+          "font/icon refresh pipeline"
+        ],
+        "reason": "Preserve the local Vue/Naive UI router and avoid unrelated installation/maintenance infrastructure."
+      },
+      {
+        "paths": [
+          "src/ui-ux-pro-max/scripts/design_system.py"
+        ],
+        "reason": "Observed difference only whitespace; preserve local file."
+      },
+      {
+        "paths": [
+          "src/ui-ux-pro-max/scripts/tests/test_catalog_summary_line_endings.py"
+        ],
+        "reason": "Upstream test imports repository-only catalog generator; local replacement exercises real validator against LF, CRLF and content drift."
+      }
+    ],
+    "unchanged_scope": "Retain core upstream data and reference assets except explicit local additions; preserve base revision instead of claiming all files exactly match selected revision."
+  },
+  "conceptual_sources": [
+    {
+      "title": "Refactoring UI",
+      "authors": [
+        "Adam Wathan",
+        "Steve Schoger"
+      ],
+      "reference": "references/refactoring-ui.md",
+      "pdf_pages": [
+        "36-40",
+        "60-64",
+        "102-108",
+        "163-166",
+        "206-209"
+      ],
+      "reviewed_at": "2026-09-14",
+      "use": "Original conceptual paraphrases only; no book pages or images redistributed; upstream MIT license does not license the book."
+    }
+  ],
+  "relevance_evidence": "scripts/tests/fixtures/relevance-local-review.json",
+  "harness_maintenance": {
+    "mode": "maintained-local-fork",
+    "migrated_at": "2026-11-13",
+    "source_repository": "Aruhaia",
+    "source_revision": "37ee90f2b6c22f7b2e7b415cab91b58851b8a138",
+    "adaptations": [
+      "Moved the complete standalone package to gewuyou-ui-ux-pro-max with original data, runtime, fixtures and thresholds preserved.",
+      "Made task routing and examples product-neutral; target repository owns stack, components, tokens and validation.",
+      "Added surface-purpose guidance from the separately pinned Impeccable source."
+    ],
+    "source_manifest": "../../../skill-sources.json"
+  }
+}
