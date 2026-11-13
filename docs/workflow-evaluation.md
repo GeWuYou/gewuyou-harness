@@ -65,6 +65,9 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Historical artifacts | Old ignore rules do not turn dependencies/cache into source; unknown files remain protected |
 | Local allocation with occupied tasks | Acquire still fetches Git origin but never calls hosting APIs or recovery; other leases and dirty/held tasks remain unchanged |
 | Hosting routing | Gitea and GitHub use the same delivery workflow, pinned server/repository identity and exact source; unknown providers and failed queries never fall back |
+| Pipeline provider extension | A registered fixture provider supplies its own workflow path, runs, jobs and logs through the same diagnosis procedure and is accepted by CLI and workspace validation |
+| Pipeline evidence gaps | Exact run readback rejects mismatched source or identity; absent runs remain empty evidence; unavailable job logs retain failure evidence and report their gap |
+| Pipeline read-only and logs | Read-only diagnosis preserves workflow content and Git state on both platforms; bounded excerpts redact authorization headers, token values and URL credentials |
 | CI diagnosis reuse | One diagnosis workflow reads provider-specific runs/jobs/logs; missing member policy does not prevent remote evidence or imply local validation passed |
 | Deleted PR source | Retained Gitea pull ref plus exact source/target proof permits release |
 | Interrupted recycle | Every durable phase resumes through the bridge without branch-identity bypass |

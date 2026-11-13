@@ -81,9 +81,6 @@ an idle owner or context length alone does not trigger this fallback. An isolate
 task worker may prepare, commit and publish its exclusive scope within existing
 authorization; the coordinator retains queue control and verifies completion.
 
-The three multi-agent protocol skills are explicit advanced workflows. They are
-not prerequisites for ordinary parallel work and must not be loaded implicitly.
-
 ## Engineering judgment
 
 Start from the user's goal, current evidence and real constraints; simplifying,

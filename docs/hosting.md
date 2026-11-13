@@ -82,10 +82,38 @@ are explicit maintenance. Holds, limits, source changes and runtime identity
 checks still protect release. The adapter's waiting/handoff policy continues to
 govern remote follow-up; platform support never grants polling or cleanup authority.
 
-The generic pipeline diagnosis skill owns one evidence/repair procedure. Its old
-Gitea entrypoint forwards for compatibility. Provider code selects `.gitea/workflows`
-or `.github/workflows` and supplies run/job evidence and optional bounded log
-excerpts (`--logs`). A missing member `ci-report` capability is reported as
-unavailable local policy evidence; it does not prevent remote diagnosis. Existing
-deterministic workflow rewrites remain Gitea-only. Other repairs follow the member
-repository, and diagnosis never implicitly reruns, dispatches or deploys workflows.
+## Pipeline diagnosis provider contract
+
+`gewuyou-pipeline-diagnosis` owns the shared evidence/repair procedure. The
+`PROVIDERS` registry in `scripts/hosting.py` supplies adapter classes to the factory,
+CLI provider choices and workspace validation. Each adapter owns its public-host
+detection, API-base resolution and validation, authentication and pagination.
+Workspace adapters select registered providers through the existing schema 1
+hosting declaration.
+
+The CI interface returns dictionaries with stable fields. `runs(sha)` returns
+runs for the exact commit; `get_run(id)` reads back its identity and source.
+Runs expose `id`, `head_sha`, `head_branch`, `event`, `status`, `conclusion` and
+`html_url`, with optional fields absent when the server cannot supply them.
+`jobs(run_id)` supplies `id`, `name`, `status`, `conclusion` and optional `steps`
+with `name` and `conclusion`. `job_log(run_id, job_id)` returns text through the
+provider's CLI. Provider-specific response shapes must be normalized at this
+boundary. The shared Actions endpoints serve the two built-in providers; another
+platform can override these operations.
+
+`workflow_directory` selects `.gitea/workflows` or `.github/workflows`.
+`workflow_repair` is an optional strategy key. Gitea opts into the existing
+`bash-cache` transformations; GitHub has no built-in repair strategy. Every
+strategy requires the member's `ci-report` capability and retains the clean-file,
+exact-HEAD and snapshot guards. An absent capability is unavailable local policy
+evidence and remote diagnosis can still proceed.
+
+`--logs` adds bounded redacted excerpts. A missing job log is recorded on that
+job while retaining run and failure evidence. Diagnosis never implicitly reruns,
+dispatches or deploys workflows. Repository-owned source fixes and validation
+remain with the member.
+
+To add a provider, implement and register its adapter, declare the workflow
+location and any supported repair strategy, and exercise the shared contract
+tests. Add a repair strategy only when the new platform needs distinct local
+transformations. Update the supported-provider documentation with the adapter.
