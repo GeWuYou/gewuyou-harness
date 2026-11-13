@@ -157,6 +157,9 @@ marker prefix as before; the helpers refuse CLI operations without an explicit
 namespace. Changing a namespace is a migration, never incidental cleanup.
 
 [SOURCE.json](SOURCE.json) records historical provenance, not runtime instructions.
+Adopted external skill sources and weekly drift reports follow
+[source maintenance](docs/skill-sources.md), with fixed revisions in
+[skill-sources.json](skill-sources.json).
 Original licenses and attribution are retained. Multi-agent work uses native
 collaboration for bounded requests or the explicit team-lead skill for a durable
 requirements and delivery board.

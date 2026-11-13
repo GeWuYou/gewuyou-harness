@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "reviewedAt": "2026-09-14",
+  "status": "local-compatibility-evidence-not-final-quality-approval",
+  "upstreamThresholdApproval": {
+    "baselineRevision": "97eb2a2",
+    "runtimeFingerprint": "0d096d52499c2dd84ef80b2e45a1793bc4ed7c9be8fe5948b08151790959b376",
+    "oracleFingerprint": "02e7226428c64a995ec24ae104ce4d186f5f91bf0f062556e90ef9b0fcb6d67a",
+    "approvingMaintainer": "repository maintainer approved Phase 1 testing checkpoint; second judgment review remains required before final-target promotion"
+  },
+  "localRepositoryBaseline": "f6185686df63df76a756b70717668a37c5f2b0f8",
+  "reason": "The restored evaluator uses standalone skill-relative paths instead of src/ui-ux-pro-max; the existing runtime/data already differ from the old upstream benchmark. Seven local guidance rows change the runtime fingerprint. Original judgments, all numeric floors, sample minima, split gates and locked cases are unchanged. Fingerprints bind this reviewed local combination, not an unqualified upstream upgrade.",
+  "runtimeFingerprint": "7ed9d2e6bf280fc67a2619a2f0801f05b35d4dec2b387157b9ae00000d132ee7",
+  "oracleFingerprint": "cc6fb02b2a679e71ff5e958ae40f8b37691efebc2928cfcf39da0583e67ab87f",
+  "before": {
+    "runtimeFingerprint": "2c022bc9ea95bb46c285af2480d0ba664aab7e66de8074b2a71892425f16bbe2",
+    "oracleFingerprint": "acc3932e9bffc99ead993af81afc2e7c54d1300646491bce1061d526d2672013",
+    "metrics": {
+      "designSystemCoherence": 1.0,
+      "mrrAt3": 0.868421052631579,
+      "ndcgAt3": 0.861015560539328,
+      "negativeAbstention": 0.9803921568627451,
+      "precisionAt1": 0.8157894736842105,
+      "precisionAt3": 0.3815789473684211,
+      "routingAccuracy": 1.0,
+      "typoRecoveryAt3": 1.0
+    },
+    "samples": {
+      "cases": 90,
+      "designSystem": 8,
+      "domain:chart": 2,
+      "domain:color": 2,
+      "domain:google-fonts": 2,
+      "domain:gsap": 2,
+      "domain:icons": 2,
+      "domain:landing": 2,
+      "domain:product": 2,
+      "domain:react": 2,
+      "domain:style": 2,
+      "domain:typography": 2,
+      "domain:ux": 2,
+      "domain:web": 2,
+      "negativeChecks": 204,
+      "retrieval": 76,
+      "routing": 8,
+      "stack:angular": 2,
+      "stack:astro": 2,
+      "stack:avalonia": 2,
+      "stack:flutter": 2,
+      "stack:html-tailwind": 2,
+      "stack:javafx": 2,
+      "stack:jetpack-compose": 2,
+      "stack:laravel": 2,
+      "stack:nextjs": 2,
+      "stack:nuxt-ui": 2,
+      "stack:nuxtjs": 2,
+      "stack:react": 2,
+      "stack:react-native": 2,
+      "stack:shadcn": 2,
+      "stack:svelte": 2,
+      "stack:swiftui": 2,
+      "stack:threejs": 2,
+      "stack:uno": 2,
+      "stack:uwp": 2,
+      "stack:vue": 2,
+      "stack:winui": 2,
+      "stack:wpf": 2,
+      "typo": 5
+    },
+    "splits": {
+      "calibration": {
+        "metrics": {
+          "designSystemCoherence": 1.0,
+          "mrrAt3": 0.9316239316239316,
+          "ndcgAt3": 0.9182517276204706,
+          "negativeAbstention": 1.0,
+          "precisionAt1": 0.8974358974358975,
+          "precisionAt3": 0.40170940170940167,
+          "routingAccuracy": 1.0,
+          "typoRecoveryAt3": 0.0
+        },
+        "samples": {
+          "cases": 46,
+          "designSystem": 4,
+          "negativeChecks": 102,
+          "retrieval": 39,
+          "routing": 5,
+          "typo": 0
+        }
+      },
+      "held_out": {
+        "metrics": {
+          "designSystemCoherence": 1.0,
+          "mrrAt3": 0.8018018018018018,
+          "ndcgAt3": 0.8006855465889345,
+          "negativeAbstention": 0.9607843137254902,
+          "precisionAt1": 0.7297297297297297,
+          "precisionAt3": 0.36036036036036034,
+          "routingAccuracy": 1.0,
+          "typoRecoveryAt3": 1.0
+        },
+        "samples": {
+          "cases": 44,
+          "designSystem": 4,
+          "negativeChecks": 102,
+          "retrieval": 37,
+          "routing": 3,
+          "typo": 5
+        }
+      }
+    }
+  },
+  "after": {
+    "metrics": {
+      "designSystemCoherence": 1.0,
+      "mrrAt3": 0.868421052631579,
+      "ndcgAt3": 0.861015560539328,
+      "negativeAbstention": 0.9803921568627451,
+      "precisionAt1": 0.8157894736842105,
+      "precisionAt3": 0.3815789473684211,
+      "routingAccuracy": 1.0,
+      "typoRecoveryAt3": 1.0
+    },
+    "samples": {
+      "cases": 90,
+      "designSystem": 8,
+      "domain:chart": 2,
+      "domain:color": 2,
+      "domain:google-fonts": 2,
+      "domain:gsap": 2,
+      "domain:icons": 2,
+      "domain:landing": 2,
+      "domain:product": 2,
+      "domain:react": 2,
+      "domain:style": 2,
+      "domain:typography": 2,
+      "domain:ux": 2,
+      "domain:web": 2,
+      "negativeChecks": 204,
+      "retrieval": 76,
+      "routing": 8,
+      "stack:angular": 2,
+      "stack:astro": 2,
+      "stack:avalonia": 2,
+      "stack:flutter": 2,
+      "stack:html-tailwind": 2,
+      "stack:javafx": 2,
+      "stack:jetpack-compose": 2,
+      "stack:laravel": 2,
+      "stack:nextjs": 2,
+      "stack:nuxt-ui": 2,
+      "stack:nuxtjs": 2,
+      "stack:react": 2,
+      "stack:react-native": 2,
+      "stack:shadcn": 2,
+      "stack:svelte": 2,
+      "stack:swiftui": 2,
+      "stack:threejs": 2,
+      "stack:uno": 2,
+      "stack:uwp": 2,
+      "stack:vue": 2,
+      "stack:winui": 2,
+      "stack:wpf": 2,
+      "typo": 5
+    },
+    "splits": {
+      "calibration": {
+        "metrics": {
+          "designSystemCoherence": 1.0,
+          "mrrAt3": 0.9316239316239316,
+          "ndcgAt3": 0.9182517276204706,
+          "negativeAbstention": 1.0,
+          "precisionAt1": 0.8974358974358975,
+          "precisionAt3": 0.40170940170940167,
+          "routingAccuracy": 1.0,
+          "typoRecoveryAt3": 0.0
+        },
+        "samples": {
+          "cases": 46,
+          "designSystem": 4,
+          "negativeChecks": 102,
+          "retrieval": 39,
+          "routing": 5,
+          "typo": 0
+        }
+      },
+      "held_out": {
+        "metrics": {
+          "designSystemCoherence": 1.0,
+          "mrrAt3": 0.8018018018018018,
+          "ndcgAt3": 0.8006855465889345,
+          "negativeAbstention": 0.9607843137254902,
+          "precisionAt1": 0.7297297297297297,
+          "precisionAt3": 0.36036036036036034,
+          "routingAccuracy": 1.0,
+          "typoRecoveryAt3": 1.0
+        },
+        "samples": {
+          "cases": 44,
+          "designSystem": 4,
+          "negativeChecks": 102,
+          "retrieval": 37,
+          "routing": 3,
+          "typo": 5
+        }
+      }
+    }
+  },
+  "regressionComparison": "All eight aggregate and all calibration/held-out metrics exactly unchanged on the original 90 cases; no ranking tuning performed.",
+  "localCases": {
+    "path": "refactoring-ui-cases.json",
+    "count": 7,
+    "expectedIdentityChosenBeforeData": true,
+    "expectedWithinTop": 3,
+    "observedRanks": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "limitations": "Curated deterministic cases are not a population estimate. Original benchmark and its known imperfections remain visible; local queries are calibration cases. No approval of proposedFinalTargets is implied."
+}

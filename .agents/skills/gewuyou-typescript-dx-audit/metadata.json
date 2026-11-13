@@ -1,0 +1,32 @@
+{
+  "relationship": "adapted-local-workflow",
+  "updated_at": "2026-11-13",
+  "history": [
+    {
+      "repository": "Graft",
+      "path": ".agents/skills/graft-typescript-dx-audit/SKILL.md",
+      "revision": "b8e60aa80329067581252f64f063f0b4438760f9"
+    },
+    {
+      "repository": "Aruhaia",
+      "path": ".agents/skills/gewuyou-typescript-dx-audit/SKILL.md",
+      "revision": "fb101859ebe6948413ee4bef76fda23636b7d763"
+    },
+    {
+      "repository": "gewuyou-harness",
+      "revision": "2802a87a399ad7c3d5c9bce7a813bc80d34bc93e"
+    }
+  ],
+  "original_external_source": {
+    "status": "unresolved",
+    "evidence": "The Graft skill introduction and the Aruhaia-to-harness import identify the local chain. The inspected skill and introduction commit do not identify an original external skill."
+  },
+  "adaptations": [
+    "Restored focused caller-inference and literal-preservation checks without project-specific defaults or automatic review gates.",
+    "Aligned regression-check timing with the owning repository."
+  ],
+  "language_references": [
+    "https://www.typescriptlang.org/docs/handbook/type-inference.html",
+    "https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html"
+  ]
+}
