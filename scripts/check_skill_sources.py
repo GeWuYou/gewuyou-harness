@@ -142,6 +142,27 @@ def validate(root, manifest):
             mapping = next(item for item in mappings if item['local'] == path)
             require(blob in {inventory[source] for source in mapping['sources']},
                     f'{name}: retained license differs from fixed source: {path}')
+        if upstream['relationship'] == 'direct-derivation':
+            metadata_path = local_file(root, upstream.get('metadata'))
+            metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
+            require(isinstance(metadata, dict), f'{name}: invalid adaptation metadata')
+            selected = metadata.get('selected_upstream')
+            require(isinstance(selected, dict), f'{name}: missing selected upstream record')
+            require(selected.get('revision') == upstream['revision'],
+                    f'{name}: selected upstream revision differs from source baseline')
+            comparison_base = selected.get('comparison_base')
+            require(isinstance(comparison_base, str) and SHA.fullmatch(comparison_base),
+                    f'{name}: missing comparison base')
+            dated(selected.get('reviewed_at'), f'{name}.selected_upstream.reviewed_at')
+            included = selected.get('included')
+            require(isinstance(included, list), f'{name}: invalid selected changes')
+            by_local = {mapping['local']: mapping['sources'] for mapping in mappings}
+            for entry in included:
+                require(isinstance(entry, dict), f'{name}: invalid selected change')
+                path = metadata_path.parent / relative(entry.get('local'))
+                local = path.relative_to(root.resolve()).as_posix()
+                require(entry.get('upstream') in by_local.get(local, []),
+                        f'{name}: selected upstream change is unmapped: {local}')
 
 
 def fetch_json(url):

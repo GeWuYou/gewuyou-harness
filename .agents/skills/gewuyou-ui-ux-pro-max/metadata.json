@@ -4,7 +4,6 @@
   "revision": "8a1a6d857332da32252d77365da90c3f6293b47b",
   "installed_at": "2026-08-20",
   "license": "MIT",
-  "project": "Aruhaia",
   "adaptations": {
     "removed_repository_only_tests": [
       "scripts/tests/test_catalog_refresh.py"
@@ -12,7 +11,6 @@
     "reason": "Catalog refresh maintenance remains outside the standalone skill. The relevance evaluator and its tests are restored with local path adaptation; font/icon refresh infrastructure is intentionally excluded."
   },
   "local_maintenance": {
-    "project": "Aruhaia",
     "mode": "maintained-local-fork",
     "updated_at": "2026-09-14",
     "adaptations": [
@@ -23,7 +21,8 @@
       "Added seven original Refactoring UI paraphrases to UX search data and references with source pages; corrected unsupported verbatim-search coverage claim.",
       "Preserved original relevance judgments and numeric thresholds; explicitly rebound local runtime/oracle fingerprints after unchanged before/after benchmark results."
     ],
-    "upgrade_policy": "Explicitly compare and merge upstream updates with these local adaptations; preserve attribution and license."
+    "upgrade_policy": "Explicitly compare and merge upstream updates with these local adaptations; preserve attribution and license.",
+    "source_id": "legacy-project-import"
   },
   "selected_upstream": {
     "revision": "7f69fed6a2717900085f1bc3b263721f8ba025e2",
@@ -109,13 +108,14 @@
   "harness_maintenance": {
     "mode": "maintained-local-fork",
     "migrated_at": "2026-11-13",
-    "source_repository": "Aruhaia",
     "source_revision": "37ee90f2b6c22f7b2e7b415cab91b58851b8a138",
     "adaptations": [
       "Moved the complete standalone package to gewuyou-ui-ux-pro-max with original data, runtime, fixtures and thresholds preserved.",
       "Made task routing and examples product-neutral; target repository owns stack, components, tokens and validation.",
       "Added surface-purpose guidance from the separately pinned Impeccable source."
     ],
-    "source_manifest": "../../../skill-sources.json"
-  }
+    "source_manifest": "../../../skill-sources.json",
+    "source_id": "legacy-project-import"
+  },
+  "installation_source_id": "legacy-project-import"
 }
