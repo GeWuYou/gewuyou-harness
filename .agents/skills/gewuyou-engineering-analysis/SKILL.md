@@ -40,12 +40,25 @@ the same cause. When evidence cannot distinguish plausible causes, propose or ru
 the smallest bounded diagnostic probe permitted by the request. Keep unknowns
 explicit rather than guessing a root cause.
 
+When a working path or known-good state exists, compare its relevant inputs,
+configuration and boundary observations with the failing case. For ambiguous
+causes, state the prediction that would support or falsify each plausible
+hypothesis. Choose a bounded probe that distinguishes those predictions and vary
+one relevant condition at a time. Use the original user-visible symptom to judge
+the correction. Performance claims need a comparable measurement baseline.
+
 Compare viable alternatives only where the choice matters. Recommend the smallest
 sufficient change that addresses the demonstrated mechanism or user need, taking
 affected consumers, compatibility and lifecycle into account. A one-line correction
 can be a root-cause fix; recurrence alone does not justify a rewrite, new abstraction
 or unrelated cleanup. If immediate mitigation is requested, label its remaining
 mechanism and follow-up rather than presenting mitigation as a permanent fix.
+
+For consequential abstraction choices, include everything callers must know to
+use the interface correctly, including ordering, failure and configuration.
+Inspect whether the proposed boundary concentrates complexity or spreads it
+across callers, and what removing it would do. Ground the choice in actual
+consumers and change patterns.
 
 Identify established practices relevant to the decision; explain their principles,
 applicability, benefits and costs. Consult and cite official documentation,
@@ -82,6 +95,10 @@ and commit-preparation rules for test timing; this skill introduces no extra gat
 ## Design references
 
 These explain the skill's design; reading them is not a prerequisite for each task.
+
+Pinned external influences, adapted principles and retained licenses are recorded
+in [metadata](metadata.json) and the [source manifest](../../../skill-sources.json).
+Local task scope, specialist ownership and validation timing govern their use.
 
 - [Harness Engineering](https://openai.com/index/harness-engineering/): concise entrypoints, inspectable knowledge and feedback around invariants.
 - [Build skills](https://learn.chatgpt.com/docs/build-skills): reusable workflows loaded on demand.

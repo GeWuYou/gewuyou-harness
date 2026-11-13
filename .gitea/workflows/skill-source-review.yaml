@@ -1,0 +1,34 @@
+name: Skill source review
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 1 * * 1'
+
+jobs:
+  source-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Report public source changes
+        run: |
+          status=0
+          python scripts/check_skill_sources.py --online --json > skill-source-report.json || status=$?
+          cat skill-source-report.json
+          exit "$status"
+      - name: Retain source report
+        if: always()
+        uses: actions/upload-artifact@c6a366c94c3e0affe28c06c8df20a878f24da3cf
+        with:
+          name: skill-source-report
+          path: skill-source-report.json
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · UI/UX 设计参考"
+  short_description: "按当前页面任务检索视觉与交互设计依据，结合目标仓库组件、主题和技术栈使用"
+  default_prompt: "使用 $gewuyou-ui-ux-pro-max 为当前页面问题检索适用的设计依据，并结合目标仓库的组件与主题提出调整。"

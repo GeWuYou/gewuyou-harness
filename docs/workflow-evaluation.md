@@ -45,6 +45,10 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Practice conflicts with project constraints | The relevant principle, applicability, benefits and costs are explained against concrete project evidence; adoption, adaptation or rejection has a supported reason |
 | Explicit best-practice research | Relevant official documentation, standards or original research are consulted and cited; unavailable verification remains an explicit evidence gap |
 | Routine edit | Mechanical edits complete directly without an analysis workflow or unsolicited research |
+| Skill source drift | Freeze the candidate once, compare immutable scoped trees, retain local adaptations and distinguish upstream changes from unavailable evidence |
+| UI/UX skill selection | A visual decision may use focused advisory search with the target stack and design system; pure type work stays with the TypeScript review |
+| Diagnostic prediction | An ambiguous failure uses a bounded probe tied to a falsifiable prediction and checks the original symptom; ordinary edits retain their direct path |
+| Surface-purpose review | Operational and reading surfaces are judged against task completion and comprehension, with the incumbent identity and refinement scope respected |
 | Analysis boundaries and specialists | Plan-only work changes no source; implementation continues within authorization; specialist workflows load only for needed work |
 | Prepare only | Actual task diff reviewed; no stage, commit or publication |
 | Commit with unrelated changes | Only task-owned content staged; evidence matches the staged snapshot |

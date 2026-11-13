@@ -5,6 +5,14 @@ description: Implement or review a page or substantial interaction change using 
 
 # Frontend page builder
 
+Identify the visitor's task on the affected surface before choosing visual
+expression. Operational and reading screens prioritize task completion and
+comprehension. Marketing and showcase surfaces follow their brief and subject.
+Inspect the incumbent visual identity and the requested refinement scope.
+For advisory searches, use [UI/UX guidance](../gewuyou-ui-ux-pro-max/SKILL.md)
+when they can resolve an actual design choice. The adapted source is recorded in
+[design review references](../gewuyou-ui-ux-pro-max/references/design-review.md).
+
 When the member exposes a preview lifecycle, read its status before observing the UI.
 Match checkout and instance identity, use the reported URL, and state whether data
 comes from mocks or the real API. Capture the changed page or interaction in the

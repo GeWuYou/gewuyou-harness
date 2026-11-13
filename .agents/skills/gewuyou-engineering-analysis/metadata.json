@@ -1,0 +1,30 @@
+{
+  "relationship": "local-synthesis",
+  "introduced_at_revision": "9e9f97c8da89bc97551504ba4410fd87b41db5b9",
+  "updated_at": "2026-11-13",
+  "source_manifest": "../../../skill-sources.json",
+  "conceptual_references": [
+    {
+      "source_id": "systematic-debugging",
+      "adopted": [
+        "Compare relevant working and failing paths.",
+        "Choose a bounded probe and vary one relevant condition."
+      ],
+      "adaptation": "Apply when the current uncertainty warrants it, retaining local task scope and validation timing."
+    },
+    {
+      "source_id": "matt-pocock",
+      "adopted": [
+        "Tie ambiguous hypotheses to falsifiable predictions.",
+        "Verify the original symptom and comparable performance baseline.",
+        "Assess caller knowledge and where complexity is concentrated."
+      ],
+      "adaptation": "Use relevant criteria with actual consumers; depth remains proportional to the decision."
+    }
+  ],
+  "excluded": [
+    "Universal debugging phases and mandatory test-first gates.",
+    "Fixed hypothesis counts, retry thresholds and architectural escalation.",
+    "Mandatory parallel agents, vocabulary replacement or report artifacts."
+  ]
+}
