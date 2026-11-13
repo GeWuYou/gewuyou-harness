@@ -568,7 +568,8 @@
       "license_files": [
         ".agents/skills/gewuyou-ui-ux-pro-max/LICENSE.txt"
       ],
-      "reviewed_at": "2026-09-14"
+      "reviewed_at": "2026-09-14",
+      "metadata": ".agents/skills/gewuyou-ui-ux-pro-max/metadata.json"
     },
     {
       "id": "systematic-debugging",
