@@ -1,0 +1,48 @@
+{
+  "source": "Refactoring UI; original paraphrases with page ranges in references/refactoring-ui.md",
+  "judgmentPolicy": "Expected Issue identities chosen before adding data; every query must retrieve its identity within the first 3 UX results. These local calibration cases do not replace or inflate the upstream benchmark.",
+  "cases": [
+    {
+      "query": "visual hierarchy competing emphasis",
+      "domain": "ux",
+      "expectedIssue": "De-emphasize Surroundings",
+      "withinTop": 3
+    },
+    {
+      "query": "nonlinear spacing scale",
+      "domain": "ux",
+      "expectedIssue": "Nonlinear Spacing Scale",
+      "withinTop": 3
+    },
+    {
+      "query": "mixed font sizes baseline alignment",
+      "domain": "ux",
+      "expectedIssue": "Mixed Text Baseline",
+      "withinTop": 3
+    },
+    {
+      "query": "secondary text colored background",
+      "domain": "ux",
+      "expectedIssue": "Colored Surface Secondary Text",
+      "withinTop": 3
+    },
+    {
+      "query": "line height measure font size",
+      "domain": "ux",
+      "expectedIssue": "Adaptive Line Height",
+      "withinTop": 3
+    },
+    {
+      "query": "dual shadows contact elevation",
+      "domain": "ux",
+      "expectedIssue": "Dual Shadow Roles",
+      "withinTop": 3
+    },
+    {
+      "query": "reduce borders grouping separation",
+      "domain": "ux",
+      "expectedIssue": "Border Alternatives",
+      "withinTop": 3
+    }
+  ]
+}
