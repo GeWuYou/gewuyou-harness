@@ -4,9 +4,11 @@ Ordinary implementation requests include bounded acceptance, scoped preparation,
 commit, push, PR, verified merge and release of the task's resources. Explicit
 task limits override this standing preference; deployment and force push are not
 included. A successful agent acceptance does not need duplicate human acceptance.
-Read the selected adapter README exposed by `workspace context` first. Its explicit
-CI-waiting and handoff policy overrides the generic continue-to-merge default;
-autonomous delivery alone does not authorize polling.
+Read the selected adapter README exposed by `workspace context` for entrypoints
+and policy references. Apply current user instructions, then the selected
+repository's rules and the authorities it names, then adapter supplements, then
+harness defaults. Resolve conflicts in that order, including CI waiting,
+monitoring, role handoffs and completion ownership.
 
 ## Target and runtime
 
@@ -63,13 +65,17 @@ resources, verifies destruction, then recycles the slot. A cleanup failure keeps
 the lease and blocks reuse. Retry release to finish an interrupted recycle.
 Legacy `--confirm-integrated` remains supported with ancestry proof.
 
-No timer or background daemon is installed. Continue the current delivery within
-the selected workspace's waiting policy. If that policy requires returning after
+The responsible session follows the effective project's waiting mechanism through
+its required delivery and cleanup outcomes. A project may require a shared
+background monitor for in-flight PRs while implementation workers hand off and
+finish. Waiting for worker completion notifications and monitoring remote delivery
+are separate responsibilities. Use the project's mechanism and assigned owner.
+If the effective policy requires returning after
 PR creation or one auto-merge confirmation, stop there even when checks are pending
 or auto-merge is unavailable: no repeated status/merge-preflight requests, sleeps
 to await CI, watch loops or substitute monitors. Report an auto-merge blocker
-instead of falling back to polling. Queued auto-merge is pending delivery, not a
-verified merge; retain the exact PR/head, next action, lease and worktree. Reconcile
+instead of falling back to polling. Queued auto-merge remains pending delivery.
+Retain the exact PR/head, next action, owner, lease and worktree. Reconcile
 merge and release only after the policy's permitted later wake-up or user request.
 On interruption, retain task, PR, evidence and runtime identities; resume by
 reconciling actual Git/remote/resource state. Chat

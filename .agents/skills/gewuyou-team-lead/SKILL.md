@@ -14,8 +14,10 @@ deliver and report. The board is the durable record; conversation memory is not.
 - Selecting this skill is the user's standing delegation request for the board's
   charter, so native subagents are allowed there. Delivery authority is the
   AGENTS.md daily-work default (commit, push, PR, verified merge, resource release)
-  minus any explicit user limit. Read the selected adapter README first; its
-  waiting and handoff policy still applies. Deployment, releases, force pushes and
+  minus any explicit user limit. Read the selected adapter README for entrypoints
+  and policy references. Apply the task lifecycle's rule order to delivery,
+  waiting and handoff, including the repository's named authorities and role
+  assignments. Deployment, releases, force pushes and
   remote branch deletion stay separate requests.
 - Selected member repositories keep their `AGENTS.md`, rules, tests and CI.
 - Only you write the board. Workers never edit it and never change acceptance.
@@ -70,7 +72,9 @@ For every message that adds or changes requirements:
 
 ## While workers run
 
-- Wait for completion notifications. No polling, sleeps, watch loops or monitors.
+- Use worker completion notifications to receive worker results. Follow the
+  effective project policy separately for remote CI and merge monitoring,
+  including a shared background monitor when that policy requires one.
 - Keep accepting intake and answer progress questions from `show`, decisions first.
 - Do not edit a dispatched scope yourself.
 - Post one line at material transitions: dispatched, accepted, blocked, decision
@@ -92,10 +96,13 @@ For every message that adds or changes requirements:
 
 ## Delivery
 
-You own publication through the existing skills: `gewuyou-commit`, `gewuyou-push`,
-`gewuyou-pr-create`, verified merge and release in the task lifecycle. Record `pr`
-and commits. A task waiting for CI does not block other tasks; reconcile it on the
-next permitted wake-up (a notification, user message or the adapter's policy).
+You own publication through the selected repository's supported entrypoints and
+the task lifecycle. Use `gewuyou-commit`, `gewuyou-push`, `gewuyou-pr-create` and
+the verified merge/release helpers where supported by that repository. Record
+`pr` and commits. Follow the project's assigned coordinator responsibility through
+CI, merge and cleanup, using its waiting mechanism. A task waiting for CI can
+coexist with other tasks. If the effective policy requires a handoff, retain its
+owner and exact PR/head and reconcile on the next permitted wake-up.
 
 ## Report
 

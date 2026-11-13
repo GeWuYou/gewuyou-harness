@@ -28,7 +28,7 @@ provider before running remote publication, audit, merge or queue commands. The
 ignored local member binding can alternatively declare `hosting.provider` and
 `hosting.api_url`; this is the place for machine-specific API address aliases.
 A declared provider cannot be overridden locally, and merge method stays with
-the adapter/member policy. These settings are merged in memory, not written to
+the member's owning policy. These settings are merged in memory, not written to
 the adapter manifest.
 `workspace context`, including compact output, reports resolved hosting identity
 or the reason it is unresolved, without contacting a platform.
@@ -79,8 +79,10 @@ Neither provider bypasses protection or deletes the remote source branch.
 lock. It never queries platform APIs or recovers another task. At capacity it
 reports the blocker; `audit --remote`, `recover` preview and `recover --execute`
 are explicit maintenance. Holds, limits, source changes and runtime identity
-checks still protect release. The adapter's waiting/handoff policy continues to
-govern remote follow-up; platform support never grants polling or cleanup authority.
+checks still protect release. Remote follow-up follows the
+[task lifecycle's rule order](task-lifecycle.md), including the project's waiting,
+monitoring and handoff responsibilities. Platform support grants no additional
+polling or cleanup authority.
 
 ## Pipeline diagnosis provider contract
 
