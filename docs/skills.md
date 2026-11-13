@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | 整理累计改动，准备或执行提交：[提交准备与提交](../.agents/skills/gewuyou-commit/SKILL.md) | 审查任务范围、消费者和验证证据；仅准备会停在暂存与提交之前，不包含推送 | `使用 $gewuyou-commit 仅准备当前任务的提交，不暂存、不提交。` |
 | 把已提交分支发布到远端：[推送任务分支](../.agents/skills/gewuyou-push/SKILL.md) | 核对发布范围、分支与远端版本后推送；成功传输不等于 CI 通过 | `使用 $gewuyou-push 推送当前已提交的任务分支，不强制推送。` |
-| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea/GitHub PR，关联议题及实际验证；先读适配器等待策略，在已有授权内显式设置自动合并并读回一次并按策略返回，不以轮询替代；本技能不隐式提交或推送 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
+| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea/GitHub PR，关联议题及实际验证；按用户要求、项目权威规则、适配器补充、harness 默认流程确定交付与等待方式 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
 | 指定分支或提交的 CI 失败：[流水线排查](../.agents/skills/gewuyou-pipeline-diagnosis/SKILL.md) | 统一排查 Gitea 和 GitHub，给出根因与证据并在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
 
 | 将多个任务按序推进 CI、合并与收尾：[交付队列](../.agents/skills/gewuyou-delivery-queue/SKILL.md) | 明确入队才纳管；一个固定协调会话按小时检查，优先恢复原负责会话；仅原会话找不到或无法恢复且已有重绑定与委派授权时，按准入顺序启动专属子代理持续交付；显式合并评审 hold 允许发布但仍阻止合并和释放，旧 hold 默认阻断；规划任务不阻塞已就绪任务；外部已合并任务可凭真实证明恢复收尾，不解除 hold 或跳过资源证明 | `使用 $gewuyou-delivery-queue 将当前任务加入交付队列 A，保留已有操作限制。` |
@@ -59,7 +59,7 @@
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 查看、获取或收尾编号任务槽：[任务工作树管理](../.agents/skills/gewuyou-worktree-manager/SKILL.md) | 用管理器维护租约和资源生命周期；hold 范围须显式声明并保留直接授权来源；获取保留 Git fetch，但不触发远端审计或其他任务回收；释放须满足现有证明与授权 | `使用 $gewuyou-worktree-manager 只读查看当前工作区任务槽状态。` |
+| 查看、获取或收尾编号任务槽：[任务工作树管理](../.agents/skills/gewuyou-worktree-manager/SKILL.md) | 用管理器维护租约和资源生命周期，按项目权威规则确定跟进与交接责任；hold 范围须显式声明并保留直接授权来源；释放须满足现有证明与授权 | `使用 $gewuyou-worktree-manager 只读查看当前工作区任务槽状态。` |
 | 检查并清理用户指定的编号槽：[清理指定工作树](../.agents/skills/gewuyou-worktree-interactive-cleanup/SKILL.md) | 收集合入、等价补丁和安全证据，展示具体清理批次；只清理明确确认的合入项 | `使用 $gewuyou-worktree-interactive-cleanup 只读分类我指定的槽位，先不清理。` |
 
 工作树管理拥有生命周期；指定清理在其上增加历史证据分类及批次确认，不依据“分支很旧”判断可删。
@@ -68,7 +68,7 @@
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 让本会话作为一个方向的“员工”，你只提需求和查看进度：[会话主管](../.agents/skills/gewuyou-team-lead/SKILL.md) | 建立持久台账，按需求写验收与“之前”证据，直接拆分派发给子代理（不反复确认），审查后按现有交付规则合并并汇报“之前/现在”；只把需要你判断的事项升级；压缩或恢复后先读台账 | `使用 $gewuyou-team-lead 以主管模式负责“设备管理页体验优化”：修复列表翻页重复，优化筛选栏布局。` |
+| 让本会话作为一个方向的“员工”，你只提需求和查看进度：[会话主管](../.agents/skills/gewuyou-team-lead/SKILL.md) | 建立持久台账，按验收拆分派发子代理，接收完成通知；按项目权威规则负责 CI、合并与收尾并汇报“之前/现在”；压缩或恢复后先读台账 | `使用 $gewuyou-team-lead 以主管模式负责“设备管理页体验优化”：修复列表翻页重复，优化筛选栏布局。` |
 
 问进度时直接说“进度？”：主管按台账回答，需要你决定的事项排在最前。Claude Code 执行过
 `agent_adapters.py setup` 后，状态栏会显示进行中、待审、阻塞、需你决定和已完成的数量。

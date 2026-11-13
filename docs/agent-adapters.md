@@ -53,7 +53,8 @@ command, so adapter drift is caught mechanically instead of by review.
 | Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension |
 | Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` |
 
-Task isolation for product members always uses the harness worktree manager.
+Task isolation follows the selected member's supported worktree entrypoint under
+the [task lifecycle's rule order](task-lifecycle.md).
 Claude Code's `isolation: worktree` creates worktrees of the repository the session
 started in, which is this harness, not a product member.
 

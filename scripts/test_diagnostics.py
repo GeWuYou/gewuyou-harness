@@ -31,17 +31,33 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stdout)['findings'][0]['code'], 'WORKSPACE_INVALID')
 
-    def test_context_exposes_selected_adapter_readme_in_both_modes(self):
+    def test_context_exposes_policy_sources_without_resolving_or_executing_them(self):
         readme = self.adapter / 'README.md'
-        readme.write_text('Return after one auto-merge confirmation; no CI polling.')
-        for flags in ((), ('--compact',)):
-            with self.subTest(flags=flags):
-                result = self.cli('workspace', 'context', *flags)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                data = json.loads(result.stdout)
-                self.assertEqual(data['adapter_guidance'], {'path': str(readme), 'exists': True})
-                self.assertNotIn(readme.read_text(), result.stdout)
-                self.assertFalse((self.repos['alpha'] / 'ran').exists())
+        instructions = self.repos['alpha'] / 'AGENTS.md'
+        policy = self.repos['alpha'] / 'delivery.md'
+        instructions.write_text('Delivery follows delivery.md.', encoding='utf-8')
+        scenarios = (
+            ('Track CI through merge and cleanup.', 'Return after auto-merge setup.'),
+            ('Hand off after setup and retain task resources.', 'Track until merged.'),
+            ('Workers hand off. The coordinator monitors through cleanup.', 'No monitors.'),
+        )
+        for project_policy, adapter_policy in scenarios:
+            policy.write_text(project_policy, encoding='utf-8')
+            readme.write_text(adapter_policy, encoding='utf-8')
+            for flags in ((), ('--compact',)):
+                with self.subTest(project_policy=project_policy, flags=flags):
+                    result = self.cli('workspace', 'context', *flags)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    data = json.loads(result.stdout)
+                    self.assertEqual(data['adapter_guidance'], {'path': str(readme), 'exists': True})
+                    member = next(m for m in data['members'] if m['name'] == 'alpha')
+                    self.assertEqual(member['instructions'], str(instructions))
+                    self.assertEqual(instructions.read_text(encoding='utf-8'), 'Delivery follows delivery.md.')
+                    self.assertEqual(policy.read_text(encoding='utf-8'), project_policy)
+                    self.assertEqual(readme.read_text(encoding='utf-8'), adapter_policy)
+                    self.assertNotIn(project_policy, result.stdout)
+                    self.assertNotIn(adapter_policy, result.stdout)
+                    self.assertFalse((self.repos['alpha'] / 'ran').exists())
 
     def test_context_reports_missing_optional_readme_without_breaking_schema_one(self):
         for flags in ((), ('--compact',)):
