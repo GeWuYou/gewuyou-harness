@@ -14,3 +14,6 @@ license and actual review date under [source maintenance](../../../docs/skill-so
 Distinguish direct derivation from conceptual influence and unresolved history.
 For an update, compare old upstream, local adaptation and the frozen candidate.
 Keep the reason for selected and excluded changes with the maintained skill.
+Use neutral source identifiers for internal origins and resolve their repository
+and original paths from ignored local bindings. Retain public upstream attribution
+and license records.

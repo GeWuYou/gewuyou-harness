@@ -136,6 +136,24 @@ class SourceTests(unittest.TestCase):
         (self.root / 'LICENSE').write_text('')
         self.assertEqual(sources.run(self.root, self.manifest)[1], 1)
 
+    def test_direct_fork_preserves_selected_upstream_evidence(self):
+        self.upstream.update(relationship='direct-derivation', metadata='metadata.json')
+        selected = {'revision': BASE, 'comparison_base': CANDIDATE,
+                    'reviewed_at': '2026-01-01',
+                    'included': [{'local': 'SKILL.md', 'upstream': 'skill/SKILL.md'}]}
+        path = self.root / 'metadata.json'
+        path.write_text(json.dumps({'selected_upstream': selected}))
+        self.assertEqual(sources.run(self.root, self.manifest)[1], 0)
+        for field, value in [('revision', CANDIDATE), ('comparison_base', 'main'),
+                             ('reviewed_at', None),
+                             ('included', [{'local': 'SKILL.md', 'upstream': 'absent.md'}])]:
+            with self.subTest(field=field):
+                changed = {**selected, field: value}
+                path.write_text(json.dumps({'selected_upstream': changed}))
+                self.assertEqual(sources.run(self.root, self.manifest)[1], 1)
+        path.unlink()
+        self.assertEqual(sources.run(self.root, self.manifest)[1], 1)
+
     def test_workflow_schedule_and_failure_report_retention(self):
         import yaml
         path = sources.ROOT / '.gitea/workflows/skill-source-review.yaml'

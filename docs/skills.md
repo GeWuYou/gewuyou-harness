@@ -53,7 +53,7 @@
 | HTTP 接口变更或消费者与契约不一致：[OpenAPI 契约审查](../.agents/skills/gewuyou-openapi-contract-review/SKILL.md) | 检查线上传输语义、兼容性与生成客户端；以仓库 OpenAPI 源为准，不手修生成产物 | `使用 $gewuyou-openapi-contract-review 仅审查本次接口兼容性与受影响消费者。` |
 | 类型推断、断言或输入输出类型有问题：[TypeScript 类型审查](../.agents/skills/gewuyou-typescript-dx-audit/SKILL.md) | 追踪调用方和类型边界；不同于完整 HTTP 契约审计，不默认重设计 API | `使用 $gewuyou-typescript-dx-audit 审查本次类型断言和输入边界，仅返回发现。` |
 | 新增或替换共享能力前寻找已有实现：[查找可复用能力](../.agents/skills/gewuyou-shared-asset-reuse/SKILL.md) | 给出可复用候选与取舍，比较语义、归属和生命周期；不要求先建全仓清单 | `使用 $gewuyou-shared-asset-reuse 查找本次共享能力的已有实现。` |
-| 决定是否引入外部 skill：[外部 skill 引入评估](../.agents/skills/gewuyou-skill-intake/SKILL.md) | 评估价值、来源、许可证与维护成本；评估不等于安装，采用时按本地规范适配 | `使用 $gewuyou-skill-intake 评估这个外部 skill，本次只评估不采用。` |
+| 决定是否引入外部 skill：[外部 skill 引入评估](../.agents/skills/gewuyou-skill-intake/SKILL.md) | 评估价值、来源、许可证与维护成本；采用时按本地规范适配，内部来源用中性标识追溯 | `使用 $gewuyou-skill-intake 评估这个外部 skill，本次只评估不采用。` |
 
 ## 工作树
 
