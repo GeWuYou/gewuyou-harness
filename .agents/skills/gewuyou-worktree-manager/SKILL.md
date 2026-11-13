@@ -5,7 +5,7 @@ description: Manage selected workspace's reusable numbered agent worktree pool w
 
 # Worktree Manager
 
-Use the deterministic helper for reusable agent worktrees; do not manage the normal lifecycle with ad hoc `git worktree` commands. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on Graft revision `66164821c454c37e31626967c0bfb680c8d10777`.
+Use the deterministic helper for reusable agent worktrees; do not manage the normal lifecycle with ad hoc `git worktree` commands. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on source revision `66164821c454c37e31626967c0bfb680c8d10777`.
 
 
 ## Pool Model

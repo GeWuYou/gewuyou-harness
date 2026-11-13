@@ -3,14 +3,14 @@
   "updated_at": "2026-11-13",
   "history": [
     {
-      "repository": "Graft",
-      "path": ".agents/skills/graft-typescript-dx-audit/SKILL.md",
-      "revision": "b8e60aa80329067581252f64f063f0b4438760f9"
+      "revision": "b8e60aa80329067581252f64f063f0b4438760f9",
+      "source_id": "legacy-workflow-origin",
+      "artifact": "typescript-review-skill"
     },
     {
-      "repository": "Aruhaia",
       "path": ".agents/skills/gewuyou-typescript-dx-audit/SKILL.md",
-      "revision": "fb101859ebe6948413ee4bef76fda23636b7d763"
+      "revision": "fb101859ebe6948413ee4bef76fda23636b7d763",
+      "source_id": "legacy-project-import"
     },
     {
       "repository": "gewuyou-harness",
@@ -19,7 +19,7 @@
   ],
   "original_external_source": {
     "status": "unresolved",
-    "evidence": "The Graft skill introduction and the Aruhaia-to-harness import identify the local chain. The inspected skill and introduction commit do not identify an original external skill."
+    "evidence": "The original local skill introduction and the intermediate import revisions identify the local chain. The inspected records do not identify an original external skill."
   },
   "adaptations": [
     "Restored focused caller-inference and literal-preservation checks without project-specific defaults or automatic review gates.",

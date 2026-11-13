@@ -1,5 +1,5 @@
 {
-  "project": "Aruhaia",
+  "source_id": "legacy-project-import",
   "revision": "fb101859ebe6948413ee4bef76fda23636b7d763",
   "skills": [
     "gewuyou-commit",
@@ -21,14 +21,14 @@
   ],
   "subsequent_imports": [
     {
-      "repository": "Aruhaia",
       "revision": "37ee90f2b6c22f7b2e7b415cab91b58851b8a138",
       "paths": [
         ".agents/skills/ui-ux-pro-max",
         "checks/repository/check_design_skill_sources.py"
       ],
       "imported_at": "2026-11-13",
-      "adaptation": "Promoted the standalone UI/UX package and adapted source-drift comparison into product-neutral harness ownership."
+      "adaptation": "Promoted the standalone UI/UX package and adapted source-drift comparison into product-neutral harness ownership.",
+      "source_id": "legacy-project-import"
     }
   ]
 }
