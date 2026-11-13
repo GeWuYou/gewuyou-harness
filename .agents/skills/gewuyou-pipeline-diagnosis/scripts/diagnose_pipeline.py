@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
 from project import resolve_project
 from hosting import for_repository, add_arguments, configure_arguments, Blocked
 ROOT = resolve_project(os.environ.get("GEWUYOU_PROJECT_ROOT"))
-WORKFLOW_DIRECTORY = ".gitea/workflows"
+WORKFLOW_DIRECTORY = None
 BASH_SENSITIVE_MARKERS = (
     "set -euo pipefail",
     "set -o pipefail",
@@ -94,7 +94,7 @@ def workflow_findings(workflow_dir: Path) -> list[dict[str, str]]:
 
 
 def local_findings(sha: str) -> list[dict[str, str]]:
-    with tempfile.TemporaryDirectory(prefix="workspace-gitea-diagnosis-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="workspace-ci-diagnosis-") as temporary:
         snapshot = Path(temporary)
         extract_snapshot(sha, snapshot)
         return workflow_findings(snapshot / WORKFLOW_DIRECTORY)
@@ -265,7 +265,7 @@ def repair_workflow(path: Path, *, write: bool = True) -> list[dict[str, str]]:
 
 
 def repair_snapshot(sha: str) -> dict[str, Any]:
-    with tempfile.TemporaryDirectory(prefix="workspace-gitea-repair-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="workspace-ci-repair-") as temporary:
         snapshot = Path(temporary)
         extract_snapshot(sha, snapshot)
         workflow_dir = snapshot / WORKFLOW_DIRECTORY
@@ -354,6 +354,13 @@ def repair_current_checkout(sha: str) -> dict[str, Any]:
     }
 
 
+def redact_log(log: str) -> str:
+    log = re.sub(r'(?i)(authorization\s*[:=]\s*)(?:(?:bearer|basic)\s+)?\S+', r'\1[redacted]', log)
+    log = re.sub(r'(?i)(\b\w*(?:token|password|secret|api_key)\s*[:=]\s*)\S+', r'\1[redacted]', log)
+    log = re.sub(r'(?i)(\bbearer\s+)\S+', r'\1[redacted]', log)
+    return re.sub(r'https?://[^\s/@]+:[^\s/@]+@', 'https://[redacted]@', log)
+
+
 def remote_evidence(api, sha: str, include_logs=False) -> dict[str, Any]:
     evidence = {'hosting': api.identity(), 'repo': api.repository, 'matching_runs': []}
     for candidate in api.runs(sha):
@@ -369,15 +376,26 @@ def remote_evidence(api, sha: str, include_logs=False) -> dict[str, Any]:
             item['failed_steps'] = [{k: step.get(k) for k in ('name','conclusion')} for step in job.get('steps', [])
                                     if step.get('conclusion') in {'failure','cancelled','timed_out'}]
             if include_logs:
-                log = api.job_log(detail['id'], job['id'])
-                # Keep a bounded failure-centered excerpt; never print credentials.
-                log = re.sub(r'(?i)(authorization:|token[=:]|password[=:])\s*\S+', r'\1[redacted]', log)
-                log = re.sub(r'https?://[^\s/@]+:[^\s/@]+@', 'https://[redacted]@', log)
-                item.update(log_excerpt=log[-12000:], log_truncated=len(log)>12000)
+                try:
+                    log = redact_log(api.job_log(detail['id'], job['id']))
+                    item.update(log_excerpt=log[-12000:], log_truncated=len(log)>12000)
+                except (OSError, RuntimeError):
+                    item.update(log_status='unavailable', reason='Failed-job log could not be retrieved')
             failures.append(item)
         evidence['matching_runs'].append({**{k: detail.get(k) for k in
             ('id','status','conclusion','head_sha','head_branch','event','html_url')}, 'failed_jobs': failures})
     return evidence
+
+
+def workflow_repair(api, sha: str, snapshot_only: bool) -> dict[str, Any]:
+    # Strategies are opt-in provider capabilities and always require member policy evidence.
+    strategies = {"bash-cache": repair_snapshot if snapshot_only else repair_current_checkout}
+    if api.workflow_repair is not None and api.workflow_repair not in strategies:
+        raise Blocked('Unknown provider workflow repair strategy')
+    if api.workflow_repair is None or not os.environ.get("GEWUYOU_CI_REPORT_ARGV"):
+        return {'status': 'not_applicable', 'changed_files': [],
+                'reason': 'No applicable built-in repair with member policy evidence; use repository-owned fixes'}
+    return strategies[api.workflow_repair](sha)
 
 
 def main() -> int:
@@ -416,12 +434,12 @@ def main() -> int:
         configure_arguments(args)
         api = for_repository(ROOT)
         if args.login:
-            if api.provider != 'gitea':
-                raise Blocked('--login is only valid for Gitea')
-            os.environ['GEWUYOU_HOSTING_LOGIN'] = args.login
+            api.select_login(args.login)
         if args.repo and args.repo.casefold() != api.repository.casefold():
             raise Blocked('Requested repository differs from origin')
-        WORKFLOW_DIRECTORY = '.github/workflows' if api.provider == 'github' else '.gitea/workflows'
+        if not api.workflow_directory:
+            raise Blocked('Workflow diagnosis is unavailable for the selected provider')
+        WORKFLOW_DIRECTORY = api.workflow_directory
         resolved = resolve_sha(args.sha)
         report: dict[str, Any] = {
             "requested_sha": args.sha,
@@ -431,11 +449,8 @@ def main() -> int:
                       if os.environ.get('GEWUYOU_CI_REPORT_ARGV') else
                       {"status": "unavailable", "reason": "No member ci-report capability declared"}),
         }
-        if repair_requested and api.provider == "gitea" and os.environ.get("GEWUYOU_CI_REPORT_ARGV"):
-            report["repair"] = repair_snapshot(resolved) if args.snapshot_only else repair_current_checkout(resolved)
-        elif repair_requested:
-            report['repair'] = {'status':'not_applicable', 'changed_files':[],
-                                'reason':'No applicable built-in repair with member policy evidence; use repository-owned fixes'}
+        if repair_requested:
+            report["repair"] = workflow_repair(api, resolved, args.snapshot_only)
         if args.no_remote:
             report["remote"] = {"status": "skipped", "reason": "--no-remote"}
         else:

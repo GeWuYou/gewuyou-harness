@@ -97,9 +97,9 @@ class SkillDiscoveryTests(unittest.TestCase):
         self.write_ui(second)
         self.assert_finding('duplicate display_name')
 
-    def test_advanced_protocol_requires_false_policy_even_when_ui_is_missing(self):
-        self.add_skill('gewuyou-multi-agent-loop')
-        self.assert_finding('advanced protocol must disable implicit invocation')
+    def test_manager_requires_false_policy_even_when_ui_is_missing(self):
+        self.add_skill('gewuyou-team-lead')
+        self.assert_finding('explicit-only skill must disable implicit invocation')
         data = yaml.safe_load(self.ui.read_text())
         data['policy'] = {'allow_implicit_invocation': False}
         self.write_ui(data)
@@ -108,7 +108,7 @@ class SkillDiscoveryTests(unittest.TestCase):
         self.write_ui(data)
         self.assert_finding('must be a boolean')
         self.ui.unlink()
-        self.assert_finding('advanced protocol must disable implicit invocation')
+        self.assert_finding('explicit-only skill must disable implicit invocation')
 
     def test_missing_frontmatter_or_broken_nested_links_are_reported(self):
         package = self.ui.parents[1]

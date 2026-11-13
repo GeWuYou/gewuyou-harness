@@ -81,45 +81,34 @@ def configuration(root, provider=None, api_url=None, merge_method=None, settings
     host, repository = remote_identity(remote)
     if config.get('origin') and config['origin'] != remote:
         raise Blocked('Hosting origin differs from the selected adapter')
-    kind = config.get('provider') or ('github' if host == 'github.com' else None)
-    if kind not in {'gitea', 'github'}:
+    detected = next((name for name, adapter in PROVIDERS.items() if host in adapter.public_hosts), None)
+    kind = config.get('provider') or detected
+    if kind not in PROVIDERS:
         raise Blocked('Unknown hosting provider; declare member hosting.provider or pass --provider')
-    if host == 'github.com' and kind != 'github':
-        raise Blocked('github.com cannot use the Gitea provider')
+    if detected and kind != detected:
+        raise Blocked('Declared hosting provider conflicts with the origin server')
+    adapter = PROVIDERS[kind]
     api = config.get('api_url')
     if api is not None and not isinstance(api, str):
         raise Blocked('hosting.api_url must be a credential-free HTTP API base')
     if not api:
-        if kind == 'github':
-            api = 'https://api.github.com' if host == 'github.com' else 'https://' + host + '/api/v3'
-        elif remote.startswith(('http://', 'https://')):
-            parsed = urlsplit(remote)
-            api = parsed.scheme + '://' + parsed.netloc + '/api/v1'
-        else:
-            raise Blocked('Declare hosting.api_url for a Gitea SSH origin')
+        api = adapter.default_api_url(remote, host)
     parsed = urlsplit(api)
     if (parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username
             or parsed.password or parsed.query or parsed.fragment):
         raise Blocked('hosting.api_url must be a credential-free HTTP API base')
-    api_host = parsed.netloc.casefold()
-    if (api_host != host and not (kind == 'github' and host == 'github.com' and api_host == 'api.github.com')
-            and not (kind == 'gitea' and config.get('api_url'))):
-        raise Blocked('Hosting API server does not match origin; resolve the SSH alias or server mapping first')
-    if kind == 'github':
-        expected = 'https://api.github.com' if host == 'github.com' else 'https://' + host + '/api/v3'
-        if api.rstrip('/') != expected:
-            raise Unsupported('GitHub API base must match the selected gh server API')
+    adapter.validate_api_url(api.rstrip('/'), host, explicit=bool(config.get('api_url')))
     return {**config, 'provider': kind, 'api_url': api.rstrip('/'), 'host': host,
             'repository': repository, 'origin': remote}
 
 
 def for_repository(root, **options):
     config = configuration(root, **options)
-    return {'gitea': Gitea, 'github': GitHub}[config['provider']](root, config)
+    return PROVIDERS[config['provider']](root, config)
 
 
 def add_arguments(parser):
-    parser.add_argument('--provider', choices=['gitea', 'github'])
+    parser.add_argument('--provider', choices=sorted(PROVIDERS))
     parser.add_argument('--api-url', help='Credential-free API base for the selected origin')
     parser.add_argument('--merge-method', choices=['merge', 'squash', 'rebase'])
 
@@ -136,6 +125,10 @@ def configure_arguments(args):
 
 class Hosting:
     provider = ''
+    public_hosts = ()
+    page_size_parameter = 'limit'
+    workflow_directory = None
+    workflow_repair = None
 
     def __init__(self, root, config):
         self.root = root
@@ -146,11 +139,23 @@ class Hosting:
     def identity(self):
         return {k: self.config[k] for k in ('provider', 'host', 'repository', 'api_url', 'origin')}
 
+    @staticmethod
+    def default_api_url(remote, host):
+        raise Unsupported('Declare hosting.api_url for this provider')
+
+    @staticmethod
+    def validate_api_url(api, host, *, explicit):
+        if urlsplit(api).netloc.casefold() != host:
+            raise Blocked('Hosting API server does not match origin; resolve the server mapping first')
+
+    def select_login(self, name):
+        raise Unsupported('--login is unavailable for the selected provider')
+
     def pages(self, endpoint, key=None):
         values, seen = [], set()
-        size = 'per_page' if self.provider == 'github' else 'limit'
         for page in range(1, 10001):
-            response = self.request(endpoint + ('&' if '?' in endpoint else '?') + f'{size}=50&page={page}')
+            response = self.request(endpoint + ('&' if '?' in endpoint else '?')
+                                    + f'{self.page_size_parameter}=50&page={page}')
             items = response.get(key) if key and isinstance(response, dict) else response
             if not isinstance(items, list) or any(not isinstance(i, dict) for i in items):
                 raise Blocked('Invalid paginated API response')
@@ -173,7 +178,9 @@ class Hosting:
         return value
 
     def template_directory(self, root):
-        return Path(root) / ('.github' if self.provider == 'github' else '.gitea') / 'ISSUE_TEMPLATE'
+        if not self.workflow_directory:
+            raise Unsupported('Issue templates are unavailable for the selected provider')
+        return Path(root) / Path(self.workflow_directory).parent / 'ISSUE_TEMPLATE'
 
     def get_pull(self, number):
         value = self.request(f'{self.prefix}/pulls/{number}')
@@ -238,13 +245,24 @@ class Hosting:
 
     def runs(self, sha=None):
         runs = self.pages(self.prefix + '/actions/runs', 'workflow_runs')
+        if any(not run.get('id') or not run.get('head_sha') for run in runs):
+            raise Blocked('Workflow run inventory is incomplete')
         return [r for r in runs if not sha or r.get('head_sha') == sha]
 
     def get_run(self, number):
-        return self.request(f'{self.prefix}/actions/runs/{number}')
+        run = self.request(f'{self.prefix}/actions/runs/{number}')
+        if not isinstance(run, dict) or run.get('id') != number or not run.get('head_sha'):
+            raise Blocked('Workflow run identity is incomplete or mismatched')
+        return run
 
     def jobs(self, number):
-        return self.pages(f'{self.prefix}/actions/runs/{number}/jobs', 'jobs')
+        jobs = self.pages(f'{self.prefix}/actions/runs/{number}/jobs', 'jobs')
+        for job in jobs:
+            steps = job.get('steps') or []
+            if not job.get('id') or not isinstance(steps, list) or any(not isinstance(step, dict) for step in steps):
+                raise Blocked('Workflow job inventory is incomplete')
+            job['steps'] = steps
+        return jobs
 
     def merge_method(self, repo):
         method = self.config.get('merge_method') or repo.get('default_merge_style') or 'merge'
@@ -257,6 +275,23 @@ class Hosting:
 
 class Gitea(Hosting):
     provider = 'gitea'
+    workflow_directory = '.gitea/workflows'
+    workflow_repair = 'bash-cache'
+
+    @staticmethod
+    def default_api_url(remote, host):
+        if not remote.startswith(('http://', 'https://')):
+            raise Blocked('Declare hosting.api_url for a Gitea SSH origin')
+        parsed = urlsplit(remote)
+        return parsed.scheme + '://' + parsed.netloc + '/api/v1'
+
+    @staticmethod
+    def validate_api_url(api, host, *, explicit):
+        if not explicit:
+            Hosting.validate_api_url(api, host, explicit=explicit)
+
+    def select_login(self, name):
+        os.environ['GEWUYOU_HOSTING_LOGIN'] = name
 
     def __init__(self, root, config=None):
         super().__init__(root, config or configuration(root, provider='gitea'))
@@ -331,6 +366,18 @@ class Gitea(Hosting):
 
 class GitHub(Hosting):
     provider = 'github'
+    public_hosts = ('github.com',)
+    page_size_parameter = 'per_page'
+    workflow_directory = '.github/workflows'
+
+    @staticmethod
+    def default_api_url(remote, host):
+        return 'https://api.github.com' if host == 'github.com' else 'https://' + host + '/api/v3'
+
+    @staticmethod
+    def validate_api_url(api, host, *, explicit):
+        if api != GitHub.default_api_url(None, host):
+            raise Unsupported('GitHub API base must match the selected gh server API')
 
     def request(self, endpoint, method='GET', payload=None):
         if not endpoint.startswith('/') or endpoint.startswith('//'):
@@ -494,3 +541,7 @@ class GitHub(Hosting):
     def job_log(self, run, job):
         return command(['gh', 'run', 'view', str(run), '--job', str(job), '--log-failed',
                         '--repo', self.config['host'] + '/' + self.repository], self.root)
+
+
+# Register built-in adapters once. CLI discovery and workspace validation use this map.
+PROVIDERS = {'gitea': Gitea, 'github': GitHub}

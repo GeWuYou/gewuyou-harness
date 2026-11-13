@@ -157,5 +157,6 @@ marker prefix as before; the helpers refuse CLI operations without an explicit
 namespace. Changing a namespace is a migration, never incidental cleanup.
 
 [SOURCE.json](SOURCE.json) records historical provenance, not runtime instructions.
-Original licenses and attribution are retained. The explicit advanced protocols
-and their tests remain available; their tests are harness maintenance checks only.
+Original licenses and attribution are retained. Multi-agent work uses native
+collaboration for bounded requests or the explicit team-lead skill for a durable
+requirements and delivery board.

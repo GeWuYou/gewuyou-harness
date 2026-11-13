@@ -6,7 +6,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 AUTHORING = 'docs/skill-authoring.md'
-EXPLICIT_PROTOCOLS = {f'gewuyou-multi-agent-{mode}' for mode in ('loop', 'task', 'batch')} | {'gewuyou-team-lead'}
+EXPLICIT_SKILLS = {'gewuyou-team-lead'}
 INVOCATION = re.compile(r'\$(gewuyou-[a-z0-9-]+)')
 
 
@@ -102,8 +102,8 @@ def validate(root=ROOT):
             policy = {}
         if 'allow_implicit_invocation' in policy and type(policy['allow_implicit_invocation']) is not bool:
             report(ui, 'allow_implicit_invocation must be a boolean')
-        if name in EXPLICIT_PROTOCOLS and policy.get('allow_implicit_invocation') is not False:
-            report(ui, 'advanced protocol must disable implicit invocation')
+        if name in EXPLICIT_SKILLS and policy.get('allow_implicit_invocation') is not False:
+            report(ui, 'explicit-only skill must disable implicit invocation')
         for source in sorted(package.rglob('*.md')):
             text = read(source)
             if text is not None:

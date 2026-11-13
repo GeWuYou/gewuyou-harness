@@ -26,11 +26,9 @@
 | 整理累计改动，准备或执行提交：[提交准备与提交](../.agents/skills/gewuyou-commit/SKILL.md) | 审查任务范围、消费者和验证证据；仅准备会停在暂存与提交之前，不包含推送 | `使用 $gewuyou-commit 仅准备当前任务的提交，不暂存、不提交。` |
 | 把已提交分支发布到远端：[推送任务分支](../.agents/skills/gewuyou-push/SKILL.md) | 核对发布范围、分支与远端版本后推送；成功传输不等于 CI 通过 | `使用 $gewuyou-push 推送当前已提交的任务分支，不强制推送。` |
 | 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea/GitHub PR，关联议题及实际验证；先读适配器等待策略，在已有授权内显式设置自动合并并读回一次并按策略返回，不以轮询替代；本技能不隐式提交或推送 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
-| 指定分支或提交的 CI 失败：[流水线排查](../.agents/skills/gewuyou-pipeline-diagnosis/SKILL.md) | 给出根因与证据，在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
+| 指定分支或提交的 CI 失败：[流水线排查](../.agents/skills/gewuyou-pipeline-diagnosis/SKILL.md) | 统一排查 Gitea 和 GitHub，给出根因与证据并在授权范围内修复；只读请求不改文件，也不触发部署 | `使用 $gewuyou-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
 
 | 将多个任务按序推进 CI、合并与收尾：[交付队列](../.agents/skills/gewuyou-delivery-queue/SKILL.md) | 明确入队才纳管；一个固定协调会话按小时检查，优先恢复原负责会话；仅原会话找不到或无法恢复且已有重绑定与委派授权时，按准入顺序启动专属子代理持续交付；显式合并评审 hold 允许发布但仍阻止合并和释放，旧 hold 默认阻断；规划任务不阻塞已就绪任务；外部已合并任务可凭真实证明恢复收尾，不解除 hold 或跳过资源证明 | `使用 $gewuyou-delivery-queue 将当前任务加入交付队列 A，保留已有操作限制。` |
-
-旧 [Gitea 排查兼容入口](../.agents/skills/gewuyou-gitea-pipeline-diagnosis/SKILL.md)（`$gewuyou-gitea-pipeline-diagnosis`）仅显式转入同一诊断流程，不维护第二套实现。
 
 提交准备、推送和 PR 分别对应本地改动、远端分支和审查对象；不要用一个调用暗示其他操作授权。
 交付队列用于跨任务等待和恢复，原负责会话可用时继续由它交付。缺失会话的兜底子代理只执行已授权任务，协调会话保留队列控制，每次只启动当前获准推进任务的子代理，等待 CI 时保存检查点并按小时续接。新任务会话可登记并通知协调会话，协调会话也可指定已有任务入队。
@@ -74,14 +72,3 @@
 问进度时直接说“进度？”：主管按台账回答，需要你决定的事项排在最前。Claude Code 执行过
 `agent_adapters.py setup` 后，状态栏会显示进行中、待审、阻塞、需你决定和已完成的数量。
 每个台账固定一个产品工作区（建台账时指定，如“负责 example-workspace 的……”）；不同产品各开一个主管会话即可并行，互不改动默认工作区。
-
-## 高级协议（仅显式调用）
-
-普通“请用 subagent 并行处理”使用原生协作，不需要加载以下协议。
-只有明确选择这些高级协议或其既有工作流时才使用；选择协议不扩大任务范围或工作单元的提交权限。
-
-| 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
-| --- | --- | --- |
-| 明确需要统一验收下的多轮委派：[多轮委派（高级）](../.agents/skills/gewuyou-multi-agent-loop/SKILL.md) | 外层主代理管理轮次、预算、恢复和终止；单个工作单元成功不代表整体完成 | `使用 $gewuyou-multi-agent-loop 按 topic-completion-loop 推进已约定范围与预算的任务。` |
-| 明确采用高级并行批次协议：[并行批次（高级）](../.agents/skills/gewuyou-multi-agent-batch/SKILL.md) | 分派互斥写入范围并按依赖集成；需要独立可审查的工作集合，不是普通并行的前置条件 | `使用 $gewuyou-multi-agent-batch 执行已约定写入范围、依赖和验收的并行批次。` |
-| 高级控制流程派发一个有界工作单元：[工作单元执行（高级）](../.agents/skills/gewuyou-multi-agent-task/SKILL.md) | 主要供协议内部调用，返回工作证据；不决定整体验收、后继任务或发布 | `使用 $gewuyou-multi-agent-task 执行控制方已派发的本轮范围，并返回证据。` |
