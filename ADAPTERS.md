@@ -51,7 +51,7 @@ member id to a checkout root. Paths resolve relative to that file. Default
 selection is local convenience; the resolved identity and HEAD appear in context.
 Each local member may also declare `hosting.provider` and `hosting.api_url` for
 existing adapters and local server aliases. A local provider must agree with an
-adapter declaration; merge policy follows the member's owning rules. Local API
+adapter declaration. Merge policy follows the member's owning rules. Local API
 mapping overrides the adapter address without rewriting its manifest.
 Missing mappings, mismatched ids/remotes, duplicate checkouts, missing required
 files, invalid references and path escapes fail without selecting another target.
