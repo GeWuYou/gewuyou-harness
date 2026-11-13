@@ -31,9 +31,10 @@ def keys(table, allowed, label):
 
 
 def validate_hosting(hosting, *, local=False):
+    from hosting import PROVIDERS
     keys(hosting, {'provider', 'api_url'} if local else {'provider', 'api_url', 'merge_method'}, 'member hosting')
-    if ('provider' in hosting or (hosting and not local)) and hosting.get('provider') not in {'gitea', 'github'}:
-        raise ValueError('hosting.provider must be gitea or github')
+    if ('provider' in hosting or (hosting and not local)) and hosting.get('provider') not in PROVIDERS:
+        raise ValueError('hosting.provider must be one of ' + ', '.join(sorted(PROVIDERS)))
     if 'api_url' in hosting:
         from urllib.parse import urlsplit
         if not isinstance(hosting['api_url'], str):

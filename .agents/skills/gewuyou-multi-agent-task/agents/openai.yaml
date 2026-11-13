@@ -1,7 +1,0 @@
-interface:
-  display_name: "Gewuyou · 工作单元执行（高级）"
-  short_description: "高级协议内部的有界工作单元，按派发范围执行并向控制方返回证据"
-  default_prompt: "使用 $gewuyou-multi-agent-task 执行已选高级协议派发的当前有界工作单元，遵循专属范围并向外层控制方返回证据。"
-
-policy:
-  allow_implicit_invocation: false
