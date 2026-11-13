@@ -74,8 +74,8 @@ If the effective policy requires returning after
 PR creation or one auto-merge confirmation, stop there even when checks are pending
 or auto-merge is unavailable: no repeated status/merge-preflight requests, sleeps
 to await CI, watch loops or substitute monitors. Report an auto-merge blocker
-instead of falling back to polling. Queued auto-merge is pending delivery, not a
-verified merge; retain the exact PR/head, next action, owner, lease and worktree. Reconcile
+instead of falling back to polling. Queued auto-merge remains pending delivery.
+Retain the exact PR/head, next action, owner, lease and worktree. Reconcile
 merge and release only after the policy's permitted later wake-up or user request.
 On interruption, retain task, PR, evidence and runtime identities; resume by
 reconciling actual Git/remote/resource state. Chat
