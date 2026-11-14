@@ -74,6 +74,10 @@ def resolve_project(value):
     root = _git_root(path)
     if root == ROOT or ROOT in root.parents or root in ROOT.parents:
         raise ValueError("target overlaps the harness")
+    common = subprocess.check_output(['git', '-C', str(root), 'rev-parse', '--path-format=absolute', '--git-common-dir'], text=True).strip()
+    own_common = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'], text=True).strip()
+    if Path(common).resolve() == Path(own_common).resolve():
+        raise ValueError('target overlaps the harness; self-maintenance requires explicit --harness')
     if path != root:
         raise ValueError("select the Git root; command cwd is a separate relative path")
     return root

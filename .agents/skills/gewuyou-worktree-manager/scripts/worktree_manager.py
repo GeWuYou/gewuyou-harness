@@ -389,6 +389,12 @@ def manager_lock(root: Path):
 
 def fetch(root: Path) -> None:
     git(root, "fetch", "origin", "--prune")
+    if os.environ.get('GEWUYOU_TARGET_KIND') == 'harness':
+        if not git(root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD', check=False):
+            git(root, 'remote', 'set-head', 'origin', '--auto')
+        base = pool_base(root)
+        os.environ['GEWUYOU_POOL_BASE_REF'] = base
+        os.environ['GEWUYOU_DEFAULT_BASE_BRANCH'] = base.removeprefix('origin/')
     origin_main(root)
 
 

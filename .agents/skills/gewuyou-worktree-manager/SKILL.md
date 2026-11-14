@@ -22,7 +22,7 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 Keep the session at a stable checkout and pass the task directory explicitly to
 commands and workers. Choose Git and the harness Python in the repository's native
 environment, including WSL for WSL-owned repositories. Client worktree UI is
-optional presentation; harness leases and receipts establish ownership and completion.
+optional presentation. Harness leases and receipts establish ownership and completion.
 
 Run through the harness bridge with the selected member; it exports the marker prefix and shared-link mapping. An explicit `--repo-dir` selects a checkout but does not invent a namespace:
 
@@ -48,9 +48,11 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 Use the same commands with explicit `--harness --repo-dir <registered-harness>`.
 Identity is checked against this harness's Git common directory and registration.
 The pool is `<canonical-primary>/.worktrees/NN`, with namespace `harness`, eight
-slots and a base from verified `origin/HEAD`. Self-maintenance clears inherited
-product runtime, link, base and namespace configuration. Pass hosting overrides
-explicitly; PR, merge and automatic release retain that self-maintenance context.
+slots and a base from verified `origin/HEAD`.
+If that local symbolic reference is missing, acquisition discovers origin's HEAD
+after fetching. Read-only commands preserve local configuration.
+Self-maintenance clears inherited product runtime, link, base and namespace configuration. Pass hosting overrides
+explicitly. PR, merge and automatic release retain that self-maintenance context.
 Close out, release and run end-check for a self-maintenance task as for a member.
 Existing non-pool worktrees remain external inventory.
 
