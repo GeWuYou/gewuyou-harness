@@ -38,8 +38,9 @@ ownership and uncertain cleanup must fail. This contract is not a shell template
 Use the worktree manager with explicit `--harness --repo-dir <registered-harness>`
 for status, acquire, closeout, release and end-check. The canonical primary root
 comes from the Git common directory, and its `.worktrees/NN` pool uses namespace
-`harness`, the verified `origin/HEAD` base and eight slots by default. Configure
-`origin/HEAD` when missing before acquisition. The primary checkout remains stable.
+`harness`, the verified `origin/HEAD` base and eight slots by default. Acquisition
+fetches origin and discovers its remote HEAD when the local symbolic reference is
+missing. Read-only commands leave that configuration unchanged. The primary checkout remains stable.
 
 Self-maintenance clears inherited product context, including runtime capabilities
 and shared links. Provide hosting overrides explicitly to the command; subsequent
@@ -49,7 +50,7 @@ non-pool self-maintenance checkout remains supported. Pooled queue targets carry
 their exact `lease_id` and require the corresponding end-check receipt.
 
 Run the full lifecycle in the repository's native environment. WSL-owned Git
-metadata uses WSL Git, Python and locks; native Windows repositories use native
+metadata uses WSL Git, Python and locks. Native Windows repositories use native
 tools. Existing external worktrees are inventoried separately and retained until
 their owning lifecycle and cleanup authorization are established.
 

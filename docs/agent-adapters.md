@@ -58,14 +58,14 @@ Task isolation follows the selected member's supported worktree entrypoint under
 the [task lifecycle's rule order](task-lifecycle.md).
 Keep the session at a stable checkout and supply the selected task checkout to
 commands and workers. Allocation, leases, cleanup and completion belong to the
-harness workflow. Client worktree UI and attachments can display results; they
+harness workflow. Client worktree UI and attachments can display results. They
 are optional to that lifecycle. A host that restricts commands or forces a
 different worktree mechanism must report the conflicting host instruction and
 the remaining capability needed to execute this workflow.
 
 Run Git, Python and locks in the repository's native execution environment. A
 Windows client operating on a WSL-owned repository invokes the harness through
-that WSL distribution; a native Windows repository uses native commands. Avoid
+that WSL distribution. A native Windows repository uses native commands. Avoid
 mixing Windows drive paths and Linux Git registrations in one pool.
 
 ## Claude Code
@@ -78,7 +78,7 @@ mixing Windows drive paths and Linux Git registrations in one pool.
   directory. Files are tracked, so fresh clones and task worktrees work without
   setup. Files without the generated marker are user-owned and left alone.
 - Supply the harness-selected checkout to each worker. Confirm that its command
-  tools can access that directory before dispatching; client isolation options
+  tools can access that directory before dispatching. Client isolation options
   must preserve the selected repository and the harness lifecycle.
 - The same command renders `.claude/agents/gewuyou-worker.md` and
   `gewuyou-reviewer.md` around the team-lead briefs. Claude-only limits live

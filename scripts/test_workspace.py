@@ -46,6 +46,7 @@ class WorkspaceTests(unittest.TestCase):
             with patch.object(workspace, 'ROOT', repo):
                 self.assertEqual(workspace.resolve_harness_checkout(worker), worker)
                 with self.assertRaises(ValueError): workspace.resolve_project(repo)
+                with self.assertRaisesRegex(ValueError, 'explicit --harness'): workspace.resolve_project(worker)
                 with self.assertRaises(ValueError): workspace.resolve_harness_checkout(foreign)
                 with self.assertRaises(ValueError): workspace.resolve_harness_checkout(worker / 'AGENTS.md')
 

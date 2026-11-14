@@ -67,7 +67,7 @@ browser handoff, merge and recoverable release. Preserve other active tasks.
 Allocate and recycle task worktrees through the harness workflow and the selected
 member's supported entrypoint. Run from a stable checkout and select task checkouts
 explicitly for commands and workers. Clients supply command execution and file
-access; harness leases, resource proofs and receipts determine task ownership and
+access. Harness leases, resource proofs and receipts determine task ownership and
 completion. Client worktree attachments are optional presentation.
 For harness self-maintenance, use the manager's explicit `--harness` mode. Its
 pool belongs to the canonical primary checkout resolved from the Git common

@@ -74,9 +74,11 @@ class HarnessWorktreeTests(unittest.TestCase):
         rejected = self.manager('acquire', 'codex/missing-mode', explicit=False, check=False)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn('overlaps the harness', rejected.stderr)
+        self.git(self.repo, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
         receipts = []
         for number in range(2):
             self.manager('acquire', f'codex/self-{number}', '--goal', 'self-maintenance fixture')
+            self.assertEqual(self.git(self.repo, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').stdout.strip(), 'origin/main')
             worker = self.repo / '.worktrees/01'
             lease_path = self.repo / '.git/harness-worktree-manager-leases.json'
             lease = json.loads(lease_path.read_text(encoding='utf-8'))['leases']['1']
