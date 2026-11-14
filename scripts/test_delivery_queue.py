@@ -492,7 +492,7 @@ class QueueTests(unittest.TestCase):
             self.assertEqual(q.resource_proof(e)[0]["head"], "head")
             self.assertIn("--workspace", q.subprocess.run.call_args.args[0])
             self.assertIn(str(q.ROOT / "scripts/harness.py"), q.subprocess.run.call_args.args[0])
-            q.merge_pr.merged_proof.assert_called_with(released["root"], self.api, 7, "test", "feature/task", "head")
+            q.merge_pr.merged_proof.assert_called_with(released["root"], self.api, 7, "test", "feature/task", "head", namespace='fixture')
             receipt["receipt"]["lease_id"] = "other-lease"
         with patch.object(q, "target_info", return_value=released), patch.object(q.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout=json.dumps(receipt))):
             with self.assertRaises(Blocked): q.resource_proof(e)
@@ -525,8 +525,45 @@ class QueueTests(unittest.TestCase):
             if args[:2] == ("rev-parse", "--show-toplevel"): return self.temp.name
             if args[:3] == ("remote", "get-url", "origin"): return "https://other.example/team/project.git"
             return ""
-        with patch.object(q, "git", side_effect=git), patch.object(q, "resolve_harness_checkout", return_value=Path(self.temp.name)), patch.object(q, "for_repository", return_value=self.api):
+        with patch.object(q, "git", side_effect=git), patch.object(q, 'read', return_value={}), patch.object(q, 'current', return_value=(None, None)), patch.object(q, "resolve_harness_checkout", return_value=Path(self.temp.name)), patch.object(q, "for_repository", return_value=self.api):
             with self.assertRaisesRegex(Blocked, "Origin host"): q.target_info(self.target)
+
+    def test_harness_queue_checks_its_own_lease_and_preserves_legacy_unpooled_targets(self):
+        self.target_patch.stop()
+        def git(root, *args):
+            if args[:2] == ('rev-parse', '--show-toplevel'): return self.temp.name
+            if args[:3] == ('remote', 'get-url', 'origin'): return self.target['origin']
+            if args[:2] == ('branch', '--show-current'): return self.target['branch']
+            if args[:2] == ('rev-parse', 'HEAD'): return 'head'
+            return ''
+        lease = {'lease_id': 'harness-lease', 'checkout': self.temp.name, 'limits': ['no-merge'], 'hold': 'review'}
+        with patch.object(q, 'git', side_effect=git), patch.object(q, 'resolve_harness_checkout', return_value=Path(self.temp.name)), patch.object(q, 'for_repository', return_value=self.api), patch.object(q, 'read', return_value={}) as read, patch.object(q, 'current', return_value=('1', lease)) as current:
+            with self.assertRaisesRegex(Blocked, 'lease missing'):
+                q.target_info(self.target)
+            target = self.target | {'lease_id': 'harness-lease'}
+            info = q.target_info(target)
+            self.assertEqual(info['namespace'], 'harness')
+            self.assertEqual(info['limits'], ['no-merge'])
+            self.assertEqual(info['hold'], 'review')
+            read.assert_called_with(Path(self.temp.name), 'harness')
+            current.return_value = (None, None)
+            self.assertIsNone(q.target_info(self.target)['namespace'])
+            self.assertEqual(q.target_info(target, check_task=False, allow_released=True)['namespace'], 'harness')
+
+    def test_pooled_harness_completion_uses_harness_end_check_and_exact_receipt(self):
+        self.admit()
+        e = self.store.get()['entries'][0]
+        e['target']['lease_id'] = 'harness-lease'
+        receipt = {'complete': True, 'receipt': {'lease_id': 'harness-lease', 'delivery_proof': {'head': 'head'}}}
+        with patch.object(q, 'target_info', return_value=self.info | {'namespace': 'harness'}), patch.object(q.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout=json.dumps(receipt))) as run:
+            q.resource_proof(e)
+            command = run.call_args.args[0]
+            self.assertIn('--harness', command)
+            self.assertNotIn('--workspace', command)
+            receipt['receipt']['lease_id'] = 'reused-slot'
+            run.return_value.stdout = json.dumps(receipt)
+            with self.assertRaisesRegex(Blocked, 'another task'):
+                q.resource_proof(e)
 
     def test_coordinator_rebind_requires_safe_checkpoint_and_new_activation(self):
         self.enroll()

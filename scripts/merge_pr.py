@@ -10,17 +10,17 @@ from urllib.parse import quote
 
 from publication import command, save
 from hosting import Blocked, for_repository, add_arguments, configure_arguments
-from workspace import resolve_project, resolve_harness_checkout
+from workspace import resolve_project, configure_harness_environment
 
 
-def source(root, api, number, expected_base, branch_override=None, head_override=None, merged=False):
+def source(root, api, number, expected_base, branch_override=None, head_override=None, merged=False, namespace=None):
     if command(['git', 'status', '--porcelain'], root):
         raise Blocked('Local changes remain; commit and validate the task scope first')
     branch = branch_override or command(['git', 'branch', '--show-current'], root)
     head = head_override or command(['git', 'rev-parse', branch if branch_override else 'HEAD'], root)
     pr = api.get_pull(number)
     from task_state import current
-    _, lease = current(root)
+    _, lease = current(root, namespace=namespace)
     binding = (lease or {}).get('pr', {})
     if binding.get('hosting') not in (None, api.identity()):
         raise Blocked('Task PR hosting identity changed')
@@ -39,8 +39,8 @@ def source(root, api, number, expected_base, branch_override=None, head_override
     return pr
 
 
-def merged_proof(root, api, number, base, branch_override=None, head_override=None):
-    pr = source(root, api, number, base, branch_override, head_override, merged=True)
+def merged_proof(root, api, number, base, branch_override=None, head_override=None, namespace=None):
+    pr = source(root, api, number, base, branch_override, head_override, merged=True, namespace=namespace)
     if pr.get('merged') is not True or pr.get('state') != 'closed' or not pr.get('merge_commit_sha'):
         raise Blocked('PR is not confirmed merged')
     target = api.branch_head(base)
@@ -57,10 +57,10 @@ def merged_proof(root, api, number, base, branch_override=None, head_override=No
             'merge_commit': pr['merge_commit_sha'], 'target': target, 'url': pr['html_url']}
 
 
-def readiness(root, api, number, base, expected_contexts=()):
-    pr = source(root, api, number, base, merged=True)
+def readiness(root, api, number, base, expected_contexts=(), namespace=None):
+    pr = source(root, api, number, base, merged=True, namespace=namespace)
     if pr.get('merged'):
-        return merged_proof(root, api, number, base)
+        return merged_proof(root, api, number, base, namespace=namespace)
     if pr.get('state') != 'open' or pr.get('draft') or pr.get('mergeable') is not True:
         raise Blocked('PR is draft, closed, conflicting, or mergeability is unknown')
     repo = api.repository_info()
@@ -141,7 +141,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('number', type=int)
     parser.add_argument('--repo-dir', type=Path, default=Path.cwd())
-    parser.add_argument('--base', default=os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH'))
+    parser.add_argument('--base')
     parser.add_argument('--required-context', action='append', default=[])
     parser.add_argument('--harness', action='store_true', help='Explicit harness self-maintenance target')
     parser.add_argument('--execute', action='store_true')
@@ -150,9 +150,10 @@ def main():
     add_arguments(parser)
     args = parser.parse_args()
     try:
+        root = (configure_harness_environment if args.harness else resolve_project)(args.repo_dir)
+        args.base = args.base or os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH')
         if not args.base or args.number <= 0:
             raise Blocked('Explicit target branch and positive PR number are required')
-        root = (resolve_harness_checkout if args.harness else resolve_project)(args.repo_dir)
         configure_arguments(args)
         api = for_repository(root)
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else

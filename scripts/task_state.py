@@ -117,6 +117,8 @@ def receipt(root, lease, outcome='delivered'):
 def bind_pr(root, number, base, api=None):
     """Only bind a real, pushed, matching PR. No lease means an independent checkout."""
     from hosting import for_repository, Blocked
+    if current(root)[1] is None:
+        return {'status': 'not-pooled'}
     with locked(root):
         leases = read(root)
         slot, lease = current(root, leases)
@@ -165,6 +167,8 @@ def automatic_release(root, proof):
     import sys
     manager = Path(__file__).resolve().parents[1] / '.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py'
     args = [sys.executable, '-B', str(manager), '--repo-dir', str(root)]
+    if os.environ.get('GEWUYOU_TARGET_KIND') == 'harness':
+        args.append('--harness')
     commands=[] if lease.get('release_phase') else [[*args,'closeout','--worktree',str(root)]]
     commands.append([*args,'release','--worktree',str(root),'--merged-pr',str(proof['number']),'--base',proof['base']])
     for command in commands:

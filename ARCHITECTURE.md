@@ -36,6 +36,13 @@ Worktree acquisition performs Git fetch and local allocation only.
 
 ## Delivery coordination
 
+The harness worktree workflow owns task isolation, leases, integration proof,
+resource cleanup and completion receipts across clients. Product commands use
+their declared bridge; explicit self-maintenance uses the same numbered manager
+with `--harness` and namespace `harness`. Both resolve the canonical primary root
+from Git metadata and run in the repository's native environment. Client worktree
+UI is optional presentation. Existing external worktrees retain their ownership.
+
 The optional [delivery queue](docs/delivery-queue.md) stores local opt-in state in
 `.local`, with one coordinator heartbeat and original task ownership.
 `scripts/delivery_queue.py` owns admission/CAS/action receipts, while existing

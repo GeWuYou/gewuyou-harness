@@ -70,6 +70,22 @@ class TaskStateTests(unittest.TestCase):
         self.assertEqual(json.loads(Path(path).read_text())['outcome'],'superseded')
         self.assertEqual(task_state.read(self.root),{})
 
+    def test_independent_checkout_needs_no_pool_lock_for_pr_binding(self):
+        task_state.write(self.root, {})
+        with patch.object(task_state, 'locked', side_effect=AssertionError('independent checkout has no lease')):
+            self.assertEqual(task_state.bind_pr(self.root, 1, 'main'), {'status': 'not-pooled'})
+
+    def test_automatic_release_passes_explicit_harness_mode_to_both_steps(self):
+        with patch.dict(os.environ, {'GEWUYOU_TARGET_KIND': 'harness'}), patch.object(task_state, 'common', return_value=self.root / '.git'), patch.object(
+                task_state.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
+            result = task_state.automatic_release(self.root, {'status': 'merged', 'number': 1, 'base': 'main'})
+        self.assertEqual(result['task_release']['status'], 'released')
+        self.assertEqual(run.call_count, 2)
+        for call in run.call_args_list:
+            self.assertIn('--harness', call.args[0])
+        self.assertIn('closeout', run.call_args_list[0].args[0])
+        self.assertIn('release', run.call_args_list[1].args[0])
+
     def test_old_helper_roundtrip_does_not_erase_limits_or_pr_identity(self):
         self.lease.update(limits=['no-merge'],pr={'number':3,'head':'exact-source'})
         legacy={field:str(value) for field,value in self.lease.items()}
