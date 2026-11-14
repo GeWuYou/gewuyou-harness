@@ -389,6 +389,12 @@ def manager_lock(root: Path):
 
 def fetch(root: Path) -> None:
     git(root, "fetch", "origin", "--prune")
+    if os.environ.get('GEWUYOU_TARGET_KIND') == 'harness':
+        if not git(root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD', check=False):
+            git(root, 'remote', 'set-head', 'origin', '--auto')
+        base = pool_base(root)
+        os.environ['GEWUYOU_POOL_BASE_REF'] = base
+        os.environ['GEWUYOU_DEFAULT_BASE_BRANCH'] = base.removeprefix('origin/')
     origin_main(root)
 
 
@@ -1064,6 +1070,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     from hosting import add_arguments
     add_arguments(parser)
+    parser.add_argument('--harness', action='store_true', help='Explicit harness self-maintenance pool')
     parser.add_argument("--repo-dir", type=Path, help="Canonical repository root override")
     subparsers = parser.add_subparsers(dest="command", required=True)
     status_parser = subparsers.add_parser("status")
@@ -1081,8 +1088,8 @@ def parse_args() -> argparse.Namespace:
     release_parser.add_argument("--worktree", type=Path, default=Path.cwd())
     release_parser.add_argument("--confirm-integrated")
     release_parser.add_argument("--merged-pr", type=int)
-    release_parser.add_argument("--base", default=os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH'))
-    release_parser.add_argument('--runtime-checkout', type=Path, default=os.environ.get('GEWUYOU_RUNTIME_CHECKOUT'))
+    release_parser.add_argument("--base")
+    release_parser.add_argument('--runtime-checkout', type=Path)
     release_parser.add_argument('--disposition-file', type=Path)
     audit_parser=subparsers.add_parser('audit')
     audit_parser.add_argument('--remote',action='store_true')
@@ -1093,7 +1100,7 @@ def parse_args() -> argparse.Namespace:
     execution=recover_parser.add_mutually_exclusive_group()
     execution.add_argument('--execute',action='store_true')
     execution.add_argument('--dry-run',action='store_true')
-    recover_parser.add_argument('--runtime-checkout',type=Path,default=os.environ.get('GEWUYOU_RUNTIME_CHECKOUT'))
+    recover_parser.add_argument('--runtime-checkout',type=Path)
     recover_parser.add_argument('--disposition-file',type=Path)
     record_parser=subparsers.add_parser('record')
     record_parser.add_argument('--worktree',type=Path,default=Path.cwd())
@@ -1124,18 +1131,22 @@ def main() -> int:
     args = parse_args()
     try:
         from hosting import configure_arguments
-        configure_arguments(args)
-        if not os.environ.get("GEWUYOU_MARKER_PREFIX"):
-            raise WorktreeManagerError("Select an adapter marker namespace before managing an existing pool")
         target = args.repo_dir or os.environ.get("GEWUYOU_PROJECT_ROOT")
         if not target:
             raise WorktreeManagerError("--repo-dir or GEWUYOU_PROJECT_ROOT is required")
         sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-        from workspace import resolve_project
+        from workspace import resolve_project, configure_harness_environment
         try:
-            selected = resolve_project(target)
+            selected = configure_harness_environment(target) if args.harness else resolve_project(target)
         except (OSError, ValueError) as error:
             raise WorktreeManagerError(str(error)) from error
+        configure_arguments(args)
+        if not os.environ.get("GEWUYOU_MARKER_PREFIX"):
+            raise WorktreeManagerError("Select an adapter marker namespace before managing an existing pool")
+        if hasattr(args, 'base') and args.base is None:
+            args.base = os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH')
+        if hasattr(args, 'runtime_checkout') and args.runtime_checkout is None:
+            args.runtime_checkout = os.environ.get('GEWUYOU_RUNTIME_CHECKOUT')
         root = repo_root(selected)
         if args.command == "status":
             print_status(root, args.json)

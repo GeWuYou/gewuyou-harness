@@ -158,12 +158,15 @@ Required contexts are also rechecked by the existing merge
 guard against branch protection. No product-specific branch is built into the queue.
 
 For this harness's own tasks, use `kind: harness`, an explicit Git worktree of this
-harness, `runtime: none`, origin/repository/source/base/required contexts, and no
-member lease. Self-maintenance publication/preflight/merge CLIs use explicit
+harness, `runtime: none` and origin/repository/source/base/required contexts.
+Pooled self-maintenance targets carry their exact `lease_id` in namespace
+`harness`; the queue verifies limits, holds and the release receipt against that
+identity. Existing independent harness targets retain their lease-free contract.
+Self-maintenance publication/preflight/merge CLIs use explicit
 `--harness` with `GEWUYOU_PROJECT_ROOT` (publication/PR) or `--repo-dir` (merge);
 they validate this harness Git common directory and registered worktrees. Product
 resolution still rejects harness overlaps. Such a target is not mapped as its own product member. This first
-version only supports harness tasks that own no runtime; unsupported resource
+version supports harness tasks that own no runtime; unsupported resource
 lifecycles fail instead of accepting a cleanup boolean.
 
 ## Lifecycle commands

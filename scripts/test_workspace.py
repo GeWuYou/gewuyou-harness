@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -45,8 +46,41 @@ class WorkspaceTests(unittest.TestCase):
             with patch.object(workspace, 'ROOT', repo):
                 self.assertEqual(workspace.resolve_harness_checkout(worker), worker)
                 with self.assertRaises(ValueError): workspace.resolve_project(repo)
+                with self.assertRaisesRegex(ValueError, 'explicit --harness'): workspace.resolve_project(worker)
                 with self.assertRaises(ValueError): workspace.resolve_harness_checkout(foreign)
                 with self.assertRaises(ValueError): workspace.resolve_harness_checkout(worker / 'AGENTS.md')
+
+    def test_harness_context_clears_product_state_and_retains_only_its_own_hosting(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            subprocess.run(['git', 'init', '-qb', 'main', str(repo)], check=True)
+            subprocess.run(['git', '-C', str(repo), 'remote', 'add', 'origin', 'https://git.example/owner/harness.git'], check=True)
+            subprocess.run(['git', '-C', str(repo), 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], check=True)
+            polluted = {'PATH': os.environ['PATH'], 'GEWUYOU_TARGET_KIND': 'member', 'GEWUYOU_MARKER_PREFIX': 'product',
+                        'GEWUYOU_POOL_BASE_REF': 'origin/product', 'GEWUYOU_DEFAULT_BASE_BRANCH': 'product',
+                        'GEWUYOU_RUNTIME_CAPABILITIES': '{}', 'GEWUYOU_RUNTIME_CHECKOUT': 'foreign',
+                        'GEWUYOU_HOSTING': '{"provider":"github","origin":"https://foreign.example/a/b"}',
+                        'GEWUYOU_SHARED_LINKS': '[[".env",".env"]]', 'GEWUYOU_MAX_WORKTREE_SLOTS': '1',
+                        'PREVIEW_TASK_ID': 'foreign'}
+            with patch.object(workspace, 'ROOT', repo):
+                env = workspace.harness_environment(repo, polluted)
+                self.assertEqual(env['GEWUYOU_MARKER_PREFIX'], 'harness')
+                self.assertEqual(env['GEWUYOU_DEFAULT_BASE_BRANCH'], 'main')
+                self.assertEqual(env['GEWUYOU_POOL_BASE_REF'], 'origin/main')
+                self.assertEqual(env['GEWUYOU_MAX_WORKTREE_SLOTS'], '8')
+                self.assertEqual(env['GEWUYOU_SHARED_LINKS'], '[]')
+                self.assertNotIn('GEWUYOU_RUNTIME_CAPABILITIES', env)
+                self.assertNotIn('GEWUYOU_RUNTIME_CHECKOUT', env)
+                self.assertNotIn('PREVIEW_TASK_ID', env)
+                self.assertNotIn('provider', json.loads(env['GEWUYOU_HOSTING']))
+                env['GEWUYOU_HOSTING'] = json.dumps({'provider': 'gitea', 'api_url': 'https://git.example/api/v1'})
+                self.assertEqual(json.loads(workspace.harness_environment(repo, env)['GEWUYOU_HOSTING'])['provider'], 'gitea')
+                env['GEWUYOU_HOSTING'] = json.dumps({'origin': 'https://foreign.example/a/b'})
+                with self.assertRaisesRegex(ValueError, 'hosting identity changed'):
+                    workspace.harness_environment(repo, env)
+                subprocess.run(['git', '-C', str(repo), 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/main'], check=True)
+                with self.assertRaisesRegex(ValueError, 'origin remote'):
+                    workspace.harness_environment(repo, polluted)
 
     def test_repo_identity_resolves_ssh_host_alias(self):
         resolved = subprocess.CompletedProcess(

@@ -1,4 +1,5 @@
 .local/
+.worktrees/
 .venv/
 __pycache__/
 *.py[cod]

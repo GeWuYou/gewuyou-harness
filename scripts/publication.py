@@ -12,7 +12,7 @@ import tempfile
 from hosting import Blocked, Gitea, for_repository, add_arguments, configure_arguments
 
 from platform_support import replace_file
-from workspace import resolve_project, resolve_harness_checkout
+from workspace import resolve_project, configure_harness_environment
 
 
 def command(argv, root):
@@ -254,7 +254,7 @@ def main():
     add_arguments(parser)
     args = parser.parse_args()
     try:
-        resolver = resolve_harness_checkout if args.harness else resolve_project
+        resolver = configure_harness_environment if args.harness else resolve_project
         root = resolver(os.environ.get('GEWUYOU_PROJECT_ROOT'))
         configure_arguments(args)
         api = for_repository(root)

@@ -1,6 +1,6 @@
 ---
 name: gewuyou-worktree-manager
-description: Manage selected workspace's reusable numbered agent worktree pool with guarded status, diagnosis, acquisition, closeout, release, repair, reconciliation, and relocation commands.
+description: Manage the selected workspace's reusable numbered task worktree pool, or this harness's pool with explicit --harness, through identity checks, leases, acquisition, integration proof, resource cleanup and completion receipts. Use the shared lifecycle across agent clients.
 ---
 
 # Worktree Manager
@@ -18,6 +18,11 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 - Operational lease and lock filenames use the adapter-supplied marker prefix under the Git common directory. Keep the prefix stable for an existing pool; never create a second lock domain. They are local metadata and must not be committed or pushed.
 
 ## Commands
+
+Keep the session at a stable checkout and pass the task directory explicitly to
+commands and workers. Choose Git and the harness Python in the repository's native
+environment, including WSL for WSL-owned repositories. Client worktree UI is
+optional presentation. Harness leases and receipts establish ownership and completion.
 
 Run through the harness bridge with the selected member; it exports the marker prefix and shared-link mapping. An explicit `--repo-dir` selects a checkout but does not invent a namespace:
 
@@ -37,6 +42,19 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 `closeout` requires an acquired, clean task worktree and records its exact HEAD as release-ready. `release` previews first; mutation requires `--confirm-integrated <ref>`, a clean release-ready lease (or explicitly reported legacy-untracked branch), and proof that the task branch is an ancestor of the confirmation ref. It then restores `main-XX` at current the adapter-declared pool base (or configured origin/HEAD) and deletes only the local task branch.
 
 `repair --confirm` restores only a safely recoverable ancestor marker. `reconcile --confirm` refreshes selected clean idle slots. `relocate --confirm` is a one-time guarded move from legacy sibling `<repo>-wt-XX` paths and preflights all affected slots and shared links before mutation.
+
+## Harness self-maintenance
+
+Use the same commands with explicit `--harness --repo-dir <registered-harness>`.
+Identity is checked against this harness's Git common directory and registration.
+The pool is `<canonical-primary>/.worktrees/NN`, with namespace `harness`, eight
+slots and a base from verified `origin/HEAD`.
+If that local symbolic reference is missing, acquisition discovers origin's HEAD
+after fetching. Read-only commands preserve local configuration.
+Self-maintenance clears inherited product runtime, link, base and namespace configuration. Pass hosting overrides
+explicitly. PR, merge and automatic release retain that self-maintenance context.
+Close out, release and run end-check for a self-maintenance task as for a member.
+Existing non-pool worktrees remain external inventory.
 
 ## Guardrails
 
