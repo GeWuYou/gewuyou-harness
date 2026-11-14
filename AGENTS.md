@@ -65,15 +65,27 @@ Use task worktrees for implementation and preview; keep the primary checkout as
 a stable reference. See [task lifecycle](docs/task-lifecycle.md) for runtime,
 browser handoff, merge and recoverable release. Preserve other active tasks.
 
-Use one agent unless the user requests delegation. A request such as “frontend
-and backend in parallel” uses native subagents, not an advanced state machine.
+Choose the execution approach from the actual change surface and dependencies.
+Use [manager mode](.agents/skills/gewuyou-team-lead/SKILL.md) when multiple
+independently verifiable outcomes or coordination of shared contracts, write
+scopes and delivery dependencies makes delegation worthwhile. Handle small or
+tightly coupled work directly with one agent, including small changes spanning
+frontend and backend. Use engineering judgment rather than file or requirement
+counts. Ordinary parallel requests can use native subagents directly.
+
+Automatic manager selection under this rule, or explicit selection by the user,
+authorizes native workers within the current task's scope. Briefly explain the
+choice and proceed. Explicit single-agent, no-delegation, read-only and plan-only
+limits take precedence. During planning, outline assignments and acceptance;
+create or update boards and dispatch implementation workers only when implementation
+is authorized. Reconsider the approach when requirements expand. Before switching
+an existing task into manager mode, reconcile its changes, worktrees, workers and
+PRs and preserve their ownership. The lead plans, dispatches workers to isolated
+task worktrees, reviews, delivers and reports, and only it writes the board.
+
 Agree on interfaces, target members, exclusive write scopes, dependencies, and
 acceptance checks before dispatching. Workers do not stage or commit in a shared
 checkout; the parent agent integrates and verifies cross-boundary behavior.
-Explicitly selecting [manager mode](.agents/skills/gewuyou-team-lead/SKILL.md)
-is a standing delegation request for its board's charter: the session plans,
-dispatches workers to isolated task worktrees, reviews, delivers and reports,
-and only it writes the board.
 
 For queued delivery, resume the original responsible conversation first. Only
 when it cannot be found or recovered, and the user has authorized responsibility

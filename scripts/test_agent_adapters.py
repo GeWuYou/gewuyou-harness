@@ -54,6 +54,19 @@ class ProjectionTests(AdapterFixture):
         self.assertIs(explicit['disable-model-invocation'], True)
         self.assertNotIn('disable-model-invocation', daily)
 
+    def test_enabling_implicit_invocation_updates_an_existing_explicit_stub(self):
+        agent_adapters.sync(self.root, ['claude'])
+        ui = self.root / '.agents/skills/gewuyou-explicit/agents/openai.yaml'
+        data = yaml.safe_load(ui.read_text(encoding='utf-8'))
+        data['policy']['allow_implicit_invocation'] = True
+        ui.write_text(yaml.safe_dump(data), encoding='utf-8')
+        self.assertTrue(any('gewuyou-explicit/SKILL.md: stale' in finding
+                            for finding in agent_adapters.check(self.root)))
+        agent_adapters.sync(self.root, ['claude'])
+        front = yaml.safe_load(self.stub('gewuyou-explicit').read_text(encoding='utf-8').split('---\n')[1])
+        self.assertNotIn('disable-model-invocation', front)
+        self.assertEqual(agent_adapters.check(self.root), [])
+
     def test_generated_files_use_lf(self):
         agent_adapters.sync(self.root, ['claude'])
         self.assertNotIn(b'\r\n', self.stub('gewuyou-daily').read_bytes())
