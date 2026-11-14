@@ -97,18 +97,26 @@ class SkillDiscoveryTests(unittest.TestCase):
         self.write_ui(second)
         self.assert_finding('duplicate display_name')
 
-    def test_manager_requires_false_policy_even_when_ui_is_missing(self):
+    def test_manager_accepts_default_and_explicit_implicit_invocation(self):
         self.add_skill('gewuyou-team-lead')
-        self.assert_finding('explicit-only skill must disable implicit invocation')
+        self.assertEqual([], validate(self.root))
         data = yaml.safe_load(self.ui.read_text())
-        data['policy'] = {'allow_implicit_invocation': False}
+        data['policy'] = {'allow_implicit_invocation': True}
         self.write_ui(data)
         self.assertEqual([], validate(self.root))
-        data['policy']['allow_implicit_invocation'] = 'false'
-        self.write_ui(data)
-        self.assert_finding('must be a boolean')
-        self.ui.unlink()
-        self.assert_finding('explicit-only skill must disable implicit invocation')
+
+    def test_invocation_policy_accepts_booleans_and_rejects_other_types(self):
+        data = yaml.safe_load(self.ui.read_text())
+        for allowed in (True, False):
+            with self.subTest(allowed=allowed):
+                data['policy'] = {'allow_implicit_invocation': allowed}
+                self.write_ui(data)
+                self.assertEqual([], validate(self.root))
+        for invalid in ('false', 'true', 0, 1, None, []):
+            with self.subTest(invalid=invalid):
+                data['policy'] = {'allow_implicit_invocation': invalid}
+                self.write_ui(data)
+                self.assert_finding('must be a boolean')
 
     def test_missing_frontmatter_or_broken_nested_links_are_reported(self):
         package = self.ui.parents[1]
