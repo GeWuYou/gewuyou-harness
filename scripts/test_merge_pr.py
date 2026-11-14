@@ -72,6 +72,11 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(self.run_merge()['status'], 'ready')
         self.assertEqual(self.api.writes, [])
 
+    def test_queue_namespace_is_used_for_binding_checks(self):
+        with patch.object(task_state, 'current', return_value=(None, None)) as current:
+            merge_pr.readiness(Path('/fixture'), self.api, 1, 'test', ('acceptance',), namespace='harness')
+        current.assert_called_with(Path('/fixture'), namespace='harness')
+
     def test_merge_reads_back_actual_state_without_force_or_branch_deletion(self):
         self.assertEqual(self.run_merge(True)['status'], 'merged')
         self.assertEqual(self.api.writes[0]['head_commit_id'], 'head')

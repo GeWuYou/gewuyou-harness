@@ -16,7 +16,7 @@ ui_skill = '.agents/skills/gewuyou-ui-ux-pro-max/scripts'
 run(f'{ui_skill}/validate_data.py')
 run('-m', 'unittest', 'discover', '-s', f'{ui_skill}/tests')
 run(f'{ui_skill}/evaluate-relevance.py')
-for pattern in ['test_platform_support.py', 'test_agent_adapters.py', 'test_board.py', 'test_validate_skills.py', 'test_workspace.py', 'test_adapter_runtime.py',
+for pattern in ['test_platform_support.py', 'test_agent_adapters.py', 'test_board.py', 'test_validate_skills.py', 'test_workspace.py', 'test_harness_worktrees.py', 'test_adapter_runtime.py',
                 'test_diagnostics.py', 'test_hosting.py', 'test_pipeline_diagnosis.py', 'test_publication.py', 'test_evaluate_workflows.py', 'test_merge_pr.py', 'test_task_state.py', 'test_delivery_queue.py', 'test_skill_sources.py']:
     run('-m', 'unittest', 'discover', '-s', 'scripts', '-p', pattern)
 for skill in ['gewuyou-worktree-manager', 'gewuyou-pr-create']:

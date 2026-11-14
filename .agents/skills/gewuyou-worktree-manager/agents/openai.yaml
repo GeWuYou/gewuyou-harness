@@ -1,4 +1,4 @@
 interface:
   display_name: "Gewuyou · 任务工作树管理"
-  short_description: "查看、获取或释放编号任务工作树，遵循已有租约与资源生命周期"
-  default_prompt: "使用 $gewuyou-worktree-manager 按当前任务请求查看、获取、收尾或释放选定工作区的编号工作树，并遵循现有租约和操作授权。"
+  short_description: "按统一流程管理产品成员或 harness 自维护编号池，核验租约、合并证明及回收收据"
+  default_prompt: "使用 $gewuyou-worktree-manager 按任务范围管理编号工作树；harness 自维护显式使用 --harness，并核验租约和回收结果。"

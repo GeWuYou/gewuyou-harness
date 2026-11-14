@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 import os
+import json
 import re
 import subprocess
 import tomllib
@@ -73,6 +74,10 @@ def resolve_project(value):
     root = _git_root(path)
     if root == ROOT or ROOT in root.parents or root in ROOT.parents:
         raise ValueError("target overlaps the harness")
+    common = subprocess.check_output(['git', '-C', str(root), 'rev-parse', '--path-format=absolute', '--git-common-dir'], text=True).strip()
+    own_common = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'], text=True).strip()
+    if Path(common).resolve() == Path(own_common).resolve():
+        raise ValueError('target overlaps the harness; self-maintenance requires explicit --harness')
     if path != root:
         raise ValueError("select the Git root; command cwd is a separate relative path")
     return root
@@ -93,6 +98,46 @@ def resolve_harness_checkout(value):
     if selected_common != own_common or root not in registered:
         raise ValueError("explicit self-maintenance target must be a registered worktree of this harness")
     return root
+
+
+def harness_environment(value, environ=None):
+    """Build an explicit self-maintenance context without product configuration."""
+    root = resolve_harness_checkout(value)
+    inherited = dict(os.environ if environ is None else environ)
+    common = subprocess.check_output(
+        ['git', '-C', str(root), 'rev-parse', '--path-format=absolute', '--git-common-dir'], text=True).strip()
+    default = subprocess.run(['git', '-C', str(root), 'symbolic-ref', '--quiet', '--short',
+                              'refs/remotes/origin/HEAD'], capture_output=True, text=True)
+    base = default.stdout.strip() if default.returncode == 0 else ''
+    if base and not base.startswith('origin/'):
+        raise ValueError('origin/HEAD must name a branch of the origin remote')
+    origin = subprocess.check_output(['git', '-C', str(root), 'config', '--get', 'remote.origin.url'], text=True).strip()
+    hosting = {}
+    capacity = '8'
+    if inherited.get('GEWUYOU_TARGET_KIND') == 'harness' and inherited.get('GEWUYOU_PROJECT_ROOT'):
+        previous = subprocess.run(['git', '-C', inherited['GEWUYOU_PROJECT_ROOT'], 'rev-parse',
+                                   '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True)
+        if previous.returncode == 0 and Path(previous.stdout.strip()).resolve() == Path(common).resolve():
+            capacity = inherited.get('GEWUYOU_MAX_WORKTREE_SLOTS', '8')
+            hosting = json.loads(inherited.get('GEWUYOU_HOSTING', '{}'))
+            if not isinstance(hosting, dict) or hosting.get('origin', origin) != origin:
+                raise ValueError('Self-maintenance hosting identity changed')
+    env = {key: val for key, val in inherited.items() if not key.startswith('GEWUYOU_')}
+    env.pop('PREVIEW_TASK_ID', None)
+    env.update(GEWUYOU_TARGET_KIND='harness', GEWUYOU_PROJECT_ROOT=str(root),
+               GEWUYOU_MARKER_PREFIX='harness', GEWUYOU_SHARED_LINKS='[]',
+               GEWUYOU_POOL_BASE_REF=base, GEWUYOU_DEFAULT_BASE_BRANCH=base.removeprefix('origin/'),
+               GEWUYOU_MAX_WORKTREE_SLOTS=capacity, GEWUYOU_HOSTING=json.dumps({**hosting, 'origin': origin}))
+    return env
+
+
+def configure_harness_environment(value):
+    env = harness_environment(value)
+    for key in list(os.environ):
+        if key.startswith('GEWUYOU_') or key == 'PREVIEW_TASK_ID':
+            os.environ.pop(key)
+    os.environ.update(env)
+    return Path(env['GEWUYOU_PROJECT_ROOT'])
 
 
 def contained(root, value):

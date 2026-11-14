@@ -51,12 +51,22 @@ command, so adapter drift is caught mechanically instead of by review.
 | Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
 | Inject context at session start | Run the documented command | SessionStart hook |
 | Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension |
+| Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint |
 | Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` |
 
 Task isolation follows the selected member's supported worktree entrypoint under
 the [task lifecycle's rule order](task-lifecycle.md).
-Claude Code's `isolation: worktree` creates worktrees of the repository the session
-started in, which is this harness, not a product member.
+Keep the session at a stable checkout and supply the selected task checkout to
+commands and workers. Allocation, leases, cleanup and completion belong to the
+harness workflow. Client worktree UI and attachments can display results. They
+are optional to that lifecycle. A host that restricts commands or forces a
+different worktree mechanism must report the conflicting host instruction and
+the remaining capability needed to execute this workflow.
+
+Run Git, Python and locks in the repository's native execution environment. A
+Windows client operating on a WSL-owned repository invokes the harness through
+that WSL distribution. A native Windows repository uses native commands. Avoid
+mixing Windows drive paths and Linux Git registrations in one pool.
 
 ## Claude Code
 
@@ -67,9 +77,9 @@ started in, which is this harness, not a product member.
   canonical `SKILL.md`, whose links and scripts resolve from the canonical
   directory. Files are tracked, so fresh clones and task worktrees work without
   setup. Files without the generated marker are user-owned and left alone.
-- Start a manager-mode lead from the harness primary checkout. A session that
-  entered a worktree with EnterWorktree confines its own and its subagents' shell
-  commands to that worktree, so workers cannot run inside member checkouts.
+- Supply the harness-selected checkout to each worker. Confirm that its command
+  tools can access that directory before dispatching. Client isolation options
+  must preserve the selected repository and the harness lifecycle.
 - The same command renders `.claude/agents/gewuyou-worker.md` and
   `gewuyou-reviewer.md` around the team-lead briefs. Claude-only limits live
   there: workers cannot start agents and stop at `maxTurns`; the reviewer cannot

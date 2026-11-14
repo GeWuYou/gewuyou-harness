@@ -63,6 +63,10 @@
 | 检查并清理用户指定的编号槽：[清理指定工作树](../.agents/skills/gewuyou-worktree-interactive-cleanup/SKILL.md) | 收集合入、等价补丁和安全证据，展示具体清理批次；只清理明确确认的合入项 | `使用 $gewuyou-worktree-interactive-cleanup 只读分类我指定的槽位，先不清理。` |
 
 工作树管理拥有生命周期；指定清理在其上增加历史证据分类及批次确认，不依据“分支很旧”判断可删。
+所有客户端沿用同一任务生命周期，命令和子代理显式指定任务检出。
+harness 自维护通过工作树管理器的 `--harness --repo-dir <已登记的 harness 检出>` 进入同一编号池流程。
+其主目录由 Git 公共目录解析，使用 `harness` 租约命名空间，提交交付后以 release 和 end-check 核验回收。
+WSL 仓库的 Git、Python 和锁在 WSL 中运行，客户端工作树界面仅用于可选展示。
 
 ## 会话主管（按任务灵活选用）
 

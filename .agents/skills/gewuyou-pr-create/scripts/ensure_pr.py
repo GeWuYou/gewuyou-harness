@@ -396,6 +396,7 @@ def render_text(result: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    global DEFAULT_BASE_BRANCH
     args = parse_args()
     try:
         if args.harness:
@@ -404,12 +405,14 @@ def main() -> int:
             raise PrCreateError("Select a valid adapter marker namespace before managing PR markers")
         target = os.environ.get("GEWUYOU_PROJECT_ROOT")
         sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-        from workspace import resolve_project, resolve_harness_checkout
+        from workspace import resolve_project, configure_harness_environment
         try:
-            selected = (resolve_harness_checkout if args.harness else resolve_project)(target)
+            selected = (configure_harness_environment if args.harness else resolve_project)(target)
         except (OSError, ValueError) as error:
             raise PrCreateError(str(error)) from error
         os.chdir(selected)
+        if args.harness:
+            DEFAULT_BASE_BRANCH = os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or None
         configure_arguments(args)
         if args.enable_auto_merge and not args.confirm_automerge:
             raise PrCreateError('Auto-merge requires --confirm-automerge; rejected before remote writes.')
