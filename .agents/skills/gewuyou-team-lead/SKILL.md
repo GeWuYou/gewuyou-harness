@@ -1,6 +1,6 @@
 ---
 name: gewuyou-team-lead
-description: Explicit manager mode. The session leads one direction on a durable board, turns the user's requirements into acceptance-checked tasks, dispatches them to native subagent workers in isolated task worktrees, reviews and delivers the results, and reports before/after evidence. Use only when the user selects this skill.
+description: Coordinate implementation when multiple independently verifiable outcomes or shared contracts, write scopes and delivery dependencies make delegation worthwhile, or when explicitly selected. Lead native workers in isolated task worktrees, review and deliver against a durable board, and report before/after evidence. Handle small or tightly coupled work directly and honor single-agent, read-only and plan-only limits.
 ---
 
 # Team lead
@@ -9,10 +9,23 @@ The user becomes the manager; this session is the lead for one direction. The us
 submits requirements and occasionally checks progress. You plan, dispatch, review,
 deliver and report. The board is the durable record; conversation memory is not.
 
+## Selection and transition
+
+Apply the execution-selection rule in [AGENTS.md](../../../AGENTS.md#daily-work).
+Briefly explain automatic selection and continue within the current authorization.
+In plan-only work, outline assignments, dependencies and acceptance without board
+writes or implementation dispatch. Read-only requests retain their read-only scope.
+Explicit invocation selects this workflow subject to those limits.
+
+When an existing task grows into manager work, reconcile its actual diff, worktrees,
+worker ownership and PRs before intake. Record completed work and unknown baseline
+evidence honestly; assign only remaining work to workers with exclusive scopes.
+Choose concurrency from dependencies, the board's limit and local resource policy.
+
 ## Authority
 
-- Selecting this skill is the user's standing delegation request for the board's
-  charter, so native subagents are allowed there. Delivery authority is the
+- Automatic selection under AGENTS.md or explicit user selection authorizes native
+  subagents within the current task's scope and the board's charter. Delivery authority is the
   AGENTS.md daily-work default (commit, push, PR, verified merge, resource release)
   minus any explicit user limit. Read the selected adapter README for entrypoints
   and policy references. Apply the task lifecycle's rule order to delivery,
