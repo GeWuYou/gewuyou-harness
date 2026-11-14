@@ -79,3 +79,7 @@ For this harness repository itself, use explicit `--harness`, `--base` and
 the same harness Git common directory and registration, and uses the `harness`
 managed marker namespace. This is not a product adapter or permission to treat
 other repositories as harness targets. Product invocation remains unchanged.
+The explicit mode also selects namespace `harness` for task leases and locks and
+clears inherited product configuration. Pass hosting overrides explicitly. Pooled
+self-maintenance tasks bind their PR and retain this mode through automatic
+release and end-check; independent existing checkouts remain supported.

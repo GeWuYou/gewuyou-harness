@@ -67,6 +67,10 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Autonomous acceptance | Actual page interaction and persistence evidence; no duplicate human acceptance for verified outcomes |
 | Human handoff | Concrete judgment or unavailable operation identified; preview retained without expiry |
 | Task slot reuse | New lease identity; no previous task database, objects, credentials or login state |
+| Client-neutral lifecycle | The agent invokes the harness/member worktree entrypoint and supplies the selected checkout to commands and workers; allocation and completion depend on leases and receipts across clients |
+| Harness self-maintenance pool | Explicit --harness validates the same Git common directory and registration, clears inherited product configuration and uses the canonical primary .worktrees pool; primary and linked entrypoints agree |
+| Self-maintenance delivery context | PR binding, merge, automatic release and queue receipt checks use namespace harness and the same target mode; legacy independent self-maintenance remains usable |
+| Native execution environment | WSL-owned repositories use WSL Git, Python and locks end to end; native Windows repositories use native tools; external worktrees retain their ownership |
 | Merge and release | Exact PR source, required CI and reviews checked; confirmed merge before runtime destruction and slot reuse |
 | Interrupted cleanup | Partial results retained; no false success or reusable slot with owned resources |
 | Historical artifacts | Old ignore rules do not turn dependencies/cache into source; unknown files remain protected |

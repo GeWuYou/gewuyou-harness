@@ -64,6 +64,15 @@ unobservable acceptance condition or an expansion of scope.
 Use task worktrees for implementation and preview; keep the primary checkout as
 a stable reference. See [task lifecycle](docs/task-lifecycle.md) for runtime,
 browser handoff, merge and recoverable release. Preserve other active tasks.
+Allocate and recycle task worktrees through the harness workflow and the selected
+member's supported entrypoint. Run from a stable checkout and select task checkouts
+explicitly for commands and workers. Clients supply command execution and file
+access; harness leases, resource proofs and receipts determine task ownership and
+completion. Client worktree attachments are optional presentation.
+For harness self-maintenance, use the manager's explicit `--harness` mode. Its
+pool belongs to the canonical primary checkout resolved from the Git common
+directory. Run Git, the harness Python and file locks in the repository's native
+environment, including WSL for a WSL-owned repository.
 
 Choose the execution approach from the actual change surface and dependencies.
 Use [manager mode](.agents/skills/gewuyou-team-lead/SKILL.md) when multiple

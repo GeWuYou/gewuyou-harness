@@ -86,8 +86,16 @@ def target_info(target, check_task=True, allow_released=False):
         hold_reference = (lease or {}).get("hold_reference")
     elif kind == "harness":
         require(resolve_harness_checkout(root) == root, "Harness target must belong to this harness Git repository")
-        require(target.get("lease_id") is None, "Harness task must not impersonate a member lease")
-        namespace, limits, hold, hold_scope, hold_reference = None, [], None, "all", None
+        _, lease = current(root, read(root, 'harness'))
+        namespace = 'harness' if lease or target.get('lease_id') else None
+        if namespace:
+            require((lease and lease.get('lease_id') == target.get('lease_id')) or
+                    (lease is None and allow_released), 'Task lease missing or reused')
+            require(not lease or lease.get('checkout') == str(root), 'Task checkout mismatch')
+        limits = list((lease or {}).get('limits', []))
+        hold = (lease or {}).get('hold')
+        hold_scope = (lease or {}).get('hold_scope', 'all')
+        hold_reference = (lease or {}).get('hold_reference')
     else:
         raise Blocked("Target kind must be member or harness; no inferred sibling repository")
     require(origin_key(git(root, "remote", "get-url", "origin")) == origin_key(target["origin"]), "Origin host/repository changed")
@@ -374,7 +382,8 @@ def adopt_merged(data, spec):
     pr = info['api'].get_pull(number)
     require(pr.get("merged") is True and pr.get("state") == "closed", "PR is not confirmed merged")
     verify_pr(candidate, pr, info)
-    proof = merge_pr.merged_proof(info["root"], info["api"], number, target["base"], target["branch"], info["head"])
+    proof = merge_pr.merged_proof(info["root"], info["api"], number, target["base"], target["branch"], info["head"],
+                                  namespace=info['namespace'])
     token = uuid.uuid4().hex
     e.update(hosting=info["api"].identity(), target=deepcopy(target), pr=number, delivery_head=info["head"], status="cleanup_pending",
              phase="cleanup", claim=token, admitted_at=now(), blocked_reason=None,
@@ -428,7 +437,8 @@ def observe(e):
         return {**snapshot, "next": "wait-ci"}
     try:
         task_permissions(e, "merge", info)
-        report = merge_pr.readiness(info["root"], api, e["pr"], e["target"]["base"], e["target"].get("required_contexts", []))
+        report = merge_pr.readiness(info["root"], api, e["pr"], e["target"]["base"], e["target"].get("required_contexts", []),
+                                    namespace=info['namespace'])
         require(report["status"] == "ready", "Merge readiness changed")
         return {**snapshot, "next": "guarded-merge", "readiness": report}
     except Blocked as error:
@@ -594,12 +604,18 @@ def resource_proof(e):
     info = queue_target(e, check_task=False, allow_released=True)
     require(e.get("delivery_head"), "Missing recorded delivered source")
     proof = merge_pr.merged_proof(info["root"], info["api"], e["pr"], e["target"]["base"],
-                                  e["target"]["branch"], e["delivery_head"])
+                                  e["target"]["branch"], e["delivery_head"], namespace=info['namespace'])
     if info["namespace"]:
-        command = [sys.executable, str(ROOT / "scripts/harness.py"), "run", "--workspace", e["target"]["workspace"],
-                   "--member", e["target"]["member"], "--checkout", str(info["root"]), "--", sys.executable,
-                   str(ROOT / ".agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py"),
-                   "--repo-dir", str(info["root"]), "end-check", "--worktree", str(info["root"]), "--remote"]
+        manager = str(ROOT / '.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py')
+        if e['target']['kind'] == 'harness':
+            hosting = info['api'].identity()
+            command = [sys.executable, manager, '--harness', '--repo-dir', str(info['root']),
+                       '--provider', hosting['provider'], '--api-url', hosting['api_url']]
+        else:
+            command = [sys.executable, str(ROOT / 'scripts/harness.py'), 'run', '--workspace', e['target']['workspace'],
+                       '--member', e['target']['member'], '--checkout', str(info['root']), '--', sys.executable,
+                       manager, '--repo-dir', str(info['root'])]
+        command += ['end-check', '--worktree', str(info['root']), '--remote']
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)
         require(result.returncode == 0, "Task resource closeout remains incomplete")
         receipt = json.loads(result.stdout)

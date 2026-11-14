@@ -72,6 +72,9 @@ For every message that adds or changes requirements:
 
 ## Dispatch
 
+- Lead from a stable checkout. Use the shared harness worktree lifecycle and pass
+  each worker's selected checkout explicitly. Execute Git, Python and locks in
+  that repository's native environment; client worktree attachments are optional.
 - At most `policy.max_parallel` tasks run (default 3; heavy builds count).
 - For a ready task: acquire a member task worktree with the worktree manager
   (`acquire <branch> --goal ...`), or with the entrypoint the adapter README names

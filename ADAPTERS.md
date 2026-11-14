@@ -33,7 +33,7 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
   explicitly; stops at the first nonzero status and returns that status.
   No automatic retry, rollback, multi-repository commit or background service.
 - `worktree`: optional `base_ref` and `shared_links` (source/target pairs).
-  Used only by the opt-in legacy pool helper. Links are optional and bounded
+  Used by the numbered pool helper when supported by the selected member. Links are optional and bounded
   to repository-relative paths; no built-in product file list.
 
 Capabilities are trusted local commands, like scripts in a checked-out repository.
