@@ -49,8 +49,9 @@ admission and completion.
 
 ## Manager mode
 
-The explicit [team-lead skill](.agents/skills/gewuyou-team-lead/SKILL.md) lets one
-session lead a direction. [`scripts/board.py`](scripts/board.py) stores its board in
+The [team-lead skill](.agents/skills/gewuyou-team-lead/SKILL.md), selected under
+AGENTS.md's execution rule or explicitly by the user, lets one session lead a
+direction. [`scripts/board.py`](scripts/board.py) stores its board in
 the shared `.local/boards/`: requirements with acceptance and before/after
 evidence, tasks with exclusive scopes, dependencies and worker references, open
 decisions and an event log. It validates state transitions, the parallel limit and
