@@ -343,15 +343,19 @@ def status_rows(root: Path) -> list[dict[str, object]]:
     leases = load_leases(root)
     parsed_worktrees = parse_worktrees(root)
     current = origin_main(root)
-    change_counts = {worktree.path: changes(worktree.path) for worktree in parsed_worktrees}
+    slots = inspect_slots(root, parsed_worktrees, current)
+    change_counts = {root: changes(root)}
+    for slot in slots:
+        if slot.kind == 'registered' and slot.worktree:
+            change_counts[slot.worktree.path] = changes(slot.worktree.path)
     rows: list[dict[str, object]] = [{
         "path": str(root), "branch": next(item.branch for item in parsed_worktrees if item.path == root),
         "head": git(root, "rev-parse", "HEAD"), "changes": change_counts[root], "state": "integration",
         "slot": None, "slot_state": None, "lifecycle": None, "baseline": None, "reason": None,
     }]
-    for slot in inspect_slots(root, parsed_worktrees, current):
+    for slot in slots:
         worktree = slot.worktree
-        change_count = change_counts[worktree.path] if worktree else 0
+        change_count = change_counts.get(worktree.path) if worktree else 0
         rows.append({
             "path": str(slot.path),
             "branch": worktree.branch if worktree else slot.marker,
@@ -946,10 +950,15 @@ def audit(root, remote=False, runtime_checkout=None):
     for item in parse_worktrees(root):
         if item.path in known:
             continue
-        count=changes(item.path)
-        external.append({'path':str(item.path),'head':item.head,'branch':item.branch,'changes':count,
-                         'outcome':'external-uncommitted' if count else 'external-needs-outcome-proof',
-                         'next_action':'prove source disposition and product resource ownership before retirement'})
+        entry = {'path': str(item.path), 'head': item.head, 'branch': item.branch,
+                 'next_action': 'prove source disposition and product resource ownership before retirement'}
+        try:
+            count = changes(item.path)
+            entry.update(changes=count, outcome='external-uncommitted' if count else 'external-needs-outcome-proof')
+        except (OSError, WorktreeManagerError, subprocess.SubprocessError) as error:
+            entry.update(changes=None, outcome='external-unavailable', error=str(error),
+                         next_action='inspect this external checkout in its owning environment and preserve its registration')
+        external.append(entry)
     return {'schema':1, 'repo':str(root), 'max_slots':int(os.environ.get('GEWUYOU_MAX_WORKTREE_SLOTS','8')),
             'slots':rows, 'external_worktrees':external,'remote_queried':remote}
 

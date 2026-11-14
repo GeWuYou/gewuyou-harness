@@ -161,6 +161,10 @@ Explicit limits, human holds, source changes and uncertain ownership block clean
 The audit also lists registered non-pool worktrees. Their source disposition and
 resource proof must be established separately; they never consume or bypass a
 numbered slot and are never swept merely because they are old.
+An inaccessible external checkout is recorded as `external-unavailable` with
+unknown changes and its read error. Its registration is retained. Pool status
+and completion checks inspect their owned checkouts independently of that external
+availability.
 
 Run `end-check --worktree <root> --remote` before claiming complete delivery.
 It fails for uncommitted work, unmerged work and incomplete release. Completion
