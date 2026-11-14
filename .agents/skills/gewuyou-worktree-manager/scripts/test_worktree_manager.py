@@ -141,6 +141,24 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         self.assertEqual(report['external_worktrees'][0]['outcome'],'external-uncommitted')
         self.assertFalse(any(row['slot'] for row in report['slots']))
 
+    def test_inaccessible_external_checkout_does_not_block_pool_completion(self):
+        outside = self.base / 'external'
+        run('git', 'worktree', 'add', '--detach', str(outside), 'origin/main', cwd=self.repo)
+        (outside / 'README.md').write_text('preserve independent work')
+        (outside / '.git').unlink()
+        self.manager('acquire', 'feature/owned')
+        worker = self.repo / '.worktrees/01'
+        self.closeout(worker)
+        self.manager('release', '--worktree', str(worker), '--confirm-integrated', 'origin/main')
+        report = json.loads(self.manager('audit', '--json').stdout)
+        external = report['external_worktrees'][0]
+        self.assertEqual(external['outcome'], 'external-unavailable')
+        self.assertIsNone(external['changes'])
+        self.assertTrue(external['error'])
+        self.assertTrue(json.loads(self.manager('end-check', '--worktree', str(worker)).stdout)['complete'])
+        self.assertEqual((outside / 'README.md').read_text(), 'preserve independent work')
+        self.assertIn(outside.as_posix(), run('git', 'worktree', 'list', '--porcelain', cwd=self.repo).stdout)
+
     def test_offline_linked_pr_and_user_merge_deferral_are_distinct(self):
         self.manager('acquire','feature/linked')
         leases=worktree_manager.load_leases(self.repo)
