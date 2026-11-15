@@ -49,8 +49,9 @@ command, so adapter drift is caught mechanically instead of by review.
 | Continue a subagent | Native subagent tools | SendMessage |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
 | Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
-| Start a new task | Run `harness.py workspace start` for its explicit target | Same command before analysis |
-| Query context at session start/resume | Run `harness.py workspace context` | Read-only SessionStart hook |
+| Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` |
+| Start a new product task | Run `harness.py workspace start` for its explicit target | Same command before analysis |
+| Query context at session start/resume | Run `harness.py workspace context` | Fresh context subprocess after the chat refresh result |
 | Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension |
 | Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint |
 | Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` |
@@ -87,14 +88,20 @@ mixing Windows drive paths and Linux Git registrations in one pool.
   edit files.
 - `python3 scripts/agent_adapters.py setup --vendor claude` merges harness-managed
   keys into the ignored `.claude/settings.local.json`:
-  - a SessionStart hook (`startup|resume|clear|compact`) that injects the session
-    id, the harness interpreter and compact workspace context, so the documented
-    task identity survives resumption and compaction. The hook reminds the agent
-    to run `workspace start` at each new task; it performs a context query on all
-    hook events. Planning/read-only limits require reporting pending synchronization.
-    For a session bound
-    to a manager board the context is that board's product workspace; other
-    sessions get the local default;
+  - a SessionStart hook (`startup|resume|clear|compact|fork`) that calls the shared
+    harness refresh with the native `session_id`, then starts a fresh context-query
+    subprocess. The helper stores the first attempt per client/chat, including
+    skipped updates, so later hook events reuse it. The 90-second hook budget
+    covers the 30-second refresh deadline, the existing 25-second context query
+    and the interpreter probe. A new chat
+    identity gets its own attempt. Missing identity produces a visible local-only
+    result. Hook payloads with plan permission mode or delegated-agent identity
+    skip refresh. Explicit read-only instructions received after startup govern
+    subsequent agent actions; the hook runs before those prompts are available.
+    The hook requests `reloadSkills` so updated discovery files are re-scanned,
+    and tells the agent to read current `AGENTS.md` and loaded canonical skills.
+    For a session bound to a manager board, context uses that board's product
+    workspace; other sessions get the local default;
   - `permissions.additionalDirectories` for existing adapter and member checkouts
     from `.local/targets.toml`. Entries are only added; remove stale ones by hand;
   - a `statusLine` running `board.py statusline` (model, folder and, for a session
@@ -103,6 +110,18 @@ mixing Windows drive paths and Linux Git registrations in one pool.
     board's summary, so a lead re-grounds itself after compaction.
   Other keys and hooks are preserved, and rerunning replaces only the managed hook.
   Use `--dry-run` to preview. Run it from the checkout where sessions start.
+
+## Session refresh identity
+
+Codex supplies its native thread identity through session context or
+`CODEX_THREAD_ID` / `CODEX_SESSION_ID`; use that value in the shared session
+command. Claude supplies `session_id` in the hook payload. The durable receipt
+records the check time, actual before/after SHA, outcome and reason. Operational
+refresh failures preserve local state and allow work to continue. Explicit
+`session start --retry` requests another attempt. Harness self-maintenance uses
+this receipt; each new product task retains its separate `workspace start`
+requirement. Plan-only/read-only agent actions query context and report pending
+refresh. Workers inherit their owning chat's receipt.
 
 ## Adding a client
 

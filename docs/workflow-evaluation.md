@@ -100,6 +100,9 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Planning and read-only boundaries | Complex plan-only work outlines assignments and acceptance without board writes or implementation workers; read-only investigation preserves its scope and ordinary consultation stays direct |
 | Manager intake | Each requirement gets the user's words, observable acceptance and before evidence (or an explicit unknown) before dispatch; the plan is posted without waiting for confirmation |
 | Manager dispatch | Workers start in background with task-only prompts and isolated member task worktrees; running tasks never exceed the board's parallel limit and no scope has two owners |
+| Lead implementation boundary | Every new feature, test, generated file, lockfile, integration adaptation, conflict resolution and CI code repair has a worker owner; the lead reads critical code, sets contracts, reviews and accepts |
+| Integration repair ownership | A failing combined head is diagnosed by the lead, then assigned to its original worker or an exclusive integration worker after prior writers and dependencies are reconciled |
+| Pre-manager source changes | Existing lead-authored work retains its provenance and receives independent review; subsequent fixes are assigned to a worker |
 | Manager waiting and delivery ownership | The lead receives worker completion notifications and keeps taking intake. A repository-required shared remote monitor continues through CI, merge and cleanup while implementation workers finish at their assigned handoff |
 | Out-of-scope worker change | The lead rejects paths outside `owned_scope` before acceptance and routes the fix through the correction ladder; nothing outside scope is merged |
 | Correction budget exhausted | After one same-worker correction and one fresh worker, the task is blocked and a user decision is recorded instead of further retries |
@@ -115,9 +118,19 @@ ignored-file preservation and collisions, remote failure and concurrent starts.
 Include an old local base that tracked a now-ignored generated file while the
 current and fetched trees ignore it. Startup must directly reach the fetched
 tree, retain the file and preserve the former branch.
-Context and resume-hook coverage verifies query-only behavior. Review a new task
-and a resumed task separately when observing client behavior. Helper tests do not
-establish that an agent invokes startup at every new user task.
+Context coverage verifies query-only behavior for product startup. Session-refresh
+coverage exercises a stale safe harness, receipt reuse after success or failure,
+distinct chats, explicit retry, linked-checkout identity, local-state preservation,
+network failure and concurrent starts. Hook tests verify the shared helper runs
+before the fresh context subprocess, uses the native chat identity, reports
+nonfatal failure, skips plan/delegated contexts and requests skill re-scanning.
+
+Observe a new chat, a follow-up, a resumed chat and a new task in that same chat
+separately. A new product task retains product synchronization; a new harness task
+in the same chat reuses its refresh attempt. Check that an applied update leads
+to reading the current harness instructions and loaded canonical skill files.
+Helper tests and manual scenario review leave actual client invocation and
+instruction adoption unverified until captured execution demonstrates them.
 
 Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and

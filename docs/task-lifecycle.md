@@ -10,9 +10,27 @@ repository's rules and the authorities it names, then adapter supplements, then
 harness defaults. Resolve conflicts in that order, including CI waiting,
 monitoring, role handoffs and completion ownership.
 
+## Session startup
+
+At the first authorized action in each root chat, run
+`harness.py session start --client <client> --session <native-chat-id>`.
+The helper identifies the canonical harness primary through Git metadata and
+stores one attempt per client/chat in ignored `.local/` state. It refreshes a
+clean primary on the default branch using the shared task-start synchronization
+primitive. It preserves unsafe local state and reports skipped/failed attempts
+with the actual SHA while the task continues with available local capabilities.
+Follow-ups, new tasks in the same chat, resume and compaction reuse the receipt.
+An explicitly requested `--retry` makes another attempt.
+
+After an applied update, read the current harness `AGENTS.md` and the canonical
+skills already loaded for this task. A receipt describes its check-time source,
+while later commands inspect the actual checkout. Other chats may update the
+shared primary. Delegated agents inherit the lead's receipt. Plan-only and
+explicitly read-only tasks query context and report pending refresh.
+
 ## Target and runtime
 
-Each new task starts with `harness.py workspace start <workspace> --member <member>`.
+Each new product task starts with `harness.py workspace start <workspace> --member <member>`.
 The adapter's `workspace.default_base_branch` selects the origin branch, defaulting
 to `main`. Canonical Git metadata identifies the primary checkout even when the
 member mapping or `--checkout` selects a task worktree. The start command locks
@@ -27,7 +45,7 @@ Existing branches and task worktree contents are retained. A partially completed
 switch is reported and can be retried after its blocker is resolved.
 Plan-only and explicitly read-only tasks query context and report pending startup
 synchronization. Resume/compaction reconcile their current task using context;
-each new task in an existing chat runs start again.
+each new product task in an existing chat runs start again.
 
 Task worktree lifecycle is shared across agent clients. Keep the session at a
 stable checkout, acquire through the harness workflow and selected member's
@@ -52,10 +70,13 @@ ownership and uncertain cleanup must fail. This contract is not a shell template
 
 ## Harness self-maintenance
 
-Before self-maintenance analysis run
-`harness.py workspace start --harness --repo-dir <registered-harness>`.
-This explicitly synchronizes its canonical primary checkout to `origin/main`
-without loading a product mapping.
+Before self-maintenance analysis establish the root chat's session-start receipt.
+Additional self-maintenance tasks in that chat reuse its attempt and read the
+actual current harness source. For an explicitly requested fresh synchronization
+or manual recovery, use
+`harness.py workspace start --harness --repo-dir <registered-harness>`,
+which synchronizes the canonical primary to `origin/main` with its strict
+task-start checks and no product mapping.
 
 Use the worktree manager with explicit `--harness --repo-dir <registered-harness>`
 for status, acquire, closeout, release and end-check. The canonical primary root
@@ -63,8 +84,9 @@ comes from the Git common directory, and its `.worktrees/NN` pool uses namespace
 `harness`, the verified `origin/HEAD` base and eight slots by default. Acquisition
 fetches origin and discovers its remote HEAD when the local symbolic reference is
 missing. Read-only commands leave that configuration unchanged. The task-start
-command owns primary synchronization; pool allocation and recycling retain their
-existing responsibilities.
+primitive supports primary synchronization. Session startup owns the once-per-chat
+harness attempt; product startup retains its per-task policy. Pool allocation and
+recycling retain their existing responsibilities.
 
 Self-maintenance clears inherited product context, including runtime capabilities
 and shared links. Provide hosting overrides explicitly to the command; subsequent

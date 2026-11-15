@@ -84,6 +84,12 @@ def execute(ws, member, argv, cwd=".", dry_run=False):
     with (nullcontext() if management or not task else command_guard(member.path,namespace=ws.marker_prefix)):
         return subprocess.run(argv,cwd=directory,env=env).returncode
 
+def nonempty_identity(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError("identity must not be empty")
+    return value
+
+
 def parser():
     root=argparse.ArgumentParser(description=__doc__)
     commands=root.add_subparsers(dest="operation", required=True)
@@ -98,6 +104,11 @@ def parser():
         if name == "start":
             p.add_argument("--harness", action="store_true")
             p.add_argument("--repo-dir", type=Path)
+    session=commands.add_parser("session").add_subparsers(dest="action",required=True)
+    p=session.add_parser("start")
+    p.add_argument("--client", required=True, type=nonempty_identity)
+    p.add_argument("--session", required=True, type=nonempty_identity)
+    p.add_argument("--retry", action="store_true")
     p=commands.add_parser("validate")
     p.add_argument("adapter",type=Path)
     p=commands.add_parser("run")
@@ -114,6 +125,10 @@ def parser():
 def main():
     args=parser().parse_args()
     try:
+        if args.operation == 'session':
+            from session_start import start
+            print(json.dumps(start(ROOT, args.client, args.session, retry=args.retry), indent=2))
+            return 0
         if args.operation=="validate":
             data=validate_manifest(args.adapter)
             print(f"Valid adapter: {data['workspace']['id']} (schema 1)")

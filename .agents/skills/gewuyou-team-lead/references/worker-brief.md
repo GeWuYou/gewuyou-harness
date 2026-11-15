@@ -5,8 +5,10 @@ prompt contains only the task; these rules always apply.
 
 ## Scope
 
-- Inherit the owning task's startup receipt and baseline SHA from the lead, then
-  verify the assigned checkout before analysis. Report a missing receipt to the lead.
+- Inherit the lead's chat-level harness refresh result, task baseline SHA and any
+  product startup receipt. Reuse the lead's session receipt for the delegated
+  slice and verify the assigned checkout's current state before analysis. Report
+  missing startup identity to the lead.
 - Work only in the given checkout. Read that repository's `AGENTS.md` and the
   nested instructions for the paths you touch before editing.
 - Change only `owned_scope`. Never touch `forbidden_scope`, other checkouts or the
@@ -17,11 +19,15 @@ prompt contains only the task; these rules always apply.
 ## Work
 
 - Inspect current files; do not rely on the prompt alone.
+- Implement the assigned feature or correction, including integration and CI
+  repairs within the agreed scope. For transferred integration work, verify the
+  dependency commits and the lead's confirmation that previous writers for the
+  scope have stopped. Report missing inputs or needed scope changes to the lead.
 - Commit each coherent, building step on the task branch with the repository's
   message convention. Do not push, open PRs, merge or clean up worktrees.
-- Validate fast to slow and stop when the given `validation` and acceptance `how`
-  are answered: build, focused tests of changed code, then direct callers. Leave
-  full suites to CI.
+- Follow the repository's iteration and commit-preparation rules. At preparation,
+  answer the given `validation` and acceptance `how` with scoped checks, reusing
+  sufficient still-valid evidence. Leave full suites to CI.
 - Run long commands in the background with a timeout. Stop only processes you
   started (by PID or your own data directory); never kill by process name.
 - Use the repository's synthetic fixtures; never connect to shared or live data.
