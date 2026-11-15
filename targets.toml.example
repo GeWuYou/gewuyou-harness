@@ -1,7 +1,9 @@
 default_workspace = "example"
 
 [workspaces.example]
-adapter = "../adapters/gewuyou-example-adapter"
+# Copy the tracked example template into the ignored primary collection first.
+# Custom absolute paths and paths relative to this targets file are also supported.
+adapter = "../.harness-adapter/example"
 default_member = "service"
 
 [workspaces.example.members.service]
