@@ -47,8 +47,8 @@ command, so adapter drift is caught mechanically instead of by review.
 | Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) |
 | Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` |
 | Continue a subagent | Native subagent tools | SendMessage |
-| Observe worker context | `scripts/agent_context.py` reads local Codex rollout usage | Source and semantics pending verification |
-| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"` and a checkpoint | New Agent invocation with a checkpoint, subject to available client controls |
+| Observe worker usage | `scripts/agent_context.py` reads local Codex rollout usage, as described below | Native task progress/result usage when exposed by the runtime, as described under Claude Code below |
+| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
 | Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
 | Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` |
@@ -74,8 +74,9 @@ mixing Windows drive paths and Linux Git registrations in one pool.
 
 ## Worker context observations
 
-Run the read-only helper from the harness checkout, using the worker's immediate
-native parent thread ID and exact canonical path from the client's agent metadata.
+For Codex, run the read-only helper from the harness checkout, using the worker's
+immediate native parent thread ID and exact canonical path from the client's
+agent metadata.
 
 ```bash
 python3 scripts/agent_context.py --parent-thread <native-parent-id> --agent-path /root/worker
@@ -103,8 +104,7 @@ Local Codex logs are a version-dependent client surface. This helper has synthet
 coverage and local-log observations; clients with remote-only or unavailable
 rollouts return unknown. The App Server also exposes `thread/tokenUsage/updated`
 with `last`, `total` and `modelContextWindow`, which a connected client can use.
-The present adapter reads local logs. Claude usage metrics require verification
-of their source and semantics before adding a corresponding reader.
+The present adapter reads local logs.
 
 Worker rotation is a supervisor decision with task-specific soft reference values.
 The supervisor follows the team-lead's
@@ -114,6 +114,10 @@ object. The helper performs observation only.
 
 ## Claude Code
 
+- Native `task_progress.usage` supplies task totals for `total_tokens`, `tool_uses`
+  and `duration_ms`; `task_notification.usage` optionally supplies the same fields.
+  Record these as task-consumption observations with their source and sample time.
+  [Agent SDK message reference](https://code.claude.com/docs/en/agent-sdk/typescript#sdktaskprogressmessage)
 - `CLAUDE.md` contains `@AGENTS.md` and a short mapping section. It adds no rules.
 - `python3 scripts/agent_adapters.py sync` renders `.claude/skills/<name>/SKILL.md`
   for every canonical skill. Each file carries `name`, `description` and, for
