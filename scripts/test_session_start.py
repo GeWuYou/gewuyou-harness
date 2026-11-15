@@ -73,6 +73,19 @@ class SessionStartTests(unittest.TestCase):
         self.assertEqual(json.loads(Path(report['receipt']).read_text()), report)
         self.assertEqual(self.git(self.primary, 'status', '--porcelain'), '')
 
+    def test_primary_path_with_spaces_and_unicode_refreshes_and_reuses_receipt(self):
+        primary = self.root / 'primary 空格'
+        self.git(self.root, 'clone', str(self.origin), str(primary))
+        expected = self.advance()
+        report = start(primary, 'codex', 'chat')
+        self.assertEqual(report['status'], 'synchronized')
+        self.assertEqual(report['after']['head'], expected)
+        self.assertEqual(report['primary_checkout'], str(primary))
+        self.assertTrue(report['updated'])
+        reused = start(primary, 'codex', 'chat')
+        self.assertTrue(reused['reused'])
+        self.assertEqual(reused['receipt'], report['receipt'])
+
     def test_stale_primary_updates_and_reports_instruction_reload(self):
         expected = self.advance()
         report = start(self.primary, 'codex', 'chat')

@@ -110,10 +110,11 @@ def synchronize(checkout, branch='main', namespace='workspace', *,
             if local.returncode not in (0, 1):
                 raise ValueError('Cannot inspect the local startup branch.')
             if local.returncode == 0:
-                for record in run_git(primary, 'worktree', 'list', '--porcelain').split('\n\n'):
-                    lines = record.splitlines()
+                # NUL delimiters preserve paths without Git's C-style quoting.
+                for record in run_git(primary, 'worktree', 'list', '--porcelain', '-z').split('\0\0'):
+                    lines = record.split('\0')
                     if (f'branch refs/heads/{branch}' in lines
-                            and f'worktree {primary}' not in lines):
+                            and Path(lines[0].removeprefix('worktree ')).resolve() != primary):
                         raise ValueError('Startup branch is checked out in another worktree.')
                 ancestor = subprocess.run(['git', '-C', str(primary), 'merge-base', '--is-ancestor',
                                           f'refs/heads/{branch}', remote_head],
