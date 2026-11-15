@@ -31,17 +31,26 @@ prompt contains only the task; these rules always apply.
 - Run long commands in the background with a timeout. Stop only processes you
   started (by PID or your own data directory); never kill by process name.
 - Use the repository's synthetic fixtures; never connect to shared or live data.
-- Leave the checkout clean: everything you changed is committed, and untracked
-  artifacts your runs generated (for example `__pycache__`) are removed unless the
+- On normal completion, leave the checkout clean with task changes committed and
+  untracked artifacts from your runs (for example `__pycache__`) removed unless the
   repository ignores them. A dirty checkout blocks closeout and release.
 
 ## Stop and report
+
+When the lead requests a context handoff, stop launching work and prepare the
+checkpoint at the lead's supplied ignored local path. Follow
+[worker handoff](worker-handoff.md#prepare-a-checkpoint), preserving unfinished
+edits and reporting the state of your commands and child processes. Acknowledge
+handoff only after your write-capable commands have stopped. Use `status: handoff`
+and add `checkpoint: <path>` to the report below. The lead records ownership and
+confirms when a successor may write. A successor first reads that checkpoint and
+the real checkout, reports mismatches, and waits for that acknowledgement.
 
 Stop when the acceptance is met, when blocked, or before any out-of-scope edit.
 Reply in at most 15 lines with exactly these fields:
 
 ```
-status: completed | blocked | needs_scope
+status: completed | blocked | needs_scope | handoff
 changed: <paths>
 commits: <sha subject>...
 validation: <command> -> <passed|failed|not run> ...

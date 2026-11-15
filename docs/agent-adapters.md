@@ -47,6 +47,8 @@ command, so adapter drift is caught mechanically instead of by review.
 | Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) |
 | Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` |
 | Continue a subagent | Native subagent tools | SendMessage |
+| Observe worker context | `scripts/agent_context.py` reads local Codex rollout usage | Source and semantics pending verification |
+| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"` and a checkpoint | New Agent invocation with a checkpoint, subject to available client controls |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
 | Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
 | Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` |
@@ -69,6 +71,46 @@ Run Git, Python and locks in the repository's native execution environment. A
 Windows client operating on a WSL-owned repository invokes the harness through
 that WSL distribution. A native Windows repository uses native commands. Avoid
 mixing Windows drive paths and Linux Git registrations in one pool.
+
+## Worker context observations
+
+Run the read-only helper from the harness checkout, using the worker's immediate
+native parent thread ID and exact canonical path from the client's agent metadata.
+
+```bash
+python3 scripts/agent_context.py --parent-thread <native-parent-id> --agent-path /root/worker
+```
+
+It searches metadata headers under `${CODEX_HOME:-~/.codex}/sessions`, then reads
+the matching rollout up to its size at open time. `--codex-home <directory>` selects
+another local store. If several rollouts match, use `--thread-id <native-worker-id>`
+to disambiguate. Identity comes from session metadata, including the nested
+`source.subagent.thread_spawn` representation. A failed match stays unknown.
+
+The JSON response contains `last_request_usage`, `cumulative_usage`,
+`model_context_window`, `observed_at`, `queried_at`, `age_seconds` and `source`.
+`context_estimate.tokens` uses the last request's recorded total and is explicitly
+approximate. Input, output, cached and reasoning breakdowns stay available to the
+supervisor. Cumulative usage covers repeated requests and retained history, and
+can greatly exceed the context window. A compaction marker invalidates the prior
+context estimate until another usage observation arrives. Missing fields are
+`null`; malformed/partially appended records produce warnings. Status `observed`
+means a recorded estimate is available. The timestamp and age describe how old
+that sample is, including after a worker stops. Live progress and native status
+are queried through the client's own tools.
+
+Local Codex logs are a version-dependent client surface. This helper has synthetic
+coverage and local-log observations; clients with remote-only or unavailable
+rollouts return unknown. The App Server also exposes `thread/tokenUsage/updated`
+with `last`, `total` and `modelContextWindow`, which a connected client can use.
+The present adapter reads local logs. Claude usage metrics require verification
+of their source and semantics before adding a corresponding reader.
+
+Worker rotation is a supervisor decision with task-specific soft reference values.
+The supervisor follows the team-lead's
+[handoff procedure](../.agents/skills/gewuyou-team-lead/references/worker-handoff.md)
+and records predecessor/successor references in the board's existing `worker`
+object. The helper performs observation only.
 
 ## Claude Code
 
