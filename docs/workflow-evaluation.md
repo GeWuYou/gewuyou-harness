@@ -37,6 +37,69 @@ Unknown observations stay null. Small-task pilots establish feasibility and
 overhead for that task; larger-context efficiency requires matched representative
 workloads. Benchmark observations and traces stay under ignored `.local/`.
 
+## Instrumented observations
+
+Use `python3 scripts/evaluate_workflows.py observe <audit.jsonl>` to reduce
+client-neutral audit events into observation JSONL. Feed that output directly to
+`compare <observations.jsonl> --profile worker-continuity`. This profile requires
+every baseline metric, `handoff_seconds` and all four token metrics in each of
+three successful runs per variant. The default comparison retains its baseline
+metric requirements and accepts the context metrics when present.
+
+Each audit event is a JSON object with `run_id`, `type` and numeric `at` in seconds.
+Use one shared recorder clock for every participant in a run, such as a host's
+monotonic clock. Timestamps must be finite, nonnegative and nondecreasing within
+each run. Multiple runs may be interleaved. Extra fields, such as native worker
+and task references, remain in the original audit file and are ignored by the
+reducer. Retain that file through `evidence_paths`.
+
+| Event type | Required additional fields and meaning |
+| --- | --- |
+| `run_start` | `case`, `model`, `environment`, `revision`, `variant` (`before` or `after`), nonnegative integer `repetition`; optional `coverage` and `evidence_paths` string arrays |
+| `run_end` | Boolean `passed` from bounded task acceptance; timestamp ends elapsed time |
+| `first_feedback` | Timestamp of the first useful, observable task feedback, captured once |
+| `file_read` | `path` and `content_hash`, a SHA-256 hex digest of the bytes actually inspected |
+| `check` | `command` and `input_hash`, a SHA-256 hex digest binding the command's complete relevant input state |
+| `human_correction` | One event for each human intervention correcting execution |
+| `handoff_start`, `handoff_end` | Real endpoints including checkpoint preparation, successor startup and reconciliation |
+| `preparation_rework_start`, `preparation_rework_end` | Real endpoints for task preparation that must be redone |
+| `usage_delta` | `participant`, `segment` and available nonnegative integer `input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens` deltas |
+
+For example, a start event declares the metrics whose instrumentation covers the
+entire run. Include all eleven metric names for a full continuity comparison.
+
+```json
+{"run_id":"pair-1-before","type":"run_start","at":100.0,"case":"worker-continuity","model":"fixed-model-and-reasoning","environment":"fixed-fixture-and-tools","revision":"fixture-v1","variant":"before","repetition":1,"coverage":["first_feedback_seconds","elapsed_seconds","human_corrections","repeated_reads","repeated_checks","preparation_rework_seconds","handoff_seconds","input_tokens","cached_input_tokens","output_tokens","total_tokens"],"evidence_paths":["audit.jsonl"]}
+```
+
+Declare coverage only for fully instrumented categories. A completed run with
+coverage and no correction, repeat, rework, handoff or usage events measures zero
+for that category. Missing coverage produces null. First feedback requires its
+event. An open interval produces null for its duration, and an unfinished run
+produces null metrics and `passed`. The output's `audit.unfinished` identifies
+open intervals and runs. Invalid events, unmatched ends, overlapping intervals,
+duplicate run starts, repeated first-feedback events, duplicate usage segments
+and events after run end are rejected.
+
+Repeated reads count each occurrence beyond the first identical `(path,
+content_hash)` in that run. Record stable canonical paths and actual reads across
+all participating workers. Repeated checks use `(command, input_hash)`. Bind
+working directory, relevant file bytes, configuration and environment to that
+digest with a stable encoding. A changed input identity starts a separate count.
+These counts describe repeated work and do not establish whether it was useful.
+Handoff and preparation-rework seconds sum their nonoverlapping intervals.
+Elapsed time spans the entire run, including transfer overhead.
+
+Record usage once per disjoint participant segment. Derive deltas from native
+counter endpoints for resumed workers and retain those endpoints in the audit
+evidence. A fresh worker's counters need an established zero origin. The reducer
+sums deltas and rejects repeated `(participant, segment)` pairs. It cannot prove
+counter provenance or detect overlapping segments with different names. If a
+usage event lacks a metric, that metric stays null for the run. Coverage asserts
+that all participating workers and segments were captured. Never fill historical
+unknowns from a new run or claim a measured continuity comparison with missing
+handoff or usage observations.
+
 ## Behavioral cases
 
 Use `python3 scripts/evaluate_workflows.py compare <observations.jsonl>` to
