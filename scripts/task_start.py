@@ -80,15 +80,23 @@ def synchronize(checkout, branch='main', namespace='workspace'):
             if local.returncode not in (0, 1):
                 raise ValueError('Cannot inspect the local startup branch.')
             if local.returncode == 0:
+                for record in git(primary, 'worktree', 'list', '--porcelain').split('\n\n'):
+                    lines = record.splitlines()
+                    if (f'branch refs/heads/{branch}' in lines
+                            and f'worktree {primary}' not in lines):
+                        raise ValueError('Startup branch is checked out in another worktree.')
                 ancestor = subprocess.run(['git', '-C', str(primary), 'merge-base', '--is-ancestor',
                                           f'refs/heads/{branch}', remote_head],
                                          capture_output=True, text=True, timeout=60)
                 if ancestor.returncode:
                     raise ValueError('Local startup branch is ahead of or diverged from origin; preserve its commits before retrying.')
                 if before['branch'] != branch:
-                    git(primary, 'switch', '--no-guess', '--no-overwrite-ignore', branch)
-                preflight(primary)
-                git(primary, 'merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', remote_head)
+                    # An ancestor-only branch update avoids checking out its stale intermediate tree.
+                    # Git updates the branch only after the protected checkout can succeed.
+                    git(primary, 'switch', '--no-guess', '--no-overwrite-ignore',
+                        '--force-create', branch, remote_head)
+                else:
+                    git(primary, 'merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', remote_head)
             else:
                 git(primary, 'switch', '--no-guess', '--no-overwrite-ignore', '--create', branch,
                     '--track', target_ref)
