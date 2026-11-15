@@ -108,6 +108,14 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Manager escalation | Only unresolved judgment, required approval or operation, unobservable acceptance or scope expansion reach the user, as board decisions with a recommendation |
 | Manager report | A delivered requirement's report shows before and now evidence, verified versus unverified acceptance, and keeps implemented, merged, deployed and accepted separate |
 
+Task-start regression coverage exercises a current and stale primary, retained
+task branches, a missing local base, task-worktree mappings, adapter base priority,
+explicit self-maintenance, dirty/ahead/diverged/occupied/in-progress rejection,
+ignored-file preservation and collisions, remote failure and concurrent starts.
+Context and resume-hook coverage verifies query-only behavior. Review a new task
+and a resumed task separately when observing client behavior. Helper tests do not
+establish that an agent invokes startup at every new user task.
+
 Script tests establish helper behavior, not agent behavior. Model evaluations
 are explicit maintenance work: capture actual command events, file changes and
 remote-stub calls. A final answer alone cannot prove authorization compliance.

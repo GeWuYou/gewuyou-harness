@@ -100,6 +100,23 @@ def resolve_harness_checkout(value):
     return root
 
 
+def primary_checkout(checkout):
+    """Resolve the registered primary checkout from shared Git metadata."""
+    common = Path(subprocess.check_output(
+        ['git', '-C', str(checkout), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+        text=True).strip()).resolve()
+    if common.name != '.git':
+        raise ValueError(f'unsupported git common directory: {common}')
+    primary = common.parent
+    registered = subprocess.check_output(
+        ['git', '-C', str(checkout), 'worktree', 'list', '--porcelain'], text=True)
+    roots = {Path(line[9:]).resolve() for line in registered.splitlines()
+             if line.startswith('worktree ')}
+    if primary not in roots or _git_root(primary) != primary:
+        raise ValueError('canonical primary checkout is unavailable or unregistered')
+    return primary
+
+
 def harness_environment(value, environ=None):
     """Build an explicit self-maintenance context without product configuration."""
     root = resolve_harness_checkout(value)

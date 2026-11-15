@@ -49,7 +49,8 @@ command, so adapter drift is caught mechanically instead of by review.
 | Continue a subagent | Native subagent tools | SendMessage |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
 | Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
-| Inject context at session start | Run the documented command | SessionStart hook |
+| Start a new task | Run `harness.py workspace start` for its explicit target | Same command before analysis |
+| Query context at session start/resume | Run `harness.py workspace context` | Read-only SessionStart hook |
 | Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension |
 | Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint |
 | Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` |
@@ -88,7 +89,10 @@ mixing Windows drive paths and Linux Git registrations in one pool.
   keys into the ignored `.claude/settings.local.json`:
   - a SessionStart hook (`startup|resume|clear|compact`) that injects the session
     id, the harness interpreter and compact workspace context, so the documented
-    start-of-task context survives resumption and compaction. For a session bound
+    task identity survives resumption and compaction. The hook reminds the agent
+    to run `workspace start` at each new task; it performs a context query on all
+    hook events. Planning/read-only limits require reporting pending synchronization.
+    For a session bound
     to a manager board the context is that board's product workspace; other
     sessions get the local default;
   - `permissions.additionalDirectories` for existing adapter and member checkouts

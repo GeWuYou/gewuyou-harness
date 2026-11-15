@@ -10,6 +10,7 @@ import sys
 from workspace import (ROOT, head, load_workspace, member_for, local_config, hosting_context,
                        validate_manifest, contained, select_checkout, instruction_context)
 from diagnostics import compact_context, diagnose, finding
+from task_start import StartBlocked, synchronize
 
 def environment(ws, member):
     env={key:value for key,value in os.environ.items() if not key.startswith("GEWUYOU_")}
@@ -88,12 +89,15 @@ def parser():
     commands=root.add_subparsers(dest="operation", required=True)
     work=commands.add_parser("workspace").add_subparsers(dest="action",required=True)
     work.add_parser("list")
-    for name in ("doctor","context"):
+    for name in ("doctor","context","start"):
         p=work.add_parser(name); p.add_argument("workspace",nargs="?")
         p.add_argument("--member")
         p.add_argument("--checkout", type=Path)
         if name == "context":
             p.add_argument("--compact", action="store_true")
+        if name == "start":
+            p.add_argument("--harness", action="store_true")
+            p.add_argument("--repo-dir", type=Path)
     p=commands.add_parser("validate")
     p.add_argument("adapter",type=Path)
     p=commands.add_parser("run")
@@ -119,6 +123,16 @@ def main():
             for name in data["workspaces"]:
                 print(json.dumps(context(load_workspace(name)),indent=2))
             return 0
+        if args.operation == 'workspace' and args.action == 'start' and args.harness:
+            if args.workspace or args.member or args.checkout:
+                raise ValueError('Self-maintenance start requires --repo-dir without product selections')
+            from workspace import resolve_harness_checkout
+            report = synchronize(resolve_harness_checkout(args.repo_dir), namespace='harness')
+            report['instructions'] = str(Path(report['primary_checkout']) / 'AGENTS.md')
+            print(json.dumps(report, indent=2))
+            return 0
+        if args.operation == 'workspace' and args.action == 'start' and args.repo_dir:
+            raise ValueError('--repo-dir requires explicit --harness')
         ws=load_workspace(args.workspace)
         if getattr(args, 'checkout', None):
             selected = getattr(args, 'member', None)
@@ -129,6 +143,14 @@ def main():
             ws = select_checkout(ws, selected, args.checkout)
         if args.operation=="workspace":
             selected=member_for(ws,args.member).name if args.member else None
+            if args.action == 'start':
+                member = member_for(ws, args.member)
+                report = synchronize(member.path, ws.default_base_branch or 'main', ws.marker_prefix)
+                baseline = select_checkout(ws, member.name, Path(report['primary_checkout']))
+                report.update(workspace=ws.name, member=member.name,
+                              context=compact_context(baseline, member.name))
+                print(json.dumps(report, indent=2))
+                return 0
             if args.action == "doctor":
                 report = diagnose(ws, selected)
                 print(json.dumps(report, indent=2))
@@ -175,6 +197,9 @@ def main():
             return execute(ws,ws.members[cap["member"]],cap["argv"],cap.get("cwd","."),args.dry_run)
         if not command: raise ValueError("provide --capability or a command after --")
         return execute(ws,member_for(ws,args.member),command,dry_run=args.dry_run)
+    except StartBlocked as error:
+        print(json.dumps(error.report, indent=2))
+        return 2
     except (ValueError,OSError,subprocess.CalledProcessError) as error:
         if args.operation == 'workspace' and args.action == 'doctor':
             print(json.dumps({'schema': 1, 'status': 'blocked', 'findings': [finding(
