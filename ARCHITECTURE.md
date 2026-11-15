@@ -11,12 +11,16 @@ entrypoint; members never call back into this harness.
 | Workspace identity, task startup and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/harness.py` | synchronized start receipt, context and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
 | Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |
-| Composition and operational mappings | independent adapter `workspace.toml` | manifest validation |
+| Composition and operational mappings | adapter `workspace.toml` | manifest validation |
 | Product behavior, preview and test selection | member repository | member-owned commands and CI |
 
 Capability effects describe commands; they are not authorization or a sandbox.
 Product variation is a generic parameter or a member responsibility. Runtime
 state belongs in ignored local directories; credentials never enter reports.
+Adapters can live in the primary checkout's ignored `.harness-adapter/<workspace>/`
+collection. Users choose one private collection repository, independent adapter
+repositories or local directories under the same manifest contract. Explicit local
+bindings also support adapters stored elsewhere. See [adapter storage](ADAPTERS.md#storage-and-maintenance).
 
 ## Platform adapter
 

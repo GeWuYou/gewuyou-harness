@@ -256,3 +256,118 @@ class WorkspaceTests(unittest.TestCase):
             with patch.object(uninstall, 'ROOT', root): uninstall.uninstall(target, True)
             self.assertFalse(dest.is_symlink())
             self.assertTrue(skill.exists())
+
+
+class CentralAdapterDirectoryTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.ignore = (workspace.ROOT / '.gitignore').read_text(encoding='utf-8')
+        self.enterContext(patch.dict(os.environ, {
+            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+            'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
+            'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.com',
+        }))
+
+    def git(self, root, *args):
+        return subprocess.check_output(['git', '-C', str(root), *args], text=True,
+                                       stderr=subprocess.PIPE, timeout=15).strip()
+
+    def fixture(self, name):
+        directory = self.root / name
+        primary = directory / 'harness'
+        primary.mkdir(parents=True)
+        self.git(directory, 'init', '-q', '--initial-branch=main', str(primary))
+        (primary / '.gitignore').write_text(self.ignore, encoding='utf-8')
+        self.git(primary, 'add', '.gitignore')
+        self.git(primary, 'commit', '-qm', 'Fixture harness')
+        member = directory / 'service'
+        self.git(directory, 'init', '-q', str(member))
+        self.git(member, 'remote', 'add', 'origin', 'https://git.example/team/service.git')
+        (member / 'AGENTS.md').touch()
+        adapter = primary / '.harness-adapter' / 'fixture'
+        adapter.mkdir(parents=True)
+        (adapter / 'workspace.toml').write_text(
+            '[workspace]\nid = "fixture"\nschema = 1\n\n'
+            '[members.service]\nrole = "service"\nrequired_files = ["AGENTS.md"]\n'
+            'repository = "https://git.example/team/service.git"\n', encoding='utf-8')
+        (adapter / 'README.md').write_text('Fixture workspace topology\n', encoding='utf-8')
+        config = primary / '.local' / 'targets.toml'
+        config.parent.mkdir()
+        self.write_config(config, '../.harness-adapter/fixture', member)
+        return primary, adapter, member, config
+
+    def write_config(self, config, adapter, member):
+        config.write_text(
+            'default_workspace = "fixture"\n[workspaces.fixture]\n'
+            f'adapter = {json.dumps(adapter)}\n'
+            '[workspaces.fixture.members.service]\n'
+            f'path = {json.dumps(member.as_posix())}\n', encoding='utf-8')
+
+    def test_three_storage_modes_load_and_keep_parent_index_clean(self):
+        manifests = []
+        for mode in ('collection', 'independent', 'local'):
+            with self.subTest(mode=mode):
+                primary, adapter, member, config = self.fixture(mode)
+                if mode != 'local':
+                    git_root = adapter.parent if mode == 'collection' else adapter
+                    self.git(git_root, 'init', '-q', '--initial-branch=main')
+                    self.git(git_root, 'add', '.')
+                    self.git(git_root, 'commit', '-qm', 'Fixture adapter')
+                    tracked = self.git(git_root, 'ls-files').splitlines()
+                    prefix = 'fixture/' if mode == 'collection' else ''
+                    self.assertEqual(tracked, [prefix + 'README.md', prefix + 'workspace.toml'])
+                    self.assertEqual(self.git(git_root, 'rev-list', '--count', 'HEAD'), '1')
+                with patch.object(workspace, 'ROOT', primary):
+                    selected = workspace.load_workspace('fixture', config_path=config)
+                self.assertEqual(selected.adapter, adapter)
+                self.assertEqual(workspace.member_for(selected).path, member)
+                manifests.append(selected.data)
+                self.assertEqual(self.git(primary, 'check-ignore', '.harness-adapter/fixture/workspace.toml'),
+                                 '.harness-adapter/fixture/workspace.toml')
+                self.git(primary, 'add', '-A')
+                self.assertEqual(self.git(primary, 'diff', '--cached', '--name-only'), '')
+        self.assertEqual(manifests[0], manifests[1])
+        self.assertEqual(manifests[1], manifests[2])
+
+    def test_collection_ignore_is_root_anchored(self):
+        primary, adapter, _, _ = self.fixture('anchored')
+        nested = primary / 'docs' / '.harness-adapter' / 'note.txt'
+        nested.parent.mkdir(parents=True)
+        nested.write_text('Fixture nested directory\n', encoding='utf-8')
+        self.git(primary, 'add', '-A')
+        self.assertEqual(self.git(primary, 'diff', '--cached', '--name-only'),
+                         'docs/.harness-adapter/note.txt')
+        self.assertTrue((adapter / 'workspace.toml').is_file())
+
+    def test_external_path_and_identity_validation_remain_explicit(self):
+        primary, adapter, member, config = self.fixture('external')
+        external = primary.parent / 'external-adapter'
+        adapter.rename(external)
+        self.write_config(config, '../../external-adapter', member)
+        with patch.object(workspace, 'ROOT', primary):
+            selected = workspace.load_workspace('fixture', config_path=config)
+            self.assertEqual(selected.adapter, external)
+            self.git(member, 'remote', 'set-url', 'origin', 'https://git.example/team/other.git')
+            with self.assertRaisesRegex(ValueError, 'repository identity mismatch'):
+                workspace.load_workspace('fixture', config_path=config)
+            self.git(member, 'remote', 'set-url', 'origin', 'https://git.example/team/service.git')
+            manifest = external / 'workspace.toml'
+            manifest.write_text(manifest.read_text().replace('id = "fixture"', 'id = "other"'),
+                                encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'adapter id does not match'):
+                workspace.load_workspace('fixture', config_path=config)
+
+    def test_harness_worktree_shares_primary_targets_and_collection(self):
+        primary, adapter, member, config = self.fixture('shared')
+        worker = primary.parent / 'worker'
+        self.git(primary, 'worktree', 'add', '-qb', 'task/fixture', str(worker))
+        with patch.object(workspace, 'ROOT', worker), \
+                patch.object(workspace, 'LOCAL_CONFIG', worker / '.local' / 'targets.toml'), \
+                patch.dict(os.environ, {'GEWUYOU_TARGETS_FILE': str(config)}):
+            selected = workspace.load_workspace('fixture')
+        self.assertEqual(selected.adapter, adapter)
+        self.assertEqual(workspace.member_for(selected).path, member)
+        self.assertFalse((worker / '.harness-adapter').exists())
+        self.assertFalse((worker / '.local').exists())
