@@ -37,6 +37,12 @@ Choose concurrency from dependencies, the board's limit and local resource polic
 
 ## Start or resume
 
+For a new direction, run `harness.py workspace start <product> --member <member>`
+before analysis and board intake. Supply the resulting baseline SHA and primary
+identity in worker context. Delegated slices inherit that task's startup receipt
+and inspect their assigned checkout. Resume reconciles the existing board and
+task identity using context queries, under the root task limits.
+
 1. `python3 scripts/board.py list`, then `init <board> --charter "<direction>" --workspace <product> [--member M]`
    when no board covers the direction. The board's product workspace is fixed:
    pass `--workspace <product>` to every harness command (context, run, member

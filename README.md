@@ -23,7 +23,23 @@ Invalid explicit selections fail; there is no fallback to a different checkout.
 Set GEWUYOU_TARGETS_FILE to use a session-specific mapping for worktrees instead
 of changing the shared default while another session is active.
 
-Inspect a workspace:
+Start a new task after selecting its workspace and member. This synchronizes the
+canonical primary checkout before analysis. An adapter's
+`workspace.default_base_branch` takes precedence over the `main` default.
+
+```bash
+python3 scripts/harness.py workspace start <workspace> --member <member>
+python3 scripts/harness.py workspace start --harness --repo-dir <harness-checkout>
+```
+
+The result includes the primary path, previous branch/HEAD, fetched remote SHA
+and resulting state. Local changes, unfinished Git operations and ahead/diverged
+base branches block synchronization. Existing task branches remain available.
+An explicit `--checkout <registered-root>` can select a task checkout while the
+command still synchronizes its canonical primary checkout.
+
+Inspect identity during recovery, planning or an explicitly read-only task with
+the query commands below. Report pending synchronization when task limits prevent it.
 
 ```bash
 python3 scripts/harness.py workspace list
@@ -67,11 +83,12 @@ not running services or passing checks.
 Start the agent from this harness when personal workflow skills are needed. Codex
 reads `AGENTS.md` and `.agents/skills` directly; Claude Code uses `CLAUDE.md` and
 the generated `.claude/skills` pointers, and `python3 scripts/agent_adapters.py
-setup --vendor claude` adds its session hook. See [agent adapters](docs/agent-adapters.md). At the start of a product task, run
-`python3 scripts/harness.py workspace context` once. The local default removes
+setup --vendor claude` adds its session hook. See [agent adapters](docs/agent-adapters.md). At each new product task, run
+`python3 scripts/harness.py workspace start` before analysis. The local default removes
 the need to repeat a path in each prompt. Override the workspace/member or set `GEWUYOU_WORKSPACE` and
 `GEWUYOU_MEMBER` for the session. Before editing, the agent must read the
-selected member's `AGENTS.md`; a multi-root editor window does not merge
+selected member's synchronized `AGENTS.md`. Resume and compaction use read-only
+context queries and reconcile their existing task. A multi-root editor window does not merge
 instruction chains or skill catalogs.
 
 The adapter contains only topology, relationships, capability mappings, and
