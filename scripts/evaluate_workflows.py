@@ -8,6 +8,8 @@ import statistics
 
 METRICS = ('first_feedback_seconds', 'elapsed_seconds', 'human_corrections',
            'repeated_reads', 'repeated_checks', 'preparation_rework_seconds')
+OPTIONAL_METRICS = ('handoff_seconds', 'input_tokens', 'cached_input_tokens',
+                    'output_tokens', 'total_tokens')
 
 
 def compare(samples):
@@ -29,12 +31,12 @@ def compare(samples):
                        and all(s.get('passed') is True for s in variants[v])
                        for v in ('before', 'after'))
         if complete:
-            for metric in METRICS:
+            for metric in (*METRICS, *OPTIONAL_METRICS):
                 values = {v: [s.get(metric) for s in variants[v]] for v in ('before', 'after')}
                 if all(type(x) in (float, int) and x >= 0 for vs in values.values() for x in vs):
                     medians = {v: statistics.median(values[v]) for v in values}
                     result['metrics'][metric] = {**medians, 'delta': medians['after'] - medians['before']}
-            result['status'] = 'measured' if len(result['metrics']) == len(METRICS) else 'incomplete'
+            result['status'] = 'measured' if all(m in result['metrics'] for m in METRICS) else 'incomplete'
         output.append(result)
     return output
 

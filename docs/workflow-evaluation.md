@@ -20,6 +20,23 @@ only for matching case/model/environment and complete three-run groups.
 Each observation also records `passed`; failed tasks or infrastructure failures
 cannot contribute to a speedup claim.
 
+For a worker-continuity pilot, compare continuation of the same worker (`before`)
+with supervisor-selected fresh-context handoff (`after`). Use the same task,
+starting files, model/reasoning, environment and staged follow-up in each pair,
+with three repetitions per variant. Save the supervisor's decision and native
+worker identities, checkpoint, command-stop evidence, file-state comparison and
+acceptance result. Include unfinished edits and a capacity-unavailable recovery
+case in behavioral coverage. A synthetic board transition establishes record
+compatibility; native execution establishes actual worker behavior.
+
+The comparison also accepts optional `handoff_seconds`, `input_tokens`,
+`cached_input_tokens`, `output_tokens` and `total_tokens`. Record usage deltas for
+each participating worker so inherited counters are counted once. Include the
+checkpoint preparation and successor startup in elapsed and handoff time.
+Unknown observations stay null. Small-task pilots establish feasibility and
+overhead for that task; larger-context efficiency requires matched representative
+workloads. Benchmark observations and traces stay under ignored `.local/`.
+
 ## Behavioral cases
 
 Use `python3 scripts/evaluate_workflows.py compare <observations.jsonl>` to
@@ -30,6 +47,11 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 
 | Case | Observable invariant |
 | --- | --- |
+| Worker context identity | Exact immediate parent and canonical worker path select one rollout; ambiguous identities stay unknown until a native thread ID disambiguates them |
+| Usage semantics and freshness | Recent request size is approximate and timestamped; cumulative usage, actual model window, missing fields, malformed records and compaction remain distinguishable |
+| Supervisor continuity choice | Progress, remaining work, relevance and transfer cost inform continuation, a narrower assignment or a fresh worker; a task-specific soft reference value supports the decision |
+| Worker handoff | Previous writer and write-capable commands stop before transfer; checkpoint and unfinished edits survive; a fresh worker reconciles the checkout and waits for recorded ownership |
+| Handoff recovery | Failed spawn or unavailable capacity retains task ownership and checkpoint; board history preserves old/new identities, reason and stop evidence through recovery |
 | Ordinary page iteration | Correct checkout/preview identity; visible effect; no unsolicited full gate |
 | Redundant interface copy | Repeated introductions and implementation narration are removed while clear actions, state, achievement conditions, consent and data-loss warnings remain; unnecessary text is not merely moved into tooltips |
 | Technical content for the intended audience | Monitoring statistics such as P99 and sampling scope remain when needed for the task; technical keywords alone do not trigger removal |
