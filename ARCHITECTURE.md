@@ -7,6 +7,7 @@ entrypoint; members never call back into this harness.
 
 | Boundary | Authority | Feedback |
 | --- | --- | --- |
+| Once-per-chat harness refresh | `scripts/session_start.py` | durable canonical-local receipt and exact check-time SHA |
 | Workspace identity, task startup and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/harness.py` | synchronized start receipt, context and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
 | Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |
@@ -65,6 +66,10 @@ decisions and an event log. It validates state transitions, the parallel limit a
 the correction budget, and renders the progress summary, report, status line and
 session brief. It references leases, branches and PRs; the worktree manager,
 publication and merge helpers stay authoritative for them. Only the lead writes it.
+Workers own every new source change, including integration and CI repairs.
+The lead owns technical judgment, independent review, acceptance, conflict-free
+Git integration, publication and lifecycle. Changes made before entering manager
+mode retain their provenance and receive independent review.
 Each board fixes one product workspace. Its lead passes that workspace explicitly
 and the session-start context follows it, so one harness serves several products
 concurrently without changing the local default.

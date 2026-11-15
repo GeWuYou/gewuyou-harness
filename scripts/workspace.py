@@ -100,19 +100,26 @@ def resolve_harness_checkout(value):
     return root
 
 
-def primary_checkout(checkout):
+def primary_checkout(checkout, timeout=60, deadline=None):
     """Resolve the registered primary checkout from shared Git metadata."""
-    common = Path(subprocess.check_output(
-        ['git', '-C', str(checkout), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-        text=True).strip()).resolve()
+    import time
+
+    def git(path, *args):
+        remaining = timeout if deadline is None else min(timeout, deadline - time.monotonic())
+        if remaining <= 0:
+            raise TimeoutError('Harness refresh deadline exceeded.')
+        return subprocess.check_output(
+            ['git', '-C', str(path), *args], text=True, stderr=subprocess.PIPE,
+            timeout=remaining).strip()
+
+    common = Path(git(checkout, 'rev-parse', '--path-format=absolute', '--git-common-dir')).resolve()
     if common.name != '.git':
         raise ValueError(f'unsupported git common directory: {common}')
     primary = common.parent
-    registered = subprocess.check_output(
-        ['git', '-C', str(checkout), 'worktree', 'list', '--porcelain'], text=True)
+    registered = git(checkout, 'worktree', 'list', '--porcelain')
     roots = {Path(line[9:]).resolve() for line in registered.splitlines()
              if line.startswith('worktree ')}
-    if primary not in roots or _git_root(primary) != primary:
+    if primary not in roots or Path(git(primary, 'rev-parse', '--show-toplevel')).resolve() != primary:
         raise ValueError('canonical primary checkout is unavailable or unregistered')
     return primary
 
