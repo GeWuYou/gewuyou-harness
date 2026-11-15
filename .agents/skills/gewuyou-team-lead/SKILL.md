@@ -134,6 +134,33 @@ For every message that adds or changes requirements:
 - Post one line at material transitions: dispatched, accepted, blocked, decision
   needed, requirement delivered. The conversation history is the user's timeline.
 
+### Context and worker continuity
+
+At follow-up dispatch, a stage report or correction, consider the worker's recent
+progress, context growth, repeated exploration, missed constraints, remaining work
+and handoff cost. Choose to continue the worker, narrow its next assignment or
+transfer to a fresh worker. Stable progress, near completion and substantial tacit
+dependencies favor continuity. A completed exploration stage, accumulated noise
+or repeated unproductive approaches favor a fresh context.
+
+Use available client usage observations with their source, timestamp and uncertainty.
+For Codex, query `python3 scripts/agent_context.py --parent-thread <native-parent-id>
+--agent-path <canonical-worker-path>` from the harness. See
+[client mapping](../../../docs/agent-adapters.md#worker-context-observations).
+Read the reported model window and distinguish recent request usage from cumulative
+usage. The supervisor chooses any task-specific soft reference value. The default
+has no numeric rotation threshold, timer or usage-triggered interruption. Unknown
+or old observations leave progress and task evidence available for that decision.
+Record a brief reason with the task's `next_action` or `delivery_note` when changing
+the continuation strategy.
+
+For a transfer, follow [worker handoff](references/worker-handoff.md). The lead
+confirms the former writer and its write-capable commands have stopped, preserves
+the task's checkout and changes, and records predecessor, successor, reason and
+checkpoint in the existing board's `worker` object. Capacity exhaustion retains
+the checkpoint and task ownership for recovery. The task's acceptance, correction
+budget, delivery owner and applicable publication policy govern the successor.
+
 ## Review
 
 - A worker report is a claim. Move the task to `review`, then verify:

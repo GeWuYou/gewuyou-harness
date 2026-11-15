@@ -102,6 +102,27 @@ class StateMachineTests(BoardFixture):
 
 
 class OwnershipTests(BoardFixture):
+    def test_worker_handoff_history_survives_capacity_block_and_resume(self):
+        item, _ = self.task()
+        self.advance(item['id'], 'ready', 'running')
+        handoff = {'reason': 'Exploration complete', 'checkpoint': '.local/checkpoints/worker.md',
+                   'stopped_evidence': 'Worker acknowledged; command session exited',
+                   'successor_agent_id': None}
+        boards.update(self.board, item['id'], {'worker': {'agent_id': 'old', 'handoff': handoff}})
+        boards.move(self.board, item['id'], 'blocked', note='Native capacity unavailable')
+        blocked = self.board.read()['tasks'][0]
+        self.assertEqual(blocked['worker']['agent_id'], 'old')
+        self.assertIsNone(blocked['worker']['handoff']['successor_agent_id'])
+        predecessor = {**blocked['worker'], 'handoff': {**handoff, 'successor_agent_id': 'new'}}
+        boards.update(self.board, item['id'], {'worker': {'agent_id': 'new', 'history': [predecessor]}})
+        boards.move(self.board, item['id'], 'running')
+        task = self.board.read()['tasks'][0]
+        self.assertEqual(task['worker']['history'][0]['agent_id'], 'old')
+        self.assertEqual(task['worker']['history'][0]['handoff']['successor_agent_id'], 'new')
+        self.assertEqual(task['corrections'], 0)
+        self.assertEqual(task['owned_scope'], item['owned_scope'])
+        self.assertIn('worker new', boards.show(self.board.read()))
+
     def test_rebinding_requires_explicit_takeover(self):
         boards.bind(self.board, 'claude', 's-1')
         boards.bind(self.board, 'claude', 's-1')

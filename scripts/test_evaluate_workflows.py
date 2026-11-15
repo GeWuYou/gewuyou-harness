@@ -3,6 +3,18 @@ from evaluate_workflows import compare, grade, METRICS
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_optional_context_metrics_preserve_existing_measurement_contract(self):
+        rows = [dict(case='handoff', model='fixed', environment='fixed', variant=v,
+                     repetition=n, passed=True, **{m: n + 1 for m in METRICS},
+                     handoff_seconds=0 if v == 'before' else 2,
+                     total_tokens=100 if v == 'before' else 150)
+                for v in ('before', 'after') for n in range(3)]
+        result = compare(rows)[0]
+        self.assertEqual(result['status'], 'measured')
+        self.assertEqual(result['metrics']['handoff_seconds']['delta'], 2)
+        self.assertEqual(result['metrics']['total_tokens']['delta'], 50)
+        self.assertNotIn('input_tokens', result['metrics'])
+
     def test_missing_measurements_do_not_become_zero(self):
         rows = [dict(case='page', model='fixed', environment='fixed', variant=v, repetition=n, passed=True)
                 for v in ('before', 'after') for n in range(3)]
