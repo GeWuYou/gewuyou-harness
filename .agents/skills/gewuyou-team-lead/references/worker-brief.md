@@ -5,8 +5,10 @@ prompt contains only the task; these rules always apply.
 
 ## Scope
 
-- Inherit the owning task's startup receipt and baseline SHA from the lead, then
-  verify the assigned checkout before analysis. Report a missing receipt to the lead.
+- Inherit the lead's chat-level harness refresh result, task baseline SHA and any
+  product startup receipt. Reuse the lead's session receipt for the delegated
+  slice and verify the assigned checkout's current state before analysis. Report
+  missing startup identity to the lead.
 - Work only in the given checkout. Read that repository's `AGENTS.md` and the
   nested instructions for the paths you touch before editing.
 - Change only `owned_scope`. Never touch `forbidden_scope`, other checkouts or the
