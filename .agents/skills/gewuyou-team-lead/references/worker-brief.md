@@ -17,11 +17,15 @@ prompt contains only the task; these rules always apply.
 ## Work
 
 - Inspect current files; do not rely on the prompt alone.
+- Implement the assigned feature or correction, including integration and CI
+  repairs within the agreed scope. For transferred integration work, verify the
+  dependency commits and the lead's confirmation that previous writers for the
+  scope have stopped. Report missing inputs or needed scope changes to the lead.
 - Commit each coherent, building step on the task branch with the repository's
   message convention. Do not push, open PRs, merge or clean up worktrees.
-- Validate fast to slow and stop when the given `validation` and acceptance `how`
-  are answered: build, focused tests of changed code, then direct callers. Leave
-  full suites to CI.
+- Follow the repository's iteration and commit-preparation rules. At preparation,
+  answer the given `validation` and acceptance `how` with scoped checks, reusing
+  sufficient still-valid evidence. Leave full suites to CI.
 - Run long commands in the background with a timeout. Stop only processes you
   started (by PID or your own data directory); never kill by process name.
 - Use the repository's synthetic fixtures; never connect to shared or live data.

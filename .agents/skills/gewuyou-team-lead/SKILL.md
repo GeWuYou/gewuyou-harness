@@ -1,6 +1,6 @@
 ---
 name: gewuyou-team-lead
-description: Coordinate implementation when multiple independently verifiable outcomes or shared contracts, write scopes and delivery dependencies make delegation worthwhile, or when explicitly selected. Lead native workers in isolated task worktrees, review and deliver against a durable board, and report before/after evidence. Handle small or tightly coupled work directly and honor single-agent, read-only and plan-only limits.
+description: Coordinate implementation when multiple independently verifiable outcomes or shared contracts, write scopes and delivery dependencies make delegation worthwhile, or when explicitly selected. Delegate implementation to native workers in isolated task worktrees, review and deliver against a durable board, and report before/after evidence. Choose direct execution for small or tightly coupled work before manager mode and honor single-agent, read-only and plan-only limits.
 ---
 
 # Team lead
@@ -17,10 +17,33 @@ In plan-only work, outline assignments, dependencies and acceptance without boar
 writes or implementation dispatch. Read-only requests retain their read-only scope.
 Explicit invocation selects this workflow subject to those limits.
 
+The execution-selection rule keeps small or tightly coupled work on the direct
+single-agent path. In manager mode, assign all new implementation and corrections
+to workers.
+
 When an existing task grows into manager work, reconcile its actual diff, worktrees,
-worker ownership and PRs before intake. Record completed work and unknown baseline
-evidence honestly; assign only remaining work to workers with exclusive scopes.
+worker ownership and PRs before intake. Preserve lead changes made before the
+transition with their original ownership and obtain an independent review before
+accepting them. Record completed work and unknown baseline evidence honestly.
+Assign remaining implementation and follow-up corrections to workers with
+exclusive scopes.
 Choose concurrency from dependencies, the board's limit and local resource policy.
+
+## Responsibilities
+
+- The lead owns requirements, technical decisions, contracts, acceptance criteria,
+  delegation, review, overall acceptance and delivery coordination. Inspect key
+  source, callers and runtime observations personally where needed to support
+  decisions and verify results.
+- Workers own every new implementation and correction, including features, tests,
+  generated files, lockfiles, integration conflicts and CI source repairs. Record
+  the actual worker's agent id on each new implementation task. The lead never
+  assigns itself as that worker.
+- The lead runs acceptance and integrates worker commits through conflict-free
+  Git operations. Route required edits to the owning worker or an exclusive
+  integration worker. Before transferring a scope, reconcile its changes and
+  confirm the previous writer has stopped. Preserve task dependencies and scope
+  boundaries through integration and repair.
 
 ## Authority
 
@@ -98,7 +121,8 @@ For every message that adds or changes requirements:
   effective project policy separately for remote CI and merge monitoring,
   including a shared background monitor when that policy requires one.
 - Keep accepting intake and answer progress questions from `show`, decisions first.
-- Do not edit a dispatched scope yourself.
+- Route implementation findings to the responsible worker while continuing
+  coordination, review and acceptance.
 - Post one line at material transitions: dispatched, accepted, blocked, decision
   needed, requirement delivered. The conversation history is the user's timeline.
 
@@ -113,6 +137,8 @@ For every message that adds or changes requirements:
   back to the same worker with concrete findings; the second goes to one fresh
   worker with the diff, findings and failing evidence; then `blocked` plus a
   decision for the user.
+- Apply the same ownership and correction rules to implementation findings from
+  integration and CI.
 - Record acceptance results (`passes`, `evidence`) and the requirement's `after`
   evidence: same probe as before, on the delivered head.
 
