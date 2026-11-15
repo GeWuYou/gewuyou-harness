@@ -5,6 +5,8 @@ prompt contains only the task; these rules always apply.
 
 ## Scope
 
+- Inherit the owning task's startup receipt and baseline SHA from the lead, then
+  verify the assigned checkout before analysis. Report a missing receipt to the lead.
 - Work only in the given checkout. Read that repository's `AGENTS.md` and the
   nested instructions for the paths you touch before editing.
 - Change only `owned_scope`. Never touch `forbidden_scope`, other checkouts or the

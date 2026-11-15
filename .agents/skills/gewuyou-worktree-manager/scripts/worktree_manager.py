@@ -99,10 +99,11 @@ def git_common_dir(root: Path) -> Path:
 
 
 def repo_root(path: Path) -> Path:
-    common_dir = git_common_dir(path)
-    if common_dir.name != ".git":
-        raise WorktreeManagerError(f"unsupported git common directory: {common_dir}")
-    return common_dir.parent
+    from workspace import primary_checkout
+    try:
+        return primary_checkout(path)
+    except ValueError as error:
+        raise WorktreeManagerError(str(error)) from error
 
 
 def parse_worktrees(repo_dir: Path) -> list[Worktree]:

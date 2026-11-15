@@ -173,6 +173,16 @@ class SetupTests(AdapterFixture):
 
 
 class HookTests(unittest.TestCase):
+    def test_resume_hook_only_queries_context(self):
+        completed = subprocess.CompletedProcess([], 0, '{}', '')
+        with patch.object(agent_adapters, 'python3_usable', return_value=True), \
+                patch('board.bound', return_value=None), \
+                patch.object(agent_adapters.subprocess, 'run', return_value=completed) as run:
+            text = agent_adapters.session_context({'session_id': 'resume-test', 'source': 'resume'})
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[0][-3:], ['workspace', 'context', '--compact'])
+        self.assertIn('workspace start', text)
+
     def test_session_start_hook_returns_bounded_context_json(self):
         result = subprocess.run([sys.executable, str(agent_adapters.ROOT / 'scripts/agent_adapters.py'),
                                  'hook', 'session-start'], input=json.dumps({'session_id': 's-1', 'source': 'compact'}),

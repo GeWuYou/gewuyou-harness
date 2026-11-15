@@ -23,8 +23,22 @@ parameter or defer to its owning repository.
   Python 3 (for example the Windows Store placeholder), use the interpreter that
   `workspace doctor` reports as `HARNESS_PYTHON`; helpers handle locks and UTF-8
   through `scripts/platform_support.py` on every platform.
-- At the start of a product task, run `python3 scripts/harness.py workspace context`
-  once to resolve the local default; explicit user targets take precedence.
+- At each new product task, resolve the intended workspace/member and run
+  `python3 scripts/harness.py workspace start [workspace] --member <member>`
+  before substantive analysis. Explicit user targets take precedence. The command
+  synchronizes the canonical primary checkout to the adapter's
+  `workspace.default_base_branch`, defaulting to `main`, then reports its exact
+  fetched SHA and current instructions. Read those synchronized sources.
+  For harness self-maintenance use `workspace start --harness --repo-dir <checkout>`.
+  Dirty primary checkouts, unfinished Git operations, ahead/diverged local base
+  branches and synchronization failures block the start and require a concrete
+  report. Preserve local work and branches.
+- Plan-only or explicitly read-only tasks use `workspace context` to inspect
+  identity and report pending synchronization. Resume and compaction query context
+  and reconcile the existing task; they do not start a new task or switch the
+  primary checkout. A new task in an existing chat runs `workspace start` again.
+  Delegated slices inherit the owning task's synchronized baseline; the lead
+  supplies its startup receipt before workers inspect their assigned checkouts.
 - Read the selected adapter README reported by context before starting work,
   including its entrypoints and links to repository-owned rules. For delivery,
   waiting and handoff decisions, apply current user instructions first, then the

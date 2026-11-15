@@ -7,7 +7,7 @@ entrypoint; members never call back into this harness.
 
 | Boundary | Authority | Feedback |
 | --- | --- | --- |
-| Workspace identity and command routing | `scripts/workspace.py`, `scripts/harness.py` | context and read-only doctor |
+| Workspace identity, task startup and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/harness.py` | synchronized start receipt, context and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
 | Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |
 | Composition and operational mappings | independent adapter `workspace.toml` | manifest validation |

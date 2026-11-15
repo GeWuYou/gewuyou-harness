@@ -10,7 +10,7 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 
 ## Pool Model
 
-- The primary checkout is a stable reference and is never switched, reset, or released by this manager. Task worktrees own implementation, acceptance and independent PRs; use a temporary integration worktree for combined changes.
+- New tasks first run `harness.py workspace start` under the [task lifecycle](../../../docs/task-lifecycle.md#target-and-runtime), including its explicit harness mode for self-maintenance. That command owns synchronized primary analysis. This pool manager allocates and recycles task worktrees. Task worktrees own implementation, acceptance and independent PRs; use a temporary integration worktree for combined changes.
 - `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
 - Pool growth defaults to eight slots. Existing excess slots remain reusable. Remote audit and delivered-task recovery are explicit maintenance commands; acquire never triggers them. Capacity is local policy, not a product branch.
