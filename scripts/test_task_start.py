@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import harness
 from platform_support import file_lock
+import task_start
 from task_start import StartBlocked, synchronize
 from task_state import command_guard
 import workspace
@@ -76,6 +77,33 @@ class TaskStartTests(unittest.TestCase):
         report = synchronize(self.primary)
         self.assertEqual(report['status'], 'synchronized')
         self.assertEqual(report['before']['head'], self.original)
+        self.assertEqual(report['after']['head'], self.original)
+
+    def test_primary_worktree_path_is_compared_by_identity(self):
+        read_git = task_start.git
+        spellings = [self.primary.as_posix(),
+                     self.primary.parent.as_posix() + '/./' + self.primary.name + '/']
+        if os.name == 'nt':
+            spellings.append(self.primary.as_posix().swapcase())
+
+        for spelling in spellings:
+            with self.subTest(spelling=spelling):
+                def worktree_output(root, *args, **kwargs):
+                    if args[:2] == ('worktree', 'list'):
+                        self.assertEqual(args, ('worktree', 'list', '--porcelain', '-z'))
+                        return f'worktree {spelling}\0HEAD {self.original}\0branch refs/heads/main\0\0'
+                    return read_git(root, *args, **kwargs)
+
+                with patch('task_start.git', side_effect=worktree_output):
+                    report = synchronize(self.primary)
+                self.assertEqual(report['status'], 'synchronized')
+                self.assertEqual(report['after']['head'], self.original)
+
+    def test_primary_path_with_spaces_and_unicode_is_verified(self):
+        primary = self.root / 'primary 空格'
+        self.git(self.root, 'clone', str(self.origin), str(primary))
+        report = synchronize(primary)
+        self.assertEqual(report['status'], 'synchronized')
         self.assertEqual(report['after']['head'], self.original)
 
     def test_behind_primary_fast_forwards(self):
@@ -167,9 +195,12 @@ class TaskStartTests(unittest.TestCase):
         self.git(self.primary, 'switch', '-c', 'feature/local')
         worker = self.root / 'worker'
         self.git(self.primary, 'worktree', 'add', str(worker), 'main')
-        with self.assertRaises(StartBlocked):
+        with self.assertRaisesRegex(StartBlocked, 'checked out in another worktree'):
             synchronize(self.primary)
         self.assertEqual(self.git(self.primary, 'branch', '--show-current'), 'feature/local')
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), self.original)
+        self.assertEqual(self.git(worker, 'branch', '--show-current'), 'main')
+        self.assertEqual(self.git(worker, 'rev-parse', 'HEAD'), self.original)
 
     def test_ignored_file_is_preserved_during_fast_forward(self):
         expected = self.advance()
