@@ -121,7 +121,8 @@ For every message that adds or changes requirements:
   reviewed contracts of dependencies. Role rules come from
   [worker brief](references/worker-brief.md), supplied through the
   [client's role mapping](../../../docs/agent-adapters.md#action-mapping).
-  Record `worker.agent_id`.
+  Record `worker.agent_id`. Supply the identity required for worker self-sampling
+  by that mapping in the dispatch or first follow-up.
 - Never give one scope to two workers or split a failed task among others.
 
 ## While workers run
@@ -144,13 +145,18 @@ transfer to a fresh worker. Stable progress, near completion and substantial tac
 dependencies favor continuity. A completed exploration stage, accumulated noise
 or repeated unproductive approaches favor a fresh context.
 
-Use available client observations through the
-[client mapping](../../../docs/agent-adapters.md#action-mapping). Verify the worker's
-identity and record each observation's source, timestamp and uncertainty. Read any
-reported model window and interpret recent request usage, cumulative usage, task
-totals and context estimates according to the source's documented semantics.
-Treat missing or invalidated estimates as unknown
-and account for sample age alongside current progress and native worker status.
+Usage collection belongs to the worker or its runtime. Consume the latest `usage`
+field from worker stage, blocked, final and checkpoint reports, together with
+runtime-delivered observations. Workers follow the
+[reporting contract](references/worker-brief.md#usage-reports) and
+[client mapping](../../../docs/agent-adapters.md#action-mapping).
+Verify worker identity, source, observation time and uncertainty. Read any reported
+model window and interpret recent request usage, cumulative usage, task totals
+and context estimates according to the source's documented semantics. Treat
+missing or invalidated estimates as unknown and account for sample age alongside
+current progress and native worker status. Route missing, stale or mismatched
+observations to the worker's next report while continuing coordination from the
+available evidence.
 The supervisor chooses any task-specific soft reference value. The default has
 no numeric rotation threshold, timer or usage-triggered interruption. Unknown or
 old observations leave progress and task evidence available for that decision.
