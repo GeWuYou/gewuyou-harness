@@ -23,20 +23,40 @@ parameter or defer to its owning repository.
   Python 3 (for example the Windows Store placeholder), use the interpreter that
   `workspace doctor` reports as `HARNESS_PYTHON`; helpers handle locks and UTF-8
   through `scripts/platform_support.py` on every platform.
+- At the first authorized action in each new root chat, run
+  `python3 scripts/harness.py session start --client <client> --session <native-chat-id>`.
+  Use the client's actual conversation identity (Codex exposes `CODEX_THREAD_ID`
+  or `CODEX_SESSION_ID`; Claude supplies `session_id`). The command updates a
+  clean harness primary on its default branch when a fast-forward is available,
+  then records the result under the canonical harness `.local/`. Reuse that
+  receipt for follow-ups, new tasks in the same chat, resume and compaction.
+  Operational failures preserve local work and report the current SHA while
+  work continues with available local capabilities. Retry synchronization with
+  `--retry` only when explicitly requested.
+- After a harness update, read its current `AGENTS.md` and the canonical
+  `SKILL.md` files already loaded for the task. The receipt records check-time
+  evidence; inspect the actual current checkout when another chat may have
+  updated it. When the native chat id is missing, inspect available client
+  context and report that per-chat startup remains unestablished while continuing
+  locally.
+  Plan-only and explicitly read-only tasks query context and report pending
+  refresh. Delegated agents inherit the owning chat's receipt.
 - At each new product task, resolve the intended workspace/member and run
   `python3 scripts/harness.py workspace start [workspace] --member <member>`
   before substantive analysis. Explicit user targets take precedence. The command
   synchronizes the canonical primary checkout to the adapter's
   `workspace.default_base_branch`, defaulting to `main`, then reports its exact
   fetched SHA and current instructions. Read those synchronized sources.
-  For harness self-maintenance use `workspace start --harness --repo-dir <checkout>`.
-  Dirty primary checkouts, unfinished Git operations, ahead/diverged local base
-  branches and synchronization failures block the start and require a concrete
-  report. Preserve local work and branches.
+  Harness self-maintenance uses the chat's harness refresh receipt.
+  `workspace start --harness --repo-dir <checkout>` remains available for an
+  explicitly requested fresh synchronization or manual recovery.
+  Dirty product primary checkouts, unfinished Git operations, ahead/diverged
+  local base branches and product synchronization failures block product startup
+  and require a concrete report. Preserve local work and branches.
 - Plan-only or explicitly read-only tasks use `workspace context` to inspect
   identity and report pending synchronization. Resume and compaction query context
   and reconcile the existing task; they do not start a new task or switch the
-  primary checkout. A new task in an existing chat runs `workspace start` again.
+  primary checkout. A new product task in an existing chat runs `workspace start` again.
   Delegated slices inherit the owning task's synchronized baseline; the lead
   supplies its startup receipt before workers inspect their assigned checkouts.
 - Read the selected adapter README reported by context before starting work,
@@ -107,8 +127,17 @@ PRs and preserve their ownership. The lead plans, dispatches workers to isolated
 task worktrees, reviews, delivers and reports, and only it writes the board.
 
 Agree on interfaces, target members, exclusive write scopes, dependencies, and
-acceptance checks before dispatching. Workers do not stage or commit in a shared
-checkout; the parent agent integrates and verifies cross-boundary behavior.
+acceptance checks before dispatching. In manager mode, assign every new source
+change to a worker, including tests, generated files, lockfiles, integration
+adaptation, conflict resolution and CI repairs. The lead reads critical code,
+sets contracts, delegates, reviews and verifies cross-boundary behavior. It owns
+conflict-free Git integration, publication and resource lifecycle. Assign
+integration edits to the original worker or one integration worker after
+reconciling scopes, dependencies and the previous writer.
+Workers stage and commit only in their assigned isolated checkout.
+Retain changes made by the lead before entering manager mode with their actual
+ownership and have an independent reviewer check them before acceptance.
+Subsequent edits belong to workers.
 
 For queued delivery, resume the original responsible conversation first. Only
 when it cannot be found or recovered, and the user has authorized responsibility

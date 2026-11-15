@@ -23,13 +23,12 @@ Invalid explicit selections fail; there is no fallback to a different checkout.
 Set GEWUYOU_TARGETS_FILE to use a session-specific mapping for worktrees instead
 of changing the shared default while another session is active.
 
-Start a new task after selecting its workspace and member. This synchronizes the
+Start a new product task after selecting its workspace and member. This synchronizes the
 canonical primary checkout before analysis. An adapter's
 `workspace.default_base_branch` takes precedence over the `main` default.
 
 ```bash
 python3 scripts/harness.py workspace start <workspace> --member <member>
-python3 scripts/harness.py workspace start --harness --repo-dir <harness-checkout>
 ```
 
 The result includes the primary path, previous branch/HEAD, fetched remote SHA
@@ -83,7 +82,26 @@ not running services or passing checks.
 Start the agent from this harness when personal workflow skills are needed. Codex
 reads `AGENTS.md` and `.agents/skills` directly; Claude Code uses `CLAUDE.md` and
 the generated `.claude/skills` pointers, and `python3 scripts/agent_adapters.py
-setup --vendor claude` adds its session hook. See [agent adapters](docs/agent-adapters.md). At each new product task, run
+setup --vendor claude` adds its session hook. See [agent adapters](docs/agent-adapters.md).
+
+At the first authorized action in a new chat, run the shared harness refresh:
+
+```bash
+python3 scripts/harness.py session start --client <client> --session <native-chat-id>
+```
+
+The actual client/chat identity keys a durable receipt under the canonical harness
+`.local/`. Follow-ups, additional tasks in that chat, resume and compaction reuse
+the recorded attempt. A clean harness primary on its default branch fast-forwards
+when possible. Unsafe local state or network failure reports the current SHA and
+reason while work continues locally. An explicit `--retry` requests another attempt.
+Read the current harness `AGENTS.md` and loaded canonical skills after an update.
+The receipt describes the check time; commands inspect the actual current source.
+Harness self-maintenance uses this receipt. Explicit fresh synchronization and
+manual recovery can use `workspace start --harness --repo-dir <harness-checkout>`.
+Planning/read-only requests use context queries and preserve pending refresh.
+
+At each new product task, run
 `python3 scripts/harness.py workspace start` before analysis. The local default removes
 the need to repeat a path in each prompt. Override the workspace/member or set `GEWUYOU_WORKSPACE` and
 `GEWUYOU_MEMBER` for the session. Before editing, the agent must read the
