@@ -11,7 +11,9 @@ their implementation rules and remain usable without this project.
 
 ## Select a workspace
 
-Create a local, ignored `.local/targets.toml` from
+Prepare an adapter using the [storage and maintenance guide](ADAPTERS.md#storage-and-maintenance).
+The recommended location is the primary checkout's ignored
+`.harness-adapter/<workspace>/`. Then create a local, ignored `.local/targets.toml` from
 [`targets.toml.example`](targets.toml.example). It maps workspace and member
 names to the adapter and checkout paths on this machine. Relative paths resolve
 from the configuration file's directory, not the terminal cwd. Absolute machine
@@ -20,8 +22,10 @@ paths never belong in tracked files.
 Workspace selection: explicit argument > GEWUYOU_WORKSPACE > default_workspace.
 Member selection: explicit argument > GEWUYOU_MEMBER > configured default.
 Invalid explicit selections fail; there is no fallback to a different checkout.
-Set GEWUYOU_TARGETS_FILE to use a session-specific mapping for worktrees instead
-of changing the shared default while another session is active.
+For a harness worktree, set GEWUYOU_TARGETS_FILE to the absolute path of the
+primary checkout's `.local/targets.toml` to share its adapter collection. Relative
+adapter paths still resolve from that file's directory. A session-specific targets
+file can select different bindings while other sessions keep the shared default.
 
 Start a new product task after selecting its workspace and member. This synchronizes the
 canonical primary checkout before analysis. An adapter's
@@ -177,8 +181,10 @@ or claim an unmeasured speedup. Include preparation rework in the comparison.
 
 See [schema 1](ADAPTERS.md) and the
 [example adapter](adapters/gewuyou-example-adapter/README.md).
-New adapters are independent repositories; copying the example does not create
-a remote, install a skill, or grant publication rights. No submodules are required.
+Adapters may use one private collection repository, independent repositories or
+local directories. Choose a maintenance mode in the [adapter storage guide](ADAPTERS.md#storage-and-maintenance).
+Harness session refresh updates the harness core. Adapter synchronization and
+backup follow the selected maintenance mode.
 
 The old product-specific environment inventory was retired. Use each repository's
 own setup and diagnostics. Discover shared-asset indexes through the member's

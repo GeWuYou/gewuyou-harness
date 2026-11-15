@@ -1,4 +1,5 @@
 .local/
+/.harness-adapter/
 .worktrees/
 .venv/
 __pycache__/

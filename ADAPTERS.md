@@ -70,13 +70,69 @@ The agent reads relevant member instructions, including nested ones, before edit
 access. If the client cannot access a configured sibling checkout, add that
 workspace through the client's normal mechanism; do not bypass its permissions.
 
+## Storage and maintenance
+
+The recommended local collection is `.harness-adapter/<workspace>/` under the
+canonical primary harness checkout. The harness ignores this collection. Each
+adapter contains its own `workspace.toml` and conventional `README.md`.
+The tracked `adapters/gewuyou-example-adapter/` remains the reusable template.
+
+Choose the version-management mode that fits the user's sharing and backup needs.
+
+| Mode | Git root | Maintenance |
+| --- | --- | --- |
+| Private collection repository | `.harness-adapter/` | Commit and synchronize the adapters together with the user's private remote |
+| Independent adapter repositories | Each `.harness-adapter/<workspace>/` | Commit and synchronize each adapter with its own remote |
+| Local directories | Files maintained locally | Use the user's chosen backup process |
+
+The loader reads the same manifest in all three modes. Existing explicit adapter
+paths outside the collection remain supported. Harness session refresh updates
+the core repository. Adapter synchronization follows the selected mode and its
+own authorization.
+
+From the stable primary harness checkout, create a new adapter directory and
+copy only the two template files. These commands require a new destination.
+
+```bash
+mkdir -p .harness-adapter
+mkdir .harness-adapter/example
+cp adapters/gewuyou-example-adapter/workspace.toml .harness-adapter/example/
+cp adapters/gewuyou-example-adapter/README.md .harness-adapter/example/
+```
+
+Choose one of the following setup operations for the selected mode.
+
+- For a new private collection repository, run `git init .harness-adapter`.
+  Save its adapter directories together with `git -C .harness-adapter add example`
+  and `git -C .harness-adapter commit -m "Add example adapter"`.
+- For a new independent repository, run `git init .harness-adapter/example`.
+  Save it with `git -C .harness-adapter/example add workspace.toml README.md`
+  and `git -C .harness-adapter/example commit -m "Add workspace adapter"`.
+- For local directories, edit the copied files and use the user's backup process.
+
+For either Git mode, an existing repository can be cloned into the corresponding
+Git root with `git clone <user-selected-remote> <new-git-root>` before adding or
+editing adapters. Use the remote and branch selected by the user for later
+synchronization. Keep credentials in the Git credential mechanism or environment.
+
+Bind each workspace explicitly in the ignored primary `.local/targets.toml`.
+
+```toml
+[workspaces.example]
+adapter = "../.harness-adapter/example"
+```
+
+Paths resolve relative to that targets file. For harness worktrees, set
+`GEWUYOU_TARGETS_FILE` to the absolute path of the primary checkout's targets
+file. Run harness commands from the stable checkout and pass task checkouts
+explicitly. This shares the collection through the existing mapping mechanism.
+
 ## Example and validation
 
-Copy `adapters/gewuyou-example-adapter` to a separate directory, initialize its
-own repository, and edit its manifest to point at existing repository entrypoints.
-Put machine bindings in `.local/targets.toml`; run `validate` without product
-checkouts, then `workspace doctor` with local checkouts, and finally a focused
-declared check. The template contains no product-specific files.
+Edit the copied manifest to map existing repository entrypoints, and put machine
+bindings in `.local/targets.toml`. Run `validate` without product checkouts, then
+`workspace doctor` with local checkouts, and finally a focused declared check.
+The template contains no product-specific files.
 
 Validation rejects adapter skill catalogs and instruction files. This catches
 structural mistakes, not arbitrary prose semantics; review still ensures README
