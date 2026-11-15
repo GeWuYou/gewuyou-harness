@@ -1,6 +1,6 @@
 interface:
   display_name: "Gewuyou · 会话主管"
-  short_description: "多项需求需要协调时由主管拆分委派、审查验收和交付，新增实现与集成修复交给子代理"
+  short_description: "多项需求需要协调时拆分委派，结合进展与上下文安排子代理延续或交接，主管审查验收并交付"
   default_prompt: "使用 $gewuyou-team-lead 以主管模式接手本会话方向，建立台账、明确验收并把实现派发给子代理，审查交付后汇报之前与现在。"
 
 policy:

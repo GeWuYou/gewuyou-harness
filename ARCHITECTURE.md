@@ -78,6 +78,12 @@ Each board fixes one product workspace. Its lead passes that workspace explicitl
 and the session-start context follows it, so one harness serves several products
 concurrently without changing the local default.
 
+[`scripts/agent_context.py`](scripts/agent_context.py) reads a Codex worker's local
+rollout usage by native parent identity and canonical agent path. Observations
+include source, sample age and an approximate prior-request context size. The
+team-lead skill owns continuity decisions and safe checkpoint transfer between
+exclusive writers; the existing board `worker` object retains handoff history.
+
 ## Maintenance map
 
 - [Task lifecycle](docs/task-lifecycle.md): autonomous acceptance, delivery and resource release.
