@@ -79,8 +79,8 @@ existing board and task identity using context queries, under the root task limi
    pass `--workspace <product>` to every harness command (context, run, member
    helpers) and never rely on the local default, so several lead sessions can
    serve different products from one harness at the same time.
-2. `bind <board> --vendor <client> --session <id>` with the id from session-start
-   context (Claude Code hook) or the client's conversation id. Use `--takeover`
+2. `bind <board> --vendor <client> --session <id>` with the client's native
+   conversation id from session-start context. Use `--takeover`
    only after confirming the previous lead session is gone.
 3. After resume, `/clear` or compaction, run `show <board>` before acting and
    reconcile running workers, worktrees and PRs against it.
@@ -119,8 +119,10 @@ For every message that adds or changes requirements:
   task to `running` and start one background worker. Its prompt contains only the
   task: objective, checkout, owned and forbidden scope, acceptance, validation and
   reviewed contracts of dependencies. Role rules come from
-  [worker brief](references/worker-brief.md): Claude Code uses agent
-  `gewuyou-worker`; other clients include that brief. Record `worker.agent_id`.
+  [worker brief](references/worker-brief.md), supplied through the
+  [client's role mapping](../../../docs/agent-adapters.md#action-mapping).
+  Record `worker.agent_id`. Supply the identity required for worker self-sampling
+  by that mapping in the dispatch or first follow-up.
 - Never give one scope to two workers or split a failed task among others.
 
 ## While workers run
@@ -143,14 +145,21 @@ transfer to a fresh worker. Stable progress, near completion and substantial tac
 dependencies favor continuity. A completed exploration stage, accumulated noise
 or repeated unproductive approaches favor a fresh context.
 
-Use available client usage observations with their source, timestamp and uncertainty.
-For Codex, query `python3 scripts/agent_context.py --parent-thread <native-parent-id>
---agent-path <canonical-worker-path>` from the harness. See
-[client mapping](../../../docs/agent-adapters.md#worker-context-observations).
-Read the reported model window and distinguish recent request usage from cumulative
-usage. The supervisor chooses any task-specific soft reference value. The default
-has no numeric rotation threshold, timer or usage-triggered interruption. Unknown
-or old observations leave progress and task evidence available for that decision.
+Usage collection belongs to the worker or its runtime. Consume the latest `usage`
+field from worker stage, blocked, final and checkpoint reports, together with
+runtime-delivered observations. Workers follow the
+[reporting contract](references/worker-brief.md#usage-reports) and
+[client mapping](../../../docs/agent-adapters.md#action-mapping).
+Verify worker identity, source, observation time and uncertainty. Read any reported
+model window and interpret recent request usage, cumulative usage, task totals
+and context estimates according to the source's documented semantics. Treat
+missing or invalidated estimates as unknown and account for sample age alongside
+current progress and native worker status. Route missing, stale or mismatched
+observations to the worker's next report while continuing coordination from the
+available evidence.
+The supervisor chooses any task-specific soft reference value. The default has
+no numeric rotation threshold, timer or usage-triggered interruption. Unknown or
+old observations leave progress and task evidence available for that decision.
 Record a brief reason with the task's `next_action` or `delivery_note` when changing
 the continuation strategy.
 
@@ -166,8 +175,9 @@ budget, delivery owner and applicable publication policy govern the successor.
 - A worker report is a claim. Move the task to `review`, then verify:
   changed paths stay inside `owned_scope` (reject the rest), focused validation
   and the acceptance `how` actually pass. Use a read-only reviewer for large diffs
-  ([reviewer brief](references/reviewer-brief.md); Claude Code agent
-  `gewuyou-reviewer`). Self-review is not evidence.
+  ([reviewer brief](references/reviewer-brief.md), supplied through the
+  [client's role mapping](../../../docs/agent-adapters.md#action-mapping)).
+  Self-review is not evidence.
 - Correction ladder within `policy.correction_budget` (2): first `correcting` goes
   back to the same worker with concrete findings; the second goes to one fresh
   worker with the diff, findings and failing evidence; then `blocked` plus a

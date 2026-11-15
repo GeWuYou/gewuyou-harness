@@ -16,6 +16,8 @@ links to authoritative files and saved evidence.
 - Commits, staged/unstaged/untracked changes and the intent of unfinished edits.
 - Key implementation decisions, attempted approaches and their observed outcomes.
 - Validation commands, results, applicable input SHA and remaining verification.
+- The worker's `usage` field under the [reporting contract](worker-brief.md#usage-reports),
+  retaining its identity, source, observation time, metric semantics and uncertainty.
 - Running commands, process/session handles, output locations and whether they can
   write. Identify any child processes or remote work that can outlive the worker.
 - Exact next step and any dependency the successor must inspect first.
@@ -41,12 +43,14 @@ from the actual checkout, command handles and saved evidence.
    existing blocked/recovery transitions. Resume the original worker when useful,
    or retry successor creation when capacity becomes available. A failed spawn
    preserves the predecessor record and pending handoff.
-4. Start one successor with the same task scope and checkout. On Codex use
-   `fork_turns="none"`, an unused task name and a message containing the checkpoint,
-   worker brief, startup identity, constraints, acceptance and next step. Keep the
-   current model/reasoning defaults unless existing instructions select another.
-   Ask it to inspect the checkpoint and checkout first and wait for the lead's
-   ownership acknowledgement before writing.
+4. Start one successor in a fresh context with the same task scope and checkout,
+   using the [client's transfer mapping](../../../../docs/agent-adapters.md#action-mapping).
+   Supply the checkpoint, worker brief, startup identity, constraints, acceptance
+   and next step. Keep the current model/reasoning defaults unless existing
+   instructions select another. Ask it to inspect the checkpoint and checkout
+   first and wait for the lead's ownership acknowledgement before writing.
+   Preserve predecessor usage with the predecessor identity; the successor
+   reports its own usage at its next reporting milestone.
 5. Update the board atomically using its existing `update` command. Set
    `worker.agent_id` to the actual successor, retain available native thread ID and
    canonical agent path, and append the former worker plus its handoff to
