@@ -130,6 +130,9 @@ class SetupTests(AdapterFixture):
         commands = [hook['command'] for entry in data['hooks']['SessionStart'] for hook in entry['hooks']]
         self.assertEqual(commands[0], 'mine')
         self.assertEqual(sum('agent_adapters.py' in c and 'hook session-start' in c for c in commands), 1)
+        managed = data['hooks']['SessionStart'][-1]
+        self.assertIn('fork', managed['matcher'].split('|'))
+        self.assertEqual(managed['hooks'][0]['timeout'], 90)
         self.assertRegex(data['statusLine']['command'], r'board\.py"? statusline$')
 
     def test_commands_parse_in_bash_powershell_and_cmd(self):
@@ -173,27 +176,100 @@ class SetupTests(AdapterFixture):
 
 
 class HookTests(unittest.TestCase):
-    def test_resume_hook_only_queries_context(self):
+    def setUp(self):
+        self.refresh = self.enterContext(patch('session_start.start', return_value={
+            'schema': 1, 'status': 'synchronized', 'updated': False, 'reused': True,
+            'client': 'claude', 'session': 'fixture', 'after': {'head': 'abc123'},
+        }))
+
+    def test_resume_hook_reuses_refresh_before_querying_context(self):
         completed = subprocess.CompletedProcess([], 0, '{}', '')
         with patch.object(agent_adapters, 'python3_usable', return_value=True), \
                 patch('board.bound', return_value=None), \
                 patch.object(agent_adapters.subprocess, 'run', return_value=completed) as run:
             text = agent_adapters.session_context({'session_id': 'resume-test', 'source': 'resume'})
+        self.refresh.assert_called_once_with(agent_adapters.ROOT, 'claude', 'resume-test')
         self.assertEqual(run.call_count, 1)
         self.assertEqual(run.call_args.args[0][-3:], ['workspace', 'context', '--compact'])
+        self.assertIn('"reused": true', text)
         self.assertIn('workspace start', text)
 
     def test_session_start_hook_returns_bounded_context_json(self):
         result = subprocess.run([sys.executable, str(agent_adapters.ROOT / 'scripts/agent_adapters.py'),
-                                 'hook', 'session-start'], input=json.dumps({'session_id': 's-1', 'source': 'compact'}),
+                                 'hook', 'session-start'], input=json.dumps({'session_id': 's-1', 'source': 'compact',
+                                                        'permission_mode': 'plan'}),
                                 capture_output=True, encoding='utf-8', timeout=120,
                                 env={**os.environ, 'GEWUYOU_TARGETS_FILE': str(Path(tempfile.gettempdir()) / 'absent.toml')})
         self.assertEqual(result.returncode, 0, result.stderr)
         output = json.loads(result.stdout)['hookSpecificOutput']
         self.assertEqual(output['hookEventName'], 'SessionStart')
+        self.assertIs(output['reloadSkills'], True)
         self.assertIn('session_id: s-1 (source: compact)', output['additionalContext'])
         self.assertIn('workspace context unavailable', output['additionalContext'])
         self.assertLess(len(output['additionalContext']), 8000)
+
+    def test_refresh_precedes_fresh_context_process(self):
+        order = []
+        root = Path('/fixture/harness')
+        self.refresh.side_effect = lambda *args: order.append('refresh') or {
+            'status': 'synchronized', 'updated': True, 'reused': False,
+            'instructions': '/fixture/harness/AGENTS.md',
+            'before': {'head': 'old-sha'}, 'after': {'head': 'new-sha'},
+        }
+        def query(*args, **kwargs):
+            order.append('context')
+            self.assertEqual(args[0][len(agent_adapters.PYTHON)], str(root / 'scripts/harness.py'))
+            return subprocess.CompletedProcess([], 0, '{}', '')
+        with patch.object(agent_adapters, 'python3_usable', return_value=True), \
+                patch('board.bound', return_value=None), \
+                patch.object(agent_adapters.subprocess, 'run', side_effect=query):
+            text = agent_adapters.session_context({'session_id': 'new-chat', 'source': 'startup'}, root)
+        self.assertEqual(order, ['refresh', 'context'])
+        self.refresh.assert_called_once_with(root, 'claude', 'new-chat')
+        for value in ('old-sha', 'new-sha', '/fixture/harness/AGENTS.md', 'SKILL.md'):
+            self.assertIn(value, text)
+
+    def test_refresh_failure_keeps_product_context_available(self):
+        self.refresh.side_effect = OSError('fixture network unavailable')
+        completed = subprocess.CompletedProcess([], 0, '{"workspace":"fixture"}', '')
+        with patch.object(agent_adapters, 'python3_usable', return_value=True), \
+                patch('board.bound', return_value=None), \
+                patch.object(agent_adapters.subprocess, 'run', return_value=completed):
+            text = agent_adapters.session_context({'session_id': 'failed-chat', 'source': 'startup'})
+        self.assertIn('fixture network unavailable', text)
+        self.assertIn('continue with the local version', text)
+        self.assertIn('"workspace":"fixture"', text)
+
+    def test_skipped_attempt_and_its_reason_remain_visible(self):
+        self.refresh.return_value = {'status': 'skipped', 'reused': True, 'updated': False,
+                                     'reason': 'primary has local changes', 'after': {'head': 'local-sha'}}
+        text = agent_adapters.refresh_context({'session_id': 'dirty-chat'}, agent_adapters.ROOT)
+        for value in ('skipped', 'primary has local changes', 'local-sha', '"reused": true'):
+            self.assertIn(value, text)
+
+    def test_missing_identity_does_not_create_shared_unknown_receipt(self):
+        for session in (None, '', '  ', 123):
+            with self.subTest(session=session):
+                text = agent_adapters.refresh_context({'session_id': session}, agent_adapters.ROOT)
+                self.assertIn('identity is unestablished', text)
+        self.refresh.assert_not_called()
+
+    def test_plan_and_delegated_contexts_inherit_or_defer_refresh(self):
+        for payload in (
+                {'permission_mode': 'plan'},
+                {'agent_id': 'child-1'},
+                {'agent_type': 'gewuyou-worker'},
+                {'agent_type': 'gewuyou-reviewer'},
+                {'agent_type': 'plugin:gewuyou-worker'}):
+            with self.subTest(payload=payload):
+                text = agent_adapters.refresh_context({'session_id': 's-1', **payload}, agent_adapters.ROOT)
+                self.assertTrue('deferred' in text or 'inherited' in text)
+        self.refresh.assert_not_called()
+
+    def test_custom_root_agent_keeps_chat_refresh(self):
+        agent_adapters.refresh_context({'session_id': 's-1', 'agent_type': 'custom-lead'},
+                                       agent_adapters.ROOT)
+        self.refresh.assert_called_once_with(agent_adapters.ROOT, 'claude', 's-1')
 
     def test_bound_manager_board_is_appended_after_compaction(self):
         import board

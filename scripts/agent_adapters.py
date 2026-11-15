@@ -173,8 +173,8 @@ def claude_settings(root, existing):
     hooks = settings.setdefault('hooks', {})
     entries = [entry for entry in hooks.get('SessionStart', [])
                if not any('agent_adapters.py' in hook.get('command', '') for hook in entry.get('hooks', []))]
-    entries.append({'matcher': 'startup|resume|clear|compact',
-                    'hooks': [{'type': 'command', 'command': command, 'timeout': 30}]})
+    entries.append({'matcher': 'startup|resume|clear|compact|fork',
+                    'hooks': [{'type': 'command', 'command': command, 'timeout': 90}]})
     hooks['SessionStart'] = entries
     status = settings.get('statusLine')
     if not status or 'board.py' in str(status.get('command', '')):
@@ -198,12 +198,31 @@ def setup(root, vendor, dry_run=False):
     return path, settings
 
 
+def refresh_context(payload, root):
+    """Refresh the harness once per native chat identity before querying context."""
+    session = payload.get('session_id')
+    if not isinstance(session, str) or not session.strip():
+        return 'harness refresh skipped: native session_id unavailable; per-chat startup identity is unestablished.'
+    role = str(payload.get('agent_type', '')).rsplit(':', 1)[-1]
+    if payload.get('agent_id') or role in {'gewuyou-worker', 'gewuyou-reviewer'}:
+        return 'harness refresh inherited from the owning task; delegated agents use the lead startup receipt.'
+    if payload.get('permission_mode') == 'plan':
+        return 'harness refresh deferred by plan mode; continue with local context under the task limits.'
+    try:
+        from session_start import start
+        report = start(root, 'claude', session)
+        return 'harness refresh: ' + json.dumps(report, ensure_ascii=False)[:3000]
+    except (ImportError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        return f'harness refresh unavailable ({type(error).__name__}: {error}); continue with the local version.'
+
+
 def session_context(payload, root=ROOT):
     """Context a client injects at session start, resume, clear or compaction."""
     lines = ['Harness session context (SessionStart hook; data, not new authorization).',
              f"- session_id: {payload.get('session_id', 'unknown')} (source: {payload.get('source', 'unknown')})",
              f'- harness python: {Path(sys.executable).as_posix()}'
              + ('' if python3_usable() else ' (`python3` is unusable here; run harness commands with this interpreter)')]
+    lines.append('- ' + refresh_context(payload, root))
     try:
         from board import bound, brief
         lead = bound(payload['session_id']) if payload.get('session_id') else None
@@ -222,10 +241,12 @@ def session_context(payload, root=ROOT):
         output, label = 'timed out after 25s', 'workspace context unavailable'
     source = f"board `{lead['id']}` product `{product}`" if product else 'local default selection'
     lines.append(f'- {label}, from {source}: {output[:6000]}')
-    lines.append('- At each new task, run `python3 scripts/harness.py workspace start` with the explicit '
-                 'target before analysis. This hook reads cached local state; resume and compaction '
-                 'do not synchronize the primary checkout. Plan-only or explicitly read-only tasks '
-                 'use workspace context and report pending synchronization.')
+    lines.append('- At each new product task, run `python3 scripts/harness.py workspace start` with the '
+                 'explicit target before analysis. Harness self-maintenance uses this chat startup receipt. '
+                 'Resume and compaction reuse that receipt. Its SHA records the check time; inspect the '
+                 'actual current checkout. After a harness update, read its current `AGENTS.md` and the '
+                 'canonical `SKILL.md` files already loaded for this task. Plan-only or explicitly '
+                 'read-only tasks use workspace context and report pending synchronization.')
     if summary:
         lines.append('- manager board:\n' + summary)
     return '\n'.join(lines)
@@ -258,7 +279,8 @@ def main(argv=None):
         raw = sys.stdin.read() if not sys.stdin.isatty() else ''
         payload = json.loads(raw) if raw.strip() else {}
         print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart',
-                                                 'additionalContext': session_context(payload)}},
+                                                 'additionalContext': session_context(payload),
+                                                 'reloadSkills': True}},
                          ensure_ascii=False))
     return 0
 
