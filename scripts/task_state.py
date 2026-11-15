@@ -37,11 +37,12 @@ def locked(root):
 
 
 @contextmanager
-def command_guard(root, exclusive=False, namespace=None):
+def command_guard(root, exclusive=False, namespace=None, common_dir=None):
     """Prevent recovery from racing a command in the same registered checkout."""
     import hashlib
     identity=hashlib.sha256(str(Path(root).resolve()).encode()).hexdigest()[:24]
-    path=common(root)/((namespace or prefix())+'-checkout-'+identity+'.lock')
+    directory = Path(common_dir) if common_dir is not None else common(root)
+    path=directory/((namespace or prefix())+'-checkout-'+identity+'.lock')
     with ExitStack() as stack:
         try:
             stack.enter_context(file_lock(path, shared=not exclusive, blocking=False))
