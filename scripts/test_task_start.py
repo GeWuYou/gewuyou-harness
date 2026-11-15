@@ -213,7 +213,7 @@ class TaskStartTests(unittest.TestCase):
             synchronize(self.primary)
         self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), self.original)
 
-    def test_failed_fast_forward_reports_completed_branch_switch(self):
+    def test_failed_target_checkout_preserves_original_branch(self):
         self.git(self.primary, 'switch', '-c', 'feature/local')
         self.advance(path='.env', content='upstream file\n')
         ignored = self.primary / '.env'
@@ -221,8 +221,26 @@ class TaskStartTests(unittest.TestCase):
         with self.assertRaises(StartBlocked) as caught:
             synchronize(self.primary)
         self.assertEqual(caught.exception.report['before']['branch'], 'feature/local')
-        self.assertEqual(caught.exception.report['after']['branch'], 'main')
+        self.assertEqual(caught.exception.report['after']['branch'], 'feature/local')
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'main'), self.original)
         self.assertEqual(ignored.read_text(), 'private configuration\n')
+
+    def test_stale_intermediate_tree_does_not_overwrite_ignored_file(self):
+        middle = self.advance(path='.env', content='historical tracked configuration\n')
+        self.git(self.primary, 'fetch', 'origin')
+        self.git(self.primary, 'branch', '-m', 'feature/local')
+        self.git(self.primary, 'branch', 'main', middle)
+        self.git(self.seed, 'rm', '.env')
+        self.git(self.seed, 'commit', '-m', 'stop tracking generated configuration')
+        self.git(self.seed, 'push', 'origin', 'main')
+        expected = self.git(self.seed, 'rev-parse', 'HEAD')
+        ignored = self.primary / '.env'
+        ignored.write_text('private configuration\n')
+        report = synchronize(self.primary)
+        self.assertEqual(report['after']['branch'], 'main')
+        self.assertEqual(report['after']['head'], expected)
+        self.assertEqual(ignored.read_text(), 'private configuration\n')
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'feature/local'), self.original)
 
     def test_missing_remote_branch_is_blocked(self):
         with self.assertRaises(StartBlocked) as caught:
