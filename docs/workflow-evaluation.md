@@ -112,6 +112,9 @@ Task-start regression coverage exercises a current and stale primary, retained
 task branches, a missing local base, task-worktree mappings, adapter base priority,
 explicit self-maintenance, dirty/ahead/diverged/occupied/in-progress rejection,
 ignored-file preservation and collisions, remote failure and concurrent starts.
+Include an old local base that tracked a now-ignored generated file while the
+current and fetched trees ignore it. Startup must directly reach the fetched
+tree, retain the file and preserve the former branch.
 Context and resume-hook coverage verifies query-only behavior. Review a new task
 and a resumed task separately when observing client behavior. Helper tests do not
 establish that an agent invokes startup at every new user task.
