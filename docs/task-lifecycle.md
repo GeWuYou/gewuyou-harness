@@ -12,6 +12,23 @@ monitoring, role handoffs and completion ownership.
 
 ## Target and runtime
 
+Each new task starts with `harness.py workspace start <workspace> --member <member>`.
+The adapter's `workspace.default_base_branch` selects the origin branch, defaulting
+to `main`. Canonical Git metadata identifies the primary checkout even when the
+member mapping or `--checkout` selects a task worktree. The start command locks
+that repository, fetches the target and switches/fast-forwards the clean primary
+checkout. Its receipt records before/after state and the exact fetched SHA.
+Read repository instructions and analyze source at that synchronized baseline.
+
+Staged, unstaged or untracked changes, unfinished Git operations, detached primary
+HEAD, an ahead/diverged local target, another worktree holding the target, ignored
+file collisions and Git/network failures block the start with observed state.
+Existing branches and task worktree contents are retained. A partially completed
+switch is reported and can be retried after its blocker is resolved.
+Plan-only and explicitly read-only tasks query context and report pending startup
+synchronization. Resume/compaction reconcile their current task using context;
+each new task in an existing chat runs start again.
+
 Task worktree lifecycle is shared across agent clients. Keep the session at a
 stable checkout, acquire through the harness workflow and selected member's
 entrypoint, then pass task checkouts explicitly. After implementation and
@@ -19,7 +36,7 @@ acceptance, publication and verified integration, run closeout, release and
 end-check. Harness leases, resource destruction and retained receipts establish
 completion. Client attachments and worktree UI are optional presentation.
 
-Resolve the workspace once. Use `workspace context --checkout <registered-root>`
+Resolve the workspace at startup. Use `workspace context --checkout <registered-root>`
 and `run --checkout <registered-root>` for task commands and capabilities. This
 checks the selected repository identity and Git common directory without changing
 the shared default mapping. A task lease has a unique ID independent of its slot.
@@ -35,12 +52,19 @@ ownership and uncertain cleanup must fail. This contract is not a shell template
 
 ## Harness self-maintenance
 
+Before self-maintenance analysis run
+`harness.py workspace start --harness --repo-dir <registered-harness>`.
+This explicitly synchronizes its canonical primary checkout to `origin/main`
+without loading a product mapping.
+
 Use the worktree manager with explicit `--harness --repo-dir <registered-harness>`
 for status, acquire, closeout, release and end-check. The canonical primary root
 comes from the Git common directory, and its `.worktrees/NN` pool uses namespace
 `harness`, the verified `origin/HEAD` base and eight slots by default. Acquisition
 fetches origin and discovers its remote HEAD when the local symbolic reference is
-missing. Read-only commands leave that configuration unchanged. The primary checkout remains stable.
+missing. Read-only commands leave that configuration unchanged. The task-start
+command owns primary synchronization; pool allocation and recycling retain their
+existing responsibilities.
 
 Self-maintenance clears inherited product context, including runtime capabilities
 and shared links. Provide hosting overrides explicitly to the command; subsequent

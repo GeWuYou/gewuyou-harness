@@ -1,0 +1,269 @@
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import harness
+from platform_support import file_lock
+from task_start import StartBlocked, synchronize
+from task_state import command_guard
+import workspace
+
+
+class TaskStartTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name).resolve()
+        self.origin = self.root / 'origin.git'
+        self.seed = self.root / 'seed'
+        self.primary = self.root / 'primary'
+        self.env = patch.dict(os.environ, {
+            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+            'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
+            'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.com',
+        })
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.git(self.root, 'init', '--bare', '--initial-branch=main', str(self.origin))
+        self.git(self.root, 'init', '--initial-branch=main', str(self.seed))
+        (self.seed / 'AGENTS.md').write_text('fixture rules\n')
+        (self.seed / '.gitignore').write_text('.env\n')
+        self.git(self.seed, 'add', 'AGENTS.md', '.gitignore')
+        self.git(self.seed, 'commit', '-m', 'seed')
+        self.git(self.seed, 'remote', 'add', 'origin', str(self.origin))
+        self.git(self.seed, 'push', 'origin', 'main')
+        self.git(self.root, 'clone', str(self.origin), str(self.primary))
+        self.original = self.git(self.primary, 'rev-parse', 'HEAD')
+
+    def git(self, root, *args):
+        return subprocess.check_output(['git', '-C', str(root), *args], text=True,
+                                       stderr=subprocess.PIPE).strip()
+
+    def advance(self, branch='main', path='remote.txt', content='remote change\n'):
+        (self.seed / path).write_text(content)
+        self.git(self.seed, 'add', '--force', path)
+        self.git(self.seed, 'commit', '-m', 'remote update')
+        self.git(self.seed, 'push', 'origin', f'HEAD:refs/heads/{branch}')
+        return self.git(self.seed, 'rev-parse', 'HEAD')
+
+    def invoke(self, *args):
+        output = io.StringIO()
+        with patch('sys.argv', ['harness.py', 'workspace', *args]), contextlib.redirect_stdout(output):
+            result = harness.main()
+        return result, json.loads(output.getvalue())
+
+    def bind(self, checkout=None, base=None):
+        adapter = self.root / 'adapter'
+        adapter.mkdir()
+        base_line = f'default_base_branch = "{base}"\n' if base else ''
+        (adapter / 'workspace.toml').write_text(
+            '[workspace]\nschema = 1\nid = "fixture"\n' + base_line +
+            '[members.app]\nrole = "application"\nrequired_files = ["AGENTS.md"]\n')
+        (adapter / 'README.md').write_text('fixture entrypoints\n')
+        config = self.root / 'targets.toml'
+        config.write_text('[workspaces.fixture]\nadapter = ' + json.dumps(str(adapter)) +
+                          '\n[workspaces.fixture.members.app]\npath = ' +
+                          json.dumps(str(checkout or self.primary)) + '\n')
+        return patch.dict(os.environ, {'GEWUYOU_TARGETS_FILE': str(config)})
+
+    def test_already_current_primary_is_verified(self):
+        report = synchronize(self.primary)
+        self.assertEqual(report['status'], 'synchronized')
+        self.assertEqual(report['before']['head'], self.original)
+        self.assertEqual(report['after']['head'], self.original)
+
+    def test_behind_primary_fast_forwards(self):
+        expected = self.advance()
+        report = synchronize(self.primary)
+        self.assertEqual(report['remote_head'], expected)
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), expected)
+
+    def test_task_branch_and_unique_commit_are_retained(self):
+        self.git(self.primary, 'switch', '-c', 'feature/local')
+        (self.primary / 'local.txt').write_text('local work\n')
+        self.git(self.primary, 'add', 'local.txt')
+        self.git(self.primary, 'commit', '-m', 'local task')
+        task_head = self.git(self.primary, 'rev-parse', 'HEAD')
+        expected = self.advance()
+        report = synchronize(self.primary)
+        self.assertEqual(report['before']['branch'], 'feature/local')
+        self.assertEqual(report['after']['head'], expected)
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'feature/local'), task_head)
+
+    def test_missing_local_target_is_created(self):
+        self.git(self.primary, 'branch', '-m', 'feature/local')
+        expected = self.advance()
+        report = synchronize(self.primary)
+        self.assertEqual(report['after']['branch'], 'main')
+        self.assertEqual(report['after']['head'], expected)
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'feature/local'), self.original)
+
+    def test_worker_binding_synchronizes_only_the_primary(self):
+        worker = self.root / 'worker'
+        self.git(self.primary, 'worktree', 'add', '-b', 'feature/task', str(worker))
+        expected = self.advance()
+        with self.bind(worker):
+            result, report = self.invoke('start', 'fixture', '--member', 'app')
+        self.assertEqual(result, 0)
+        self.assertEqual(report['selected_checkout'], str(worker))
+        self.assertEqual(report['primary_checkout'], str(self.primary))
+        self.assertEqual(report['context']['members'][0]['checkout'], str(self.primary))
+        self.assertEqual(report['context']['members'][0]['head'],
+                         self.git(self.primary, 'rev-parse', '--short', expected))
+        self.assertEqual(self.git(worker, 'rev-parse', 'HEAD'), self.original)
+        self.assertEqual(self.git(worker, 'branch', '--show-current'), 'feature/task')
+
+    def test_adapter_base_overrides_main(self):
+        expected = self.advance(branch='integration')
+        with self.bind(base='integration'):
+            result, report = self.invoke('start', 'fixture')
+        self.assertEqual(result, 0)
+        self.assertEqual(report['target_branch'], 'integration')
+        self.assertEqual(report['after']['head'], expected)
+
+    def test_explicit_harness_start_needs_no_product_mapping(self):
+        expected = self.advance()
+        with patch.object(workspace, 'ROOT', self.primary):
+            result, report = self.invoke('start', '--harness', '--repo-dir', str(self.primary))
+        self.assertEqual(result, 0)
+        self.assertEqual(report['after']['head'], expected)
+        self.assertEqual(report['instructions'], str(self.primary / 'AGENTS.md'))
+
+    def test_dirty_primary_is_blocked_without_switching(self):
+        for kind in ('staged', 'unstaged', 'untracked'):
+            with self.subTest(kind=kind):
+                path = self.primary / ('new.txt' if kind == 'untracked' else 'AGENTS.md')
+                path.write_text('local changes\n')
+                if kind == 'staged':
+                    self.git(self.primary, 'add', path.name)
+                with self.assertRaisesRegex(StartBlocked, 'changes'):
+                    synchronize(self.primary)
+                self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), self.original)
+                self.assertEqual(path.read_text(), 'local changes\n')
+                self.git(self.primary, 'reset', '--hard', 'HEAD')
+                if kind == 'untracked':
+                    path.unlink()
+
+    def test_ahead_and_diverged_target_are_blocked(self):
+        (self.primary / 'local.txt').write_text('local commit\n')
+        self.git(self.primary, 'add', 'local.txt')
+        self.git(self.primary, 'commit', '-m', 'local main work')
+        local_head = self.git(self.primary, 'rev-parse', 'HEAD')
+        for diverged in (False, True):
+            with self.subTest(diverged=diverged):
+                if diverged:
+                    self.advance()
+                with self.assertRaisesRegex(StartBlocked, 'ahead of or diverged'):
+                    synchronize(self.primary)
+                self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), local_head)
+
+    def test_target_held_by_another_worktree_is_blocked(self):
+        self.git(self.primary, 'switch', '-c', 'feature/local')
+        worker = self.root / 'worker'
+        self.git(self.primary, 'worktree', 'add', str(worker), 'main')
+        with self.assertRaises(StartBlocked):
+            synchronize(self.primary)
+        self.assertEqual(self.git(self.primary, 'branch', '--show-current'), 'feature/local')
+
+    def test_ignored_file_is_preserved_during_fast_forward(self):
+        expected = self.advance()
+        ignored = self.primary / '.env'
+        ignored.write_text('private configuration\n')
+        report = synchronize(self.primary)
+        self.assertEqual(report['after']['head'], expected)
+        self.assertEqual(ignored.read_text(), 'private configuration\n')
+
+    def test_ignored_file_collision_blocks_fast_forward(self):
+        self.advance(path='.env', content='tracked upstream configuration\n')
+        ignored = self.primary / '.env'
+        ignored.write_text('private configuration\n')
+        with self.assertRaises(StartBlocked):
+            synchronize(self.primary)
+        self.assertEqual(ignored.read_text(), 'private configuration\n')
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), self.original)
+
+    def test_ignored_file_collision_blocks_switch(self):
+        self.git(self.primary, 'switch', '-c', 'feature/local')
+        expected = self.advance(path='.env', content='tracked upstream configuration\n')
+        self.git(self.primary, 'fetch', 'origin')
+        self.git(self.primary, 'branch', '-f', 'main', expected)
+        ignored = self.primary / '.env'
+        ignored.write_text('private configuration\n')
+        with self.assertRaises(StartBlocked):
+            synchronize(self.primary)
+        self.assertEqual(ignored.read_text(), 'private configuration\n')
+        self.assertEqual(self.git(self.primary, 'branch', '--show-current'), 'feature/local')
+
+    def test_incomplete_git_operation_is_blocked(self):
+        marker = self.primary / '.git' / 'CHERRY_PICK_HEAD'
+        marker.write_text(self.original + '\n')
+        with self.assertRaisesRegex(StartBlocked, 'unfinished Git operation'):
+            synchronize(self.primary)
+        self.assertTrue(marker.exists())
+
+    def test_detached_primary_is_blocked(self):
+        self.git(self.primary, 'switch', '--detach')
+        with self.assertRaisesRegex(StartBlocked, 'detached HEAD'):
+            synchronize(self.primary)
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), self.original)
+
+    def test_failed_fast_forward_reports_completed_branch_switch(self):
+        self.git(self.primary, 'switch', '-c', 'feature/local')
+        self.advance(path='.env', content='upstream file\n')
+        ignored = self.primary / '.env'
+        ignored.write_text('private configuration\n')
+        with self.assertRaises(StartBlocked) as caught:
+            synchronize(self.primary)
+        self.assertEqual(caught.exception.report['before']['branch'], 'feature/local')
+        self.assertEqual(caught.exception.report['after']['branch'], 'main')
+        self.assertEqual(ignored.read_text(), 'private configuration\n')
+
+    def test_missing_remote_branch_is_blocked(self):
+        with self.assertRaises(StartBlocked) as caught:
+            synchronize(self.primary, 'missing')
+        self.assertEqual(caught.exception.report['after']['head'], self.original)
+
+    def test_network_failure_reports_preserved_state(self):
+        self.git(self.primary, 'remote', 'set-url', 'origin', str(self.root / 'missing.git'))
+        with self.assertRaises(StartBlocked) as caught:
+            synchronize(self.primary)
+        self.assertEqual(caught.exception.report['after']['head'], self.original)
+        self.assertEqual(caught.exception.report['status'], 'blocked')
+
+    def test_concurrent_start_is_blocked(self):
+        with file_lock(self.primary / '.git' / 'harness-task-start.lock', blocking=False):
+            with self.assertRaises(StartBlocked):
+                synchronize(self.primary)
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'HEAD'), self.original)
+
+    def test_active_primary_command_blocks_start(self):
+        with command_guard(self.primary):
+            with self.assertRaisesRegex(StartBlocked, 'Checkout is in use'):
+                synchronize(self.primary)
+
+    def test_query_context_does_not_fetch_or_switch(self):
+        self.git(self.primary, 'switch', '-c', 'feature/local')
+        self.advance()
+        with self.bind():
+            result, report = self.invoke('context', 'fixture', '--compact')
+        self.assertEqual(result, 0)
+        self.assertEqual(report['members'][0]['branch'], 'feature/local')
+        self.assertEqual(self.git(self.primary, 'rev-parse', 'origin/main'), self.original)
+
+    def test_cli_blocked_start_returns_observed_json(self):
+        (self.primary / 'untracked.txt').write_text('preserve\n')
+        with self.bind():
+            result, report = self.invoke('start', 'fixture')
+        self.assertEqual(result, 2)
+        self.assertEqual(report['status'], 'blocked')
+        self.assertTrue(report['after']['dirty'])
+
+
+if __name__ == '__main__':
+    unittest.main()

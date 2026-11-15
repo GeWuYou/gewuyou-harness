@@ -222,6 +222,10 @@ def session_context(payload, root=ROOT):
         output, label = 'timed out after 25s', 'workspace context unavailable'
     source = f"board `{lead['id']}` product `{product}`" if product else 'local default selection'
     lines.append(f'- {label}, from {source}: {output[:6000]}')
+    lines.append('- At each new task, run `python3 scripts/harness.py workspace start` with the explicit '
+                 'target before analysis. This hook reads cached local state; resume and compaction '
+                 'do not synchronize the primary checkout. Plan-only or explicitly read-only tasks '
+                 'use workspace context and report pending synchronization.')
     if summary:
         lines.append('- manager board:\n' + summary)
     return '\n'.join(lines)
