@@ -37,29 +37,29 @@ command, so adapter drift is caught mechanically instead of by review.
 
 ## Action mapping
 
-| Abstract action | Codex | Claude Code |
-| --- | --- | --- |
-| Instruction entry | Reads `AGENTS.md` | `CLAUDE.md` imports `@AGENTS.md` |
-| Skill discovery | Reads `.agents/skills` | Generated pointers in `.claude/skills/<name>/SKILL.md` |
-| Explicit-only skill | `openai.yaml` `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` |
-| Invoke a skill | `$gewuyou-…` | `/gewuyou-…` |
-| Start a native subagent | Native subagent tools | Agent tool (background) |
-| Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) |
-| Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` |
-| Continue a subagent | Native subagent tools | SendMessage |
-| Receive worker completion | Native completion notification or native wait | Background Agent completion notification |
-| Monitor a remote task | Background command with a wake transport to its owning session | Monitor tool when available, or a background command |
-| Wake the owning session on a saved event | `codex queue --thread <uuid> --message <event-reference> --resume` on a server owning that session | Monitor output event or native background-task completion |
-| Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Worker forwards available native task progress/result usage, as described under Claude Code below |
-| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint |
-| Conversation identity | Thread id | `session_id` from hook or status-line input |
-| Scheduled wake-up | App heartbeat automation | Client scheduling tools |
-| Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` |
-| Start a new product task | Run `harness.py workspace start` for its explicit target | Same command before analysis |
-| Query context at session start/resume | Run `harness.py workspace context` | Fresh context subprocess after the chat refresh result |
-| Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension |
-| Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint |
-| Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` |
+| Abstract action | Codex | Claude Code | Antigravity |
+| --- | --- | --- | --- |
+| Instruction entry | Reads `AGENTS.md` | `CLAUDE.md` imports `@AGENTS.md` | Reads workspace `AGENTS.md` and active rule files |
+| Skill discovery | Reads `.agents/skills` | Generated pointers in `.claude/skills/<name>/SKILL.md` | Discovers workspace `.agents/skills` packages directly |
+| Explicit-only skill | `openai.yaml` `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` | None in host discovery; enforce explicit-only policy from the skill body |
+| Invoke a skill | `$gewuyou-…` | `/gewuyou-…` | Read the canonical `<skill>/SKILL.md` before executing |
+| Start a native subagent | Native subagent tools | Agent tool (background) | `invoke_subagent` (with `define_subagent` for custom roles) |
+| Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) | Define/invoke subagents from `references/worker-brief.md` and `references/reviewer-brief.md` |
+| Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` | Ask the lead; `board.py show` / `list` |
+| Continue a subagent | Native subagent tools | SendMessage | `send_message` using the subagent `conversationId` |
+| Receive worker completion | Native completion notification or native wait | Background Agent completion notification | Reactive completion notification delivered automatically on subagent message |
+| Monitor a remote task | Background command with a wake transport to its owning session | Monitor tool when available, or a background command | Background `run_command` (`WaitMsBeforeAsync: 500`, `IsDaemon: false`) executing a bounded read-only watcher script, or `schedule` |
+| Wake the owning session on a saved event | `codex queue --thread <uuid> --message <event-reference> --resume` on a server owning that session | Monitor output event or native background-task completion | Native background-task completion when the watcher command exits (or `schedule` prompt trigger) |
+| Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Worker forwards available native task progress/result usage, as described under Claude Code below | None locally sampled; report observed execution scope, edited files and checkpoints |
+| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint | New `invoke_subagent` invocation with a checkpoint |
+| Conversation identity | Thread id | `session_id` from hook or status-line input | `Conversation ID` from session user metadata |
+| Scheduled wake-up | App heartbeat automation | Client scheduling tools | `schedule` (`DurationSeconds` or `CronExpression`) |
+| Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` | Run `harness.py session start --client antigravity --session <Conversation ID>` |
+| Start a new product task | Run `harness.py workspace start` for its explicit target | Same command before analysis | Same command before analysis |
+| Query context at session start/resume | Run `harness.py workspace context` | Fresh context subprocess after the chat refresh result | Run `harness.py workspace context` |
+| Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension | Built-in `browser` subagent |
+| Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint | Same harness workflow (`worktree_manager.py`) and member entrypoint |
+| Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` | None (trace grading currently supports Codex and Claude Code CLIs) |
 
 Task isolation follows the selected member's supported worktree entrypoint under
 the [task lifecycle's rule order](task-lifecycle.md).
@@ -120,6 +120,22 @@ response. Use the native task identity and retained output file for reconciliati
 and account for the client's background-task lifecycle and configured limits.
 [Background subagents](https://code.claude.com/docs/en/sub-agents#tools-permissions-and-results-of-background-subagents)
 [Background commands](https://code.claude.com/docs/en/tools-reference#background-commands)
+
+### Antigravity
+
+Subagent messages (`invoke_subagent` / `send_message`), background
+`run_command` completion (`IsDaemon: false`), and `schedule` notifications
+deliver reactive wake-ups automatically when a turn ends.
+
+Remote CI and external systems do not push events into an idle Antigravity
+session on their own. Before yielding to wait for remote CI, start a bounded
+read-only watcher via `run_command` (`WaitMsBeforeAsync: 500`, `IsDaemon: false`)—or
+register a `schedule` check—that probes the exact target PR/head and exits
+immediately when any required check fails, all checks succeed, the PR/head is
+superseded or closed, or a bounded timeout expires. Exiting triggers native
+background-task completion and wakes the owning session without model calls on
+unchanged polls. Never end a turn expecting remote CI continuation unless an
+active subagent, background watcher command, or `schedule` is already armed.
 
 ## Worker context observations
 
@@ -214,7 +230,8 @@ object. The helper performs observation only.
 
 Codex supplies its native thread identity through session context or
 `CODEX_THREAD_ID` / `CODEX_SESSION_ID`; use that value in the shared session
-command. Claude supplies `session_id` in the hook payload. The durable receipt
+command. Claude supplies `session_id` in the hook payload. Antigravity supplies
+its `Conversation ID` in session user metadata. The durable receipt
 records the check time, actual before/after SHA, outcome and reason. Operational
 refresh failures preserve local state and allow work to continue. Explicit
 `session start --retry` requests another attempt. Harness self-maintenance uses

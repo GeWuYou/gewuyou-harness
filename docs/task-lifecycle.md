@@ -156,8 +156,11 @@ Never discard them through merged-task release.
 Prefer native worker-completion events and client-native background monitoring.
 Consult the [client mapping](agent-adapters.md#completion-and-wake-up) for the
 client's tool names and entrypoints. Keep working on independent coordination,
-review and intake while tasks run. When only asynchronous work remains, prefer
-yielding for completion events and continuing the same task when results arrive.
+review and intake while tasks run. When only asynchronous work remains, yield only after confirming an active
+wakeup source is running—such as active subagents, a client-native monitor or
+schedule, or a started background watcher command whose completion/output wakes
+the session—so results resume the same task automatically. External CI does not
+notify an idle session without an armed monitor.
 The running platform selects notification, queued continuation, background
 monitoring or native waiting through its own tools and lifecycle. Choose from its
 advertised tools and execution feedback, adjusting the mechanism when an operation
