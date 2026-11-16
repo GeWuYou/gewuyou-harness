@@ -47,13 +47,13 @@ command, so adapter drift is caught mechanically instead of by review.
 | Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) |
 | Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` |
 | Continue a subagent | Native subagent tools | SendMessage |
-| Receive worker completion | Native completion notification with native wait while results are pending | Background Agent completion notification |
+| Receive worker completion | Native completion notification or native wait | Background Agent completion notification |
 | Monitor a remote task | Background command with a wake transport to its owning session | Monitor tool when available, or a background command |
 | Wake the owning session on a saved event | `codex queue --thread <uuid> --message <event-reference> --resume` on a server owning that session | Monitor output event or native background-task completion |
 | Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Worker forwards available native task progress/result usage, as described under Claude Code below |
 | Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
-| Scheduled wake-up | App heartbeat automation | CronCreate or ScheduleWakeup (session-scoped; queue use unverified) |
+| Scheduled wake-up | App heartbeat automation | Client scheduling tools |
 | Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` |
 | Start a new product task | Run `harness.py workspace start` for its explicit target | Same command before analysis |
 | Query context at session start/resume | Run `harness.py workspace context` | Fresh context subprocess after the chat refresh result |
@@ -78,30 +78,26 @@ mixing Windows drive paths and Linux Git registrations in one pool.
 ## Completion and wake-up
 
 Shared ownership and event handling follow
-[event-driven waiting](task-lifecycle.md#event-driven-waiting). Capability checks
-apply to the actual client, host and owning session. A completion message reaching
-a mailbox and a model turn consuming it are separately observable events.
+[event-driven waiting](task-lifecycle.md#event-driven-waiting). The running client
+owns tool availability, scheduling and session continuation. These mappings supply
+entrypoints for its native mechanisms. Keep delivery, result consumption and task
+completion distinct in the task record.
 
 ### Codex
 
-Use native subagent completion notifications for worker results and native
-`wait_agent` while waiting when an idle parent wake-up has not been established
-on that host. Persist the worker identities and pending board action before a
-verified event-waiting yield. A delivered result is reviewed under its assigned
-scope and acceptance.
+Use native subagent completion notifications for worker results and `wait_agent`
+for native waiting. Let the client manage continuation through these tools while
+retaining worker identities and the pending board action. Review a delivered result
+under its assigned scope and acceptance.
 
 For an external command-backed sentinel, the CLI provides
 `codex queue --thread <uuid> --message <event-reference> --resume`.
-Use a top-level receiving session's native UUID and its owning server/store.
-Select `--remote` when the host exposes that server connection. Verify the
-destination App Server's capabilities independently of the CLI launcher.
-`--resume` requires a running local daemon or the selected remote server. Its
-failure can emit a warning while the command exits successfully. Preserve that
-outcome as submitted or uncertain until the receiving owner actually executes
-and acknowledges the saved event. Direct queue/resume input can be rejected for
-unloaded spawned subagents. Collect their results through the parent-native
-subagent tools. Resolve the runnable CLI executable or launcher for the host when
-constructing notification argv.
+Use the receiving owner's native UUID and its server/store. Select `--remote`
+when the host exposes that connection, and use `--resume` to request resumption.
+Follow the command's outcome and the client's session lifecycle, then reconcile
+the received event before continuing task actions. Collect and resume workers
+through the parent-native subagent tools. Resolve the runnable CLI executable or
+launcher for the host when constructing notification argv.
 [CLI command reference](https://learn.chatgpt.com/docs/cli/reference#codex-queue)
 
 An asynchronous command hook can deliver context at the next safe point of an

@@ -130,9 +130,10 @@ For every message that adds or changes requirements:
 - Receive native worker-completion events and use task-scoped monitors for remote
   CI under [event-driven waiting](../../../docs/task-lifecycle.md#event-driven-waiting).
   Record pending identities and next actions on the board. When only asynchronous
-  work remains, yield if the client can resume this owning session from the event.
-  Otherwise keep a native blocking wait active. Resume by reading the board and
-  reconciling the event's worker or exact PR/head before review or delivery.
+  work remains, prefer yielding for completion events. Let the running platform
+  select its native notification, queued continuation or wait mechanism using the
+  tools it exposes. Resume by reading the board and reconciling the event's worker
+  or exact PR/head before review or delivery.
 - Keep accepting intake and answer progress questions from `show`, decisions first.
 - Route implementation findings to the responsible worker while continuing
   coordination, review and acceptance.

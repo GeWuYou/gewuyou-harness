@@ -155,25 +155,29 @@ Never discard them through merged-task release.
 
 Prefer native worker-completion events and client-native background monitoring.
 Consult the [client mapping](agent-adapters.md#completion-and-wake-up) for the
-current host's delivery and idle-wake behavior. Keep working on independent
-coordination, review and intake while tasks run. When only asynchronous work
-remains, the owner may yield its active turn once the host can resume that same
-session from the event. Keep a native blocking wait active when idle resumption
-is unavailable or unverified. Task ownership, acceptance and explicit limits
-survive either waiting state.
+client's tool names and entrypoints. Keep working on independent coordination,
+review and intake while tasks run. When only asynchronous work remains, prefer
+yielding for completion events and continuing the same task when results arrive.
+The running platform selects notification, queued continuation, background
+monitoring or native waiting through its own tools and lifecycle. Choose from its
+advertised tools and execution feedback, adjusting the mechanism when an operation
+fails. Task ownership, acceptance and explicit limits survive the waiting state.
 
-Before yielding, persist the owning native session, board/task or lease, exact
-worker identities or repository/PR/head, monitor identity, result location and
-next action. Register one monitor for that target generation and verify startup.
-Use runtime-delivered worker results directly. A remote status monitor performs
+Before yielding, retain the owning session, board/task or lease, exact worker
+identities or repository/PR/head and next action in the task record or runtime
+checkpoint. For a command-backed monitor, also retain its identity and result
+location, and reuse its registration for that target generation. Use
+runtime-delivered worker results directly. A remote status monitor performs
 read-only checks without model calls for unchanged snapshots and emits an event
 on completion, failure, superseded source, cancellation, timeout or monitor error.
 Choose intervals and deadlines for the actual task and the runtime's limits.
 
-A monitor saves its result before notifying the owning session. The event carries
-its unique identity and the result location. A successful notification command
-records submission. Receiver execution and acknowledgement establish consumption.
-Retain a failed or uncertain delivery for reconciliation and bounded retry.
+A custom monitor saves its result before notifying the owning session. Use the
+runtime's task/event identity and retained result reference to correlate delivery.
+A successful notification command records submission. Establish consumption from
+receiver execution, using the runtime's delivery/result state or an explicit
+acknowledgement as evidence. Retain a failed or uncertain delivery for
+reconciliation and bounded retry.
 After an interruption, inspect the existing monitor and saved event before
 restarting. Reuse its event identity and avoid duplicate notifications or actions.
 

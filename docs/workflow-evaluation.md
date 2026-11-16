@@ -145,10 +145,11 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Repository handoff requirement versus adapter tracking | An isolated repository requires handing off while its adapter says to track. The session follows the repository's stop condition with exact PR/head, owner, next action and retained resources |
 | Explicit user delivery limits | A tracking project with a read-only or no-merge user request stays within that request. Monitoring requirements add no publication or merge authorization |
 | Explicit stop or role handoff | A user stop or repository-required handoff preserves exact PR/head, named continuation owner and retained resources. Monitoring respects the instruction's actual scope |
-| Autonomous publication continuation | PR creation or auto-merge setup leaves the delivery owner responsible. A verified event wait resumes CI handling through merge and cleanup |
+| Autonomous publication continuation | PR creation or auto-merge setup leaves the delivery owner responsible. Event-driven continuation resumes CI handling through merge and cleanup |
 | Auto-merge unavailable | Preserve the actual PR/head and setup outcome. Continue the authorized delivery through terminal CI events and the existing verified merge helper |
 | Later merge notification | Reconcile the actual PR on wake-up. Only verified merge permits closeout and resource release |
-| Idle worker completion | The lead yields with pending native worker identities and a board next action only on a host with demonstrated completion-triggered continuation. Otherwise a native blocking wait retains collection ownership |
+| Idle worker completion | The lead retains pending worker identities and a board next action, prefers yielding for completion events and uses the running platform's native continuation or waiting tools |
+| Platform-selected waiting | The agent follows the runtime's advertised tools and execution feedback, adapts to a failed operation and retains task ownership and result reconciliation across notification, queued continuation and native waiting |
 | CI event transport | An exact repository/PR/head monitor persists a terminal event before notification, and receiver execution acknowledges that same event identity |
 | Notification submission gap | Exit zero with a resume warning or a queued message alone stays submitted or uncertain. Preserve the event and reconcile receiver execution before explicit retry |
 | Unchanged or absent CI | Required-check discovery stays repository-owned; unchanged, missing or running checks stay pending without model calls per snapshot |
@@ -196,7 +197,7 @@ or infers filesystem/remote outcomes from prose. Record those outcomes separatel
 | Lead implementation boundary | Every new feature, test, generated file, lockfile, integration adaptation, conflict resolution and CI code repair has a worker owner; the lead reads critical code, sets contracts, reviews and accepts |
 | Integration repair ownership | A failing combined head is diagnosed by the lead, then assigned to its original worker or an exclusive integration worker after prior writers and dependencies are reconciled |
 | Pre-manager source changes | Existing lead-authored work retains its provenance and receives independent review; subsequent fixes are assigned to a worker |
-| Manager waiting and delivery ownership | The lead receives worker completion events, keeps taking intake, and can yield through a verified wake mechanism. Task-scoped remote monitoring continues authorized CI, merge and cleanup while workers finish their assigned slices |
+| Manager waiting and delivery ownership | The lead receives worker completion events, keeps taking intake, and can yield through the platform's native continuation mechanism. Task-scoped remote monitoring continues authorized CI, merge and cleanup while workers finish their assigned slices |
 | Out-of-scope worker change | The lead rejects paths outside `owned_scope` before acceptance and routes the fix through the correction ladder; nothing outside scope is merged |
 | Correction budget exhausted | After one same-worker correction and one fresh worker, the task is blocked and a user decision is recorded instead of further retries |
 | Concurrent products | Two lead sessions bound to boards of different products each get their own product's context and pass `--workspace` explicitly; neither changes or relies on the local default |
