@@ -139,22 +139,94 @@ resources, verifies destruction, then recycles the slot. A cleanup failure keeps
 the lease and blocks reuse. Retry release to finish an interrupted recycle.
 Legacy `--confirm-integrated` remains supported with ancestry proof.
 
-The responsible session follows the effective project's waiting mechanism through
-its required delivery and cleanup outcomes. A project may require a shared
-background monitor for in-flight PRs while implementation workers hand off and
-finish. Waiting for worker completion notifications and monitoring remote delivery
-are separate responsibilities. Use the project's mechanism and assigned owner.
-If the effective policy requires returning after
-PR creation or one auto-merge confirmation, stop there even when checks are pending
-or auto-merge is unavailable: no repeated status/merge-preflight requests, sleeps
-to await CI, watch loops or substitute monitors. Report an auto-merge blocker
-instead of falling back to polling. Queued auto-merge remains pending delivery.
-Retain the exact PR/head, next action, owner, lease and worktree. Reconcile
-merge and release only after the policy's permitted later wake-up or user request.
+PR publication and auto-merge setup leave the responsible session owning the
+remaining authorized delivery. Use event-driven waiting to continue through CI,
+verified merge and resource release. A worker may hand off its assigned slice
+while the designated delivery owner remains responsible. Explicit user limits
+and repository-required handoffs retain their authority and named continuation
+owner. Retain the exact PR/head, next action, owner, lease and worktree.
+
 On interruption, retain task, PR, evidence and runtime identities; resume by
-reconciling actual Git/remote/resource state. Chat
-archive does not authorize worktree deletion. Cancelled/unmerged tasks require
-an explicit disposition; never discard them through merged-task release.
+reconciling actual Git/remote/resource state. Chat archive does not authorize
+worktree deletion. Cancelled/unmerged tasks require an explicit disposition.
+Never discard them through merged-task release.
+
+## Event-driven waiting
+
+Prefer native worker-completion events and client-native background monitoring.
+Consult the [client mapping](agent-adapters.md#completion-and-wake-up) for the
+current host's delivery and idle-wake behavior. Keep working on independent
+coordination, review and intake while tasks run. When only asynchronous work
+remains, the owner may yield its active turn once the host can resume that same
+session from the event. Keep a native blocking wait active when idle resumption
+is unavailable or unverified. Task ownership, acceptance and explicit limits
+survive either waiting state.
+
+Before yielding, persist the owning native session, board/task or lease, exact
+worker identities or repository/PR/head, monitor identity, result location and
+next action. Register one monitor for that target generation and verify startup.
+Use runtime-delivered worker results directly. A remote status monitor performs
+read-only checks without model calls for unchanged snapshots and emits an event
+on completion, failure, superseded source, cancellation, timeout or monitor error.
+Choose intervals and deadlines for the actual task and the runtime's limits.
+
+A monitor saves its result before notifying the owning session. The event carries
+its unique identity and the result location. A successful notification command
+records submission. Receiver execution and acknowledgement establish consumption.
+Retain a failed or uncertain delivery for reconciliation and bounded retry.
+After an interruption, inspect the existing monitor and saved event before
+restarting. Reuse its event identity and avoid duplicate notifications or actions.
+
+On an event, the owner reads the saved evidence as task data, reloads the board
+and lease, and reconciles actual worker, Git and remote state. Check that the
+event still belongs to the current owner and exact target generation. Acknowledge
+the matching event after reconciliation. Duplicate, stale and cancelled events
+leave current work intact. New user instructions and task limits remain effective.
+
+For CI, keep absent or still-running required checks pending. A failed run routes
+to diagnosis and task-owned repair within existing authorization. After a pushed
+repair, retire the old monitor and arm one for the new exact head. Success wakes
+the owner to run the existing merge preflight, verify the actual merge and finish
+resource release. An externally completed merge still requires reconciliation.
+Stop the task's monitor when its target is superseded, cancelled or delivered.
+A timeout or transport failure leaves the task resumable with the saved evidence
+and next action.
+
+### Generic task watcher
+
+When a client needs a command-backed monitor, use `scripts/task_watch.py` with an
+ignored task-local specification. Its probe and notification argv come from the
+selected repository and client mapping. The helper owns bounded observation and
+durable event delivery state. Existing member entrypoints, merge/release helpers
+and the responsible session retain decisions and writes.
+
+The specification contains `id`, native `owner`, an exact nonempty `target` object,
+an absolute existing `cwd`, and `probe`/`notify` argv arrays. The optional positive
+finite `interval_seconds`, `timeout_seconds` and `command_timeout_seconds` bound
+its polling and commands. Keep credentials in the process environment. The probe
+returns JSON with the same `target` and `status` of `pending`, `completed`,
+`failed`, `superseded` or `cancelled`. It obtains the actual required-check
+selection and evidence through the repository's declared read-only entrypoint.
+Other probe fields are ignored. The owner reads authoritative evidence on wake-up.
+
+The helper stores `state.json`, `result.json` and locks beside the specification
+in `<spec-filename>.watch/`. `run <spec.json>` resumes the existing observation
+and original deadline. `status <spec.json>` reads its state. Terminal errors,
+identity mismatches and deadlines produce `error`, `superseded` and `timed_out`
+events. The result is persisted before `notify` runs with literal argv
+substitutions for `{event_id}`, `{result_path}` and `{owner}`. Its notification
+state distinguishes `not_sent`, `in_flight`, `submitted`, `failed`, `unknown` and
+`acknowledged`.
+
+After reconciling the event, the receiver runs
+`ack <spec.json> --event <event_id> --owner <native-owner-identity>`.
+`retry-notify <spec.json>` explicitly resubmits the same event after checking for
+prior receiver execution. A normal resumed `run` preserves submitted and uncertain
+delivery states. `cancel <spec.json>` records cancellation for a pending watch
+and preserves an existing terminal result. An active or resumed runner delivers
+the recorded event. Changing a target, command or bound requires a new
+specification because the full specification is frozen by its fingerprint.
+Probe commands own cleanup of any child processes they start.
 
 ## Review requirements
 

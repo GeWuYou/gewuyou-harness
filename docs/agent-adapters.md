@@ -47,6 +47,9 @@ command, so adapter drift is caught mechanically instead of by review.
 | Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) |
 | Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` |
 | Continue a subagent | Native subagent tools | SendMessage |
+| Receive worker completion | Native completion notification with native wait while results are pending | Background Agent completion notification |
+| Monitor a remote task | Background command with a wake transport to its owning session | Monitor tool when available, or a background command |
+| Wake the owning session on a saved event | `codex queue --thread <uuid> --message <event-reference> --resume` on a server owning that session | Monitor output event or native background-task completion |
 | Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Worker forwards available native task progress/result usage, as described under Claude Code below |
 | Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint |
 | Conversation identity | Thread id | `session_id` from hook or status-line input |
@@ -71,6 +74,56 @@ Run Git, Python and locks in the repository's native execution environment. A
 Windows client operating on a WSL-owned repository invokes the harness through
 that WSL distribution. A native Windows repository uses native commands. Avoid
 mixing Windows drive paths and Linux Git registrations in one pool.
+
+## Completion and wake-up
+
+Shared ownership and event handling follow
+[event-driven waiting](task-lifecycle.md#event-driven-waiting). Capability checks
+apply to the actual client, host and owning session. A completion message reaching
+a mailbox and a model turn consuming it are separately observable events.
+
+### Codex
+
+Use native subagent completion notifications for worker results and native
+`wait_agent` while waiting when an idle parent wake-up has not been established
+on that host. Persist the worker identities and pending board action before a
+verified event-waiting yield. A delivered result is reviewed under its assigned
+scope and acceptance.
+
+For an external command-backed sentinel, the CLI provides
+`codex queue --thread <uuid> --message <event-reference> --resume`.
+Use a top-level receiving session's native UUID and its owning server/store.
+Select `--remote` when the host exposes that server connection. Verify the
+destination App Server's capabilities independently of the CLI launcher.
+`--resume` requires a running local daemon or the selected remote server. Its
+failure can emit a warning while the command exits successfully. Preserve that
+outcome as submitted or uncertain until the receiving owner actually executes
+and acknowledges the saved event. Direct queue/resume input can be rejected for
+unloaded spawned subagents. Collect their results through the parent-native
+subagent tools. Resolve the runnable CLI executable or launcher for the host when
+constructing notification argv.
+[CLI command reference](https://learn.chatgpt.com/docs/cli/reference#codex-queue)
+
+An asynchronous command hook can deliver context at the next safe point of an
+active turn. When the conversation is idle, its output waits for a later user
+turn. Use the explicit wake transport for idle continuation.
+[Hook delivery](https://learn.chatgpt.com/docs/hooks#how-background-hooks-run)
+
+### Claude Code
+
+The `Monitor` tool runs a command and sends each output line back as an event.
+It also supports WebSocket sources. Use it for a task-specific PR/CI watch where
+available. Emit material transitions and retain the event/evidence reference.
+Monitor expiry produces a notice so the owner can reconcile and rearm a still
+needed watch under the runtime's current limits.
+[Monitor tool reference](https://code.claude.com/docs/en/tools-reference#monitor-tool)
+
+Background Agent results arrive through a completion notification in a later
+turn. A background command started by the main conversation can survive its final
+response. Use the native task identity and retained output file for reconciliation,
+and account for the client's background-task lifecycle and configured limits.
+[Background subagents](https://code.claude.com/docs/en/sub-agents#tools-permissions-and-results-of-background-subagents)
+[Background commands](https://code.claude.com/docs/en/tools-reference#background-commands)
 
 ## Worker context observations
 

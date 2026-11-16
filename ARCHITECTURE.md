@@ -48,6 +48,13 @@ with `--harness` and namespace `harness`. Both resolve the canonical primary roo
 from Git metadata and run in the repository's native environment. Client worktree
 UI is optional presentation. Existing external worktrees retain their ownership.
 
+[Event-driven waiting](docs/task-lifecycle.md#event-driven-waiting) retains the
+owning session while native worker and remote CI events resume its work.
+`scripts/task_watch.py` provides a bounded command-backed monitor with exact target
+identity, durable terminal results and receiver acknowledgement. Repository and
+client mappings supply observation and notification commands. Existing board,
+lease, publication, merge and release authorities remain responsible for actions.
+
 The optional [delivery queue](docs/delivery-queue.md) stores local opt-in state in
 `.local`, with one coordinator heartbeat and original task ownership.
 `scripts/delivery_queue.py` owns admission/CAS/action receipts, while existing
