@@ -85,9 +85,10 @@ Deployment, releases, force pushes and unrelated cleanup remain separate.
 Use that same rule order for CI waiting, monitoring and completion ownership.
 The responsible session retains ownership through the authorized delivery and
 cleanup outcomes. Prefer native completion events and a task-scoped background
-monitor while waiting for workers or remote CI. It may yield when the client can
-resume the owning session on an event and the task's identity and next action
-are durable. Otherwise keep a native blocking wait active. Follow the
+monitor while waiting for workers or remote CI. When no independent work remains,
+it may yield and let the running platform handle notification, waiting and
+continuation through its native tools. Keep the task's identity, pending work and
+next action durable, then reconcile the result on continuation. Follow the
 [event waiting procedure](docs/task-lifecycle.md#event-driven-waiting) and the
 project's role assignments. Explicit stop/handoff instructions retain the exact
 PR/head, owner, next action and task resources for the designated continuation.
