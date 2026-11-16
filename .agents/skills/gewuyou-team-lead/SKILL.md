@@ -127,9 +127,12 @@ For every message that adds or changes requirements:
 
 ## While workers run
 
-- Use worker completion notifications to receive worker results. Follow the
-  effective project policy separately for remote CI and merge monitoring,
-  including a shared background monitor when that policy requires one.
+- Receive native worker-completion events and use task-scoped monitors for remote
+  CI under [event-driven waiting](../../../docs/task-lifecycle.md#event-driven-waiting).
+  Record pending identities and next actions on the board. When only asynchronous
+  work remains, yield if the client can resume this owning session from the event.
+  Otherwise keep a native blocking wait active. Resume by reading the board and
+  reconciling the event's worker or exact PR/head before review or delivery.
 - Keep accepting intake and answer progress questions from `show`, decisions first.
 - Route implementation findings to the responsible worker while continuing
   coordination, review and acceptance.
@@ -193,9 +196,10 @@ You own publication through the selected repository's supported entrypoints and
 the task lifecycle. Use `gewuyou-commit`, `gewuyou-push`, `gewuyou-pr-create` and
 the verified merge/release helpers where supported by that repository. Record
 `pr` and commits. Follow the project's assigned coordinator responsibility through
-CI, merge and cleanup, using its waiting mechanism. A task waiting for CI can
-coexist with other tasks. If the effective policy requires a handoff, retain its
-owner and exact PR/head and reconcile on the next permitted wake-up.
+CI, merge and cleanup, using event-driven waiting. A task waiting for CI can
+coexist with other tasks. Route failure events to the owning worker and rearm
+monitoring for the repaired head. If an explicit instruction requires a handoff,
+retain its named owner and exact PR/head for that continuation.
 
 ## Report
 
@@ -208,8 +212,10 @@ unmeasured improvement. Then move it to `reported`.
 ## Stop
 
 Stop at a user stop, when all requirements are reported or cancelled, or when only
-user decisions remain. Record `next_action` on open tasks, keep leases, worktrees
-and PRs, and return with the board summary.
+user decisions remain. An event-waiting yield retains the lead's delivery
+responsibility and is recorded as pending work. Record `next_action` and the wake
+source on open tasks, keep leases, worktrees and PRs, and reconcile them when the
+client resumes this session.
 
 ## Commands
 
