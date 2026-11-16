@@ -74,7 +74,14 @@ and add `checkpoint: <path>` to the report below. The lead records ownership and
 confirms when a successor may write. A successor first reads that checkpoint and
 the real checkout, reports mismatches, and waits for that acknowledgement.
 
-Stop when the acceptance is met, when blocked, or before any out-of-scope edit.
+Complete the report through the native result channel when acceptance is met,
+when blocked, or before any out-of-scope edit. Include the assigned task identity
+and evidence paths so the lead can reconcile a completion event. A slice handed
+off after publication retains its exact PR/head and designated delivery owner.
+Report running commands explicitly when the assignment permits them to outlive
+the worker. The lead's event-waiting state preserves its responsibility for review
+and delivery.
+
 Reply in at most 15 lines with exactly these fields:
 
 ```

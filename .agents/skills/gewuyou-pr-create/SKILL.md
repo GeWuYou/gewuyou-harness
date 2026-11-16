@@ -56,14 +56,17 @@ Automatic merge is opt-in through `--enable-auto-merge --confirm-automerge`;
 existing task authorization determines whether to use those flags. The provider
 pins the exact head and performs one readback. Report `enabled`, `queued`,
 `merged` or `blocked` separately from PR publication. An unsupported server or
-failed setup retains the actual PR URL and task binding. Never substitute a watch
-loop for a return required by the effective project policy after setup/readback.
+failed setup retains the actual PR URL and task binding.
 
-Use the separate [verified merge helper](../../../scripts/merge_pr.py) and
-[task release workflow](../../../docs/task-lifecycle.md) according to the effective
-project policy, including continued monitoring through merge and cleanup or
-reconciliation on a later permitted wake-up. Queued
-auto-merge does not authorize closing out or releasing an unverified task.
+Within authorized autonomous delivery, publication continues with
+[event-driven waiting](../../../docs/task-lifecycle.md#event-driven-waiting) on the
+exact PR/head. Persist the delivery owner and monitor, consume terminal CI events,
+and route failures to task-owned repair. Use the separate
+[verified merge helper](../../../scripts/merge_pr.py) and
+[task release workflow](../../../docs/task-lifecycle.md) to reconcile and complete
+the remaining delivery. Explicit limits and repository-required role handoffs
+retain their named continuation owner. Queued auto-merge remains pending until
+actual merge and resource release are verified.
 
 Pooled tasks automatically bind the verified PR to their lease. If publication
 succeeds but binding fails, preserve the returned PR URL and reconcile it; do not
