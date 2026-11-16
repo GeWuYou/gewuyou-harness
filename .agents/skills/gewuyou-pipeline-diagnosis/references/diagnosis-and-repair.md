@@ -50,3 +50,14 @@ Use `--logs` for implicated failed-job excerpts through the provider; redact sec
 For authorized repair, continue safe workflow, shell, path, cache, environment, test, application, Dockerfile, Compose and pinned-tool corrections until affected gates pass or a concrete blocker is established. A failing job alone does not make a local fix high-risk. Demonstrate stale/flaky expectations before changing tests, preserve meaningful assertions, and validate the affected journey. Security scan fixes must preserve explicit runtime/deployment behavior and must not silently change authentication or authorization policy. Pinned tool corrections must preserve existing lock/checksum and validation contracts; broad upgrades require a separate concrete proposal.
 
 Local validation is not evidence that a remote job has passed. Report missing remote evidence explicitly; do not rerun, dispatch or deploy merely to obtain it without the corresponding authorization. Reuse applicable validation evidence and close out according to the selected repository's validation guidance.
+
+For an assignment that includes remote delivery, arm one read-only task monitor
+for the exact repository/PR/head after publication. Follow
+[event-driven waiting](../../../../docs/task-lifecycle.md#event-driven-waiting)
+and the [client mapping](../../../../docs/agent-adapters.md#completion-and-wake-up).
+Read the saved terminal event, reconcile the current remote head and run identity,
+then diagnose its first actionable failure. Keep absent or incomplete required
+checks pending. After an authorized fix is pushed, replace the superseded watch
+with one for the new head. The delivery owner handles successful CI through
+verified merge and resource release. A diagnosis-only worker returns its evidence
+to that owner.
