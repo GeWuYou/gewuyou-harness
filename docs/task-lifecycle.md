@@ -222,8 +222,9 @@ After reconciling the event, the receiver runs
 `ack <spec.json> --event <event_id> --owner <native-owner-identity>`.
 `retry-notify <spec.json>` explicitly resubmits the same event after checking for
 prior receiver execution. A normal resumed `run` preserves submitted and uncertain
-delivery states. `cancel <spec.json>` records cancellation. An active or resumed
-runner delivers that event. Changing a target, command or bound requires a new
+delivery states. `cancel <spec.json>` records cancellation for a pending watch
+and preserves an existing terminal result. An active or resumed runner delivers
+the recorded event. Changing a target, command or bound requires a new
 specification because the full specification is frozen by its fingerprint.
 Probe commands own cleanup of any child processes they start.
 
