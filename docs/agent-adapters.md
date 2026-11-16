@@ -92,13 +92,16 @@ scope and acceptance.
 
 For an external command-backed sentinel, the CLI provides
 `codex queue --thread <uuid> --message <event-reference> --resume`.
-Use the native UUID and the server/store that owns the target session. A server
-selected with `--remote` can be used where the host exposes that connection.
+Use a top-level receiving session's native UUID and its owning server/store.
+Select `--remote` when the host exposes that server connection. Verify the
+destination App Server's capabilities independently of the CLI launcher.
 `--resume` requires a running local daemon or the selected remote server. Its
 failure can emit a warning while the command exits successfully. Preserve that
 outcome as submitted or uncertain until the receiving owner actually executes
-and acknowledges the saved event. Resolve the runnable CLI executable or launcher
-for the host when constructing notification argv.
+and acknowledges the saved event. Direct queue/resume input can be rejected for
+unloaded spawned subagents. Collect their results through the parent-native
+subagent tools. Resolve the runnable CLI executable or launcher for the host when
+constructing notification argv.
 [CLI command reference](https://learn.chatgpt.com/docs/cli/reference#codex-queue)
 
 An asynchronous command hook can deliver context at the next safe point of an
