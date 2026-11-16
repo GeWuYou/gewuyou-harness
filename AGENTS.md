@@ -83,14 +83,14 @@ release. This is the user's standing workflow preference for the requested scope
 Explicit read-only, plan-only, prepare-only, no-publication or no-merge limits win.
 Deployment, releases, force pushes and unrelated cleanup remain separate.
 Use that same rule order for CI waiting, monitoring and completion ownership.
-When the effective project policy requires tracking through merge and cleanup,
-the responsible session continues through those outcomes using its prescribed
-waiting mechanism. A worker handoff follows the project's role assignments.
-When the effective policy says to return after PR creation or auto-merge setup,
-record the exact PR/head and remaining action, retain the task resources, and
-return without a watch loop, repeated status/merge-preflight queries, sleeps
-used to await CI, or a background monitor. Failure to enable auto-merge does not
-remove that stop condition.
+The responsible session retains ownership through the authorized delivery and
+cleanup outcomes. Prefer native completion events and a task-scoped background
+monitor while waiting for workers or remote CI. It may yield when the client can
+resume the owning session on an event and the task's identity and next action
+are durable. Otherwise keep a native blocking wait active. Follow the
+[event waiting procedure](docs/task-lifecycle.md#event-driven-waiting) and the
+project's role assignments. Explicit stop/handoff instructions retain the exact
+PR/head, owner, next action and task resources for the designated continuation.
 Do not ask people to repeat behavior the agent can verify with trustworthy
 evidence. Ask only for an unresolved judgment, required human operation/approval,
 unobservable acceptance condition or an expansion of scope.
