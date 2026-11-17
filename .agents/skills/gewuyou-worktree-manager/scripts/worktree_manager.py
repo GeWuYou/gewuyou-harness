@@ -189,6 +189,22 @@ def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
     return completed.returncode == 0
 
 
+def is_published(root: Path, commit: str) -> bool:
+    """Return True when a remote-tracking ref already contains ``commit``."""
+    return bool(git(root, "for-each-ref", "--count=1", "--format=%(refname)",
+                    "--contains", commit, "refs/remotes", check=False))
+
+
+def is_recyclable_baseline(root: Path, head: str, current: str | None = None) -> bool:
+    """A slot head is recyclable when resetting it to the pool base loses no local-only commits.
+
+    Heads reachable from the current pool base qualify, and so do heads already
+    published on any remote branch, such as an earlier pool base after a
+    repository changes its default base branch.
+    """
+    return is_ancestor(root, head, current or origin_main(root)) or is_published(root, head)
+
+
 def marker_branches(root: Path) -> dict[int, tuple[str, str]]:
     result: dict[int, tuple[str, str]] = {}
     for line in git(root, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").splitlines():
@@ -287,8 +303,8 @@ def is_reusable_slot(
         return False
     if str(slot.number) in load_leases(root):
         return False
-    return worktree.branch in (None, pool_branch(slot.number)) and is_ancestor(
-        root, worktree.head, current or origin_main(root)
+    return worktree.branch in (None, pool_branch(slot.number)) and is_recyclable_baseline(
+        root, worktree.head, current
     )
 
 
@@ -509,8 +525,8 @@ def sync_pool_slot(root: Path, target: Path, *, refresh_links: bool = False) -> 
     marker = pool_branch(number)
     if entry.branch not in (None, marker):
         raise WorktreeManagerError(f"worktree has an active branch: {target}")
-    if entry.branch is None and not is_ancestor(root, entry.head, origin_main(root)):
-        raise WorktreeManagerError(f"detached worktree is not an old main baseline: {target}")
+    if entry.branch is None and not is_recyclable_baseline(root, entry.head):
+        raise WorktreeManagerError(f"detached worktree has unpublished commits outside the pool base: {target}")
     git(target, "switch", "-C", marker, pool_base(root))
     git(target, "branch", "--unset-upstream", check=False)
     if refresh_links:
