@@ -413,6 +413,38 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
             1,
         )
 
+    def test_pool_base_switch_recycles_slots_parked_on_published_previous_base(self) -> None:
+        run("git", "switch", "-c", "test", cwd=self.seed)
+        (self.seed / "test-only.txt").write_text("test\n", encoding="utf-8")
+        run("git", "add", "test-only.txt", cwd=self.seed)
+        run("git", "commit", "-m", "test branch only", cwd=self.seed)
+        run("git", "push", "origin", "test", cwd=self.seed)
+        run("git", "switch", "main", cwd=self.seed)
+        (self.seed / "main-only.txt").write_text("main\n", encoding="utf-8")
+        run("git", "add", "main-only.txt", cwd=self.seed)
+        run("git", "commit", "-m", "main branch only", cwd=self.seed)
+        run("git", "push", "origin", "main", cwd=self.seed)
+        run("git", "fetch", "origin", cwd=self.repo)
+        parked = self.repo / ".worktrees" / "01"
+        run("git", "worktree", "add", "-b", "main-01", str(parked), "origin/main", cwd=self.repo)
+        diverged = self.repo / ".worktrees" / "02"
+        run("git", "worktree", "add", "-b", "main-02", str(diverged), "origin/main", cwd=self.repo)
+        (diverged / "local.txt").write_text("local\n", encoding="utf-8")
+        run("git", "add", "local.txt", cwd=diverged)
+        run("git", "commit", "-m", "local-only work", cwd=diverged)
+
+        with mock.patch.dict(os.environ, {"GEWUYOU_POOL_BASE_REF": "origin/test"}):
+            rejected = self.manager("reconcile", "--confirm", "02", check=False)
+            reconciled = self.manager("reconcile", "--confirm", "01")
+
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("dirty or occupied", rejected.stderr)
+        self.assertIn("main-01", reconciled.stdout)
+        self.assertEqual(
+            run("git", "rev-parse", "HEAD", cwd=parked).stdout.strip(),
+            run("git", "rev-parse", "origin/test", cwd=self.repo).stdout.strip(),
+        )
+
     def test_reconcile_refuses_detached_worktree_with_unmerged_commit(self) -> None:
         worker = self.repo / ".worktrees" / "01"
         run("git", "worktree", "add", "--detach", str(worker), "origin/main", cwd=self.repo)
