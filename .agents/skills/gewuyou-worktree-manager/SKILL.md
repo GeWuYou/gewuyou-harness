@@ -11,7 +11,8 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 ## Pool Model
 
 - New tasks first run `harness.py workspace start` under the [task lifecycle](../../../docs/task-lifecycle.md#target-and-runtime), including its explicit harness mode for self-maintenance. That command owns synchronized primary analysis. This pool manager allocates and recycles task worktrees. Task worktrees own implementation, acceptance and independent PRs; use a temporary integration worktree for combined changes.
-- `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on.
+- `.worktrees/01`, `.worktrees/02`, and so on are reusable slots, not task identities. Their local-only markers are `main-01`, `main-02`, and so on; the `main-` prefix is a historical marker name, not the base branch. Slots start from and return to the pool base: the adapter-declared `worktree.base_ref` (for example `origin/test`), otherwise the verified `origin/HEAD`.
+- A clean, unleased slot on its marker (or detached) is reusable when resetting it loses no local-only commits: its HEAD is reachable from the current pool base or already contained in a remote-tracking branch, such as the previous base after a repository changes its default base branch. Unpublished local commits keep the slot occupied.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
 - Pool growth defaults to eight slots. Existing excess slots remain reusable. Remote audit and delivered-task recovery are explicit maintenance commands; acquire never triggers them. Capacity is local policy, not a product branch.
 - Each acquired task uses one unique legal branch following the member repository's naming policy.
@@ -39,9 +40,9 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 
 `status` is read-only; `doctor` includes concrete broken-slot reasons. `acquire` serializes allocation, fetches `origin`, refreshes the lowest clean reusable slot, safely recovers the lowest ancestor marker, or lazily creates the lowest missing slot. Any broken directory/registration evidence or divergent marker blocks allocation. Acquisition preserves other tasks, performs no hosting API calls, and reports capacity exhaustion with explicit audit/recovery instructions.
 
-`closeout` requires an acquired, clean task worktree and records its exact HEAD as release-ready. `release` previews first; mutation requires `--confirm-integrated <ref>`, a clean release-ready lease (or explicitly reported legacy-untracked branch), and proof that the task branch is an ancestor of the confirmation ref. It then restores `main-XX` at current the adapter-declared pool base (or configured origin/HEAD) and deletes only the local task branch.
+`closeout` requires an acquired, clean task worktree and records its exact HEAD as release-ready. `release` previews first; mutation requires `--confirm-integrated <ref>`, a clean release-ready lease (or explicitly reported legacy-untracked branch), and proof that the task branch is an ancestor of the confirmation ref. It then restores `main-XX` at the current pool base (adapter-declared `worktree.base_ref` or configured origin/HEAD) and deletes only the local task branch.
 
-`repair --confirm` restores only a safely recoverable ancestor marker. `reconcile --confirm` refreshes selected clean idle slots. `relocate --confirm` is a one-time guarded move from legacy sibling `<repo>-wt-XX` paths and preflights all affected slots and shared links before mutation.
+`repair --confirm` restores only a safely recoverable ancestor marker. `reconcile --confirm` refreshes selected clean idle slots, including slots parked on a published previous pool base, to the current pool base. `relocate --confirm` is a one-time guarded move from legacy sibling `<repo>-wt-XX` paths and preflights all affected slots and shared links before mutation.
 
 ## Harness self-maintenance
 
