@@ -19,11 +19,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
 import task_state
 from platform_support import file_lock, utf8_entry
 from hosting import Blocked
+from pool_markers import (
+    MAX_POOL_SLOT, MIN_POOL_SLOT, RECYCLE_PHASES, legacy_branch, marker_slot, pool_branch, recycle_marker,
+    reserved_task_branch,
+)
 
 
 POOL_SLOT = re.compile(r"(?P<slot>\d{2})$")
 LEGACY_POOL_SUFFIX = re.compile(r"-wt-(?P<slot>\d{2})$")
-POOL_BRANCH = re.compile(r"main-(?P<slot>\d{2})$")
 DEFAULT_MARKER_PREFIX = "workspace"
 
 
@@ -40,8 +43,8 @@ def lease_file_name() -> str:
 
 def lock_file_name() -> str:
     return f"{marker_prefix()}-worktree-manager.lock"
-MIN_POOL_SLOT = 1
-MAX_POOL_SLOT = 99
+
+
 def allowed_shared_links() -> set[tuple[str, str]]:
     try:
         links = json.loads(os.environ.get("GEWUYOU_SHARED_LINKS", "[]"))
@@ -137,11 +140,6 @@ def pool_path(root: Path, number: int) -> Path:
     return pool_root(root) / f"{number:02d}"
 
 
-def pool_branch(number: int) -> str:
-    validate_pool_slot(number)
-    return f"main-{number:02d}"
-
-
 def validate_pool_slot(number: int) -> None:
     if not MIN_POOL_SLOT <= number <= MAX_POOL_SLOT:
         raise WorktreeManagerError(
@@ -174,8 +172,8 @@ def pool_base(root: Path) -> str:
     return value
 
 
-def origin_main(root: Path) -> str:
-    return git(root, "rev-parse", pool_base(root))
+def pool_base_sha(root: Path, ref: str | None = None) -> str:
+    return git(root, "rev-parse", "--verify", f"{ref or pool_base(root)}^{{commit}}")
 
 
 def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
@@ -202,16 +200,17 @@ def is_recyclable_baseline(root: Path, head: str, current: str | None = None) ->
     published on any remote branch, such as an earlier pool base after a
     repository changes its default base branch.
     """
-    return is_ancestor(root, head, current or origin_main(root)) or is_published(root, head)
+    return is_ancestor(root, head, current or pool_base_sha(root)) or is_published(root, head)
 
 
-def marker_branches(root: Path) -> dict[int, tuple[str, str]]:
-    result: dict[int, tuple[str, str]] = {}
-    for line in git(root, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads").splitlines():
-        branch, _, head = line.partition(" ")
-        match = POOL_BRANCH.fullmatch(branch)
-        if match:
-            result[int(match.group("slot"))] = (branch, head)
+def marker_branches(root: Path) -> dict[int, list[tuple[str, str]]]:
+    result: dict[int, list[tuple[str, str]]] = {}
+    for line in git(root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").splitlines():
+        ref, _, head = line.partition(" ")
+        branch = ref.removeprefix("refs/heads/")
+        number = marker_slot(branch)
+        if number is not None:
+            result.setdefault(number, []).append((branch, head))
     return result
 
 
@@ -232,22 +231,32 @@ def inspect_slots(
     parsed_worktrees: list[Worktree] | None = None,
     current: str | None = None,
 ) -> list[Slot]:
+    registered = parsed_worktrees if parsed_worktrees is not None else parse_worktrees(root)
     worktrees = {
         pool_slot(root, item.path): item
-        for item in parsed_worktrees or parse_worktrees(root)
+        for item in registered
         if pool_slot(root, item.path) is not None
     }
+    marker_owners = {}
+    for item in registered:
+        if marker_slot(item.branch) is not None:
+            marker_owners.setdefault(item.branch, []).append(item.path)
     markers = marker_branches(root)
     directories = numbered_directories(root)
-    current = current or origin_main(root)
+    current = current or pool_base_sha(root)
     slots = set(worktrees) | set(markers) | directories
     result: list[Slot] = []
     for number in sorted(slot for slot in slots if slot is not None):
         path = pool_path(root, number)
         worktree = worktrees.get(number)
-        marker, marker_head = markers.get(number, (None, None))
+        candidates = markers.get(number, [])
+        marker, marker_head = candidates[0] if len(candidates) == 1 else (None, None)
         directory_exists = number in directories
-        if worktree and not directory_exists:
+        if len(candidates) > 1:
+            kind, reason = "broken", f"conflicting pool markers: {legacy_branch(number)} and {pool_branch(number)}"
+        elif any(owner != path for owner in marker_owners.get(marker, [])):
+            kind, reason = "broken", f"pool marker {marker} is checked out outside its slot"
+        elif worktree and not directory_exists:
             kind, reason = "broken", "registered worktree directory is missing"
         elif directory_exists and not worktree:
             kind, reason = "broken", "numbered directory is not a registered worktree"
@@ -281,7 +290,7 @@ def now() -> str:
 
 
 def baseline_state(worktree: Worktree, root: Path, current: str | None = None) -> str:
-    current = current or origin_main(root)
+    current = current or pool_base_sha(root)
     if worktree.head == current:
         return "current"
     if is_ancestor(root, worktree.head, current):
@@ -303,9 +312,11 @@ def is_reusable_slot(
         return False
     if str(slot.number) in load_leases(root):
         return False
-    return worktree.branch in (None, pool_branch(slot.number)) and is_recyclable_baseline(
-        root, worktree.head, current
-    )
+    if worktree.branch is not None and worktree.branch != slot.marker:
+        return False
+    if not is_recyclable_baseline(root, worktree.head, current):
+        return False
+    return slot.marker_head in (None, worktree.head) or is_recyclable_baseline(root, slot.marker_head, current)
 
 
 def lifecycle(
@@ -356,10 +367,10 @@ def state(
     return "available" if is_reusable_slot(slot, root, current, change_count) else "occupied"
 
 
-def status_rows(root: Path) -> list[dict[str, object]]:
+def status_rows(root: Path, current: str | None = None) -> list[dict[str, object]]:
     leases = load_leases(root)
     parsed_worktrees = parse_worktrees(root)
-    current = origin_main(root)
+    current = current or pool_base_sha(root)
     slots = inspect_slots(root, parsed_worktrees, current)
     change_counts = {root: changes(root)}
     for slot in slots:
@@ -390,10 +401,13 @@ def status_rows(root: Path) -> list[dict[str, object]]:
 
 
 def print_status(root: Path, as_json: bool, doctor: bool = False) -> None:
-    rows = status_rows(root)
+    base = pool_base(root)
+    head = pool_base_sha(root, base)
+    rows = status_rows(root, head)
     if as_json:
-        print(json.dumps({"repo": str(root), "worktrees": rows}, indent=2))
+        print(json.dumps({"repo": str(root), "pool_base_ref": base, "pool_base_sha": head, "worktrees": rows}, indent=2))
         return
+    print(f"Pool base: {base} @ {head}")
     for row in rows:
         ref = row["branch"] or f"detached@{str(row['head'])[:12]}"
         baseline = f" | baseline={row['baseline']}" if row["baseline"] else ""
@@ -416,7 +430,7 @@ def fetch(root: Path) -> None:
         base = pool_base(root)
         os.environ['GEWUYOU_POOL_BASE_REF'] = base
         os.environ['GEWUYOU_DEFAULT_BASE_BRANCH'] = base.removeprefix('origin/')
-    origin_main(root)
+    pool_base_sha(root)
 
 
 def branch_exists(root: Path, branch: str) -> bool:
@@ -514,21 +528,42 @@ def rebuild_links(root: Path, target: Path) -> None:
         raise WorktreeManagerError(f"rebuild_links failed for {target}: {exc}{suffix}") from exc
 
 
-def sync_pool_slot(root: Path, target: Path, *, refresh_links: bool = False) -> None:
-    entry = next((item for item in parse_worktrees(root) if item.path == target), None)
-    number = pool_slot(root, target)
-    if entry is None or number is None:
+def check_marker_name(root: Path, marker: str) -> None:
+    desired = marker.casefold()
+    for ref in git(root, "for-each-ref", "--format=%(refname)", "refs/heads").splitlines():
+        branch = ref.removeprefix("refs/heads/")
+        candidate = branch.casefold()
+        if branch != marker and (candidate == desired or candidate.startswith(desired + "/")
+                                 or desired.startswith(candidate + "/")):
+            raise WorktreeManagerError(f"pool marker {marker} conflicts with local branch {branch}")
+
+
+def check_marker_restore(root: Path, slot: Slot, marker: str, head: str) -> None:
+    if slot.kind == "broken":
+        raise WorktreeManagerError(f"cannot restore marker for {slot.path}: {slot.reason}")
+    check_marker_name(root, marker)
+    if slot.marker not in (None, marker, legacy_branch(slot.number)):
+        raise WorktreeManagerError(f"cannot restore {marker} over unexpected marker {slot.marker}")
+    if slot.marker_head and not is_recyclable_baseline(root, slot.marker_head, head):
+        raise WorktreeManagerError(f"pool marker {slot.marker} contains unpublished commits: {slot.path}")
+
+
+def restore_marker(root: Path, slot: Slot, marker: str, head: str) -> None:
+    check_marker_restore(root, slot, marker, head)
+    if slot.marker and slot.marker != marker:
+        git(root, "branch", "-m", slot.marker, marker)
+    git(slot.path, "switch", "-C" if slot.marker else "-c", marker, head)
+    git(slot.path, "branch", "--unset-upstream", check=False)
+
+
+def sync_pool_slot(root: Path, target: Path, *, head: str | None = None, refresh_links: bool = False) -> None:
+    head = head or pool_base_sha(root)
+    slot = next((item for item in inspect_slots(root, current=head) if item.path == target), None)
+    if slot is None or slot.worktree is None or slot.kind != "registered":
         raise WorktreeManagerError(f"unregistered pool worktree: {target}")
-    validate_pool_slot(number)
-    if changes(target):
-        raise WorktreeManagerError(f"refusing to sync non-clean worktree: {target}")
-    marker = pool_branch(number)
-    if entry.branch not in (None, marker):
-        raise WorktreeManagerError(f"worktree has an active branch: {target}")
-    if entry.branch is None and not is_recyclable_baseline(root, entry.head):
-        raise WorktreeManagerError(f"detached worktree has unpublished commits outside the pool base: {target}")
-    git(target, "switch", "-C", marker, pool_base(root))
-    git(target, "branch", "--unset-upstream", check=False)
+    if not is_reusable_slot(slot, root, head):
+        raise WorktreeManagerError(f"pool slot is dirty, occupied or contains unpublished commits: {target}")
+    restore_marker(root, slot, pool_branch(slot.number), head)
     if refresh_links:
         rebuild_links(root, target)
     else:
@@ -544,14 +579,15 @@ def first_free_slot(slots: list[Slot]) -> int:
     return number
 
 
-def recover_slot(root: Path, slot: Slot) -> Path:
+def recover_slot(root: Path, slot: Slot, head: str) -> Path:
     if slot.kind != "recoverable" or slot.marker is None:
         raise WorktreeManagerError(f"slot is not safely recoverable: {slot.path}")
     if str(slot.number) in load_leases(root):
         raise WorktreeManagerError('Missing checkout still has a task lease; reconcile its code and runtime resources before recovery')
+    check_marker_restore(root, slot, pool_branch(slot.number), head)
     slot.path.parent.mkdir(parents=True, exist_ok=True)
     git(root, "worktree", "add", str(slot.path), slot.marker)
-    sync_pool_slot(root, slot.path)
+    sync_pool_slot(root, slot.path, head=head)
     return slot.path
 
 
@@ -560,28 +596,30 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
     if any(lease['branch']==branch for lease in load_leases(root).values()):
         raise WorktreeManagerError('branch already exists: resume its recorded task checkout')
     with manager_lock(root):
-        if branch.startswith("-") or POOL_BRANCH.fullmatch(branch) or subprocess.run(
+        if branch.startswith("-") or reserved_task_branch(branch) or subprocess.run(
                 ["git", "check-ref-format", "--branch", branch],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
             raise WorktreeManagerError("invalid or reserved task branch")
         fetch(root)
+        pool_ref = pool_base(root)
+        pool_head = pool_base_sha(root, pool_ref)
         existing = next((slot for slot, lease in load_leases(root).items() if lease['branch'] == branch), None)
         if existing:
             raise WorktreeManagerError(f'branch already exists: task recorded in slot {int(existing):02d}; resume it instead of allocating another checkout')
         if branch_exists(root, branch):
             raise WorktreeManagerError(f"branch already exists locally or on origin: {branch}")
-        slots = inspect_slots(root)
+        slots = inspect_slots(root, current=pool_head)
         broken = [slot for slot in slots if slot.kind == "broken"]
         if broken:
             details = "; ".join(f"{slot.path}: {slot.reason}" for slot in broken)
             raise WorktreeManagerError(f"repair broken pool slots before acquire: {details}")
-        available = sorted((slot for slot in slots if is_reusable_slot(slot, root)), key=lambda slot: slot.number)
+        available = sorted((slot for slot in slots if is_reusable_slot(slot, root, pool_head)), key=lambda slot: slot.number)
         if available:
             target = available[0].path
         else:
             recoverable = sorted((slot for slot in slots if slot.kind == "recoverable"), key=lambda slot: slot.number)
             if recoverable:
-                target = recover_slot(root, recoverable[0])
+                target = recover_slot(root, recoverable[0], pool_head)
             else:
                 maximum = int(os.environ.get('GEWUYOU_MAX_WORKTREE_SLOTS', '8'))
                 if maximum < 1 or maximum > MAX_POOL_SLOT:
@@ -590,11 +628,12 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
                     raise WorktreeManagerError(f'Pool capacity reached ({len(slots)}/{maximum}); run audit --remote and recover verified tasks before allocating')
                 number = first_free_slot(slots)
                 target = pool_path(root, number)
+                check_marker_name(root, pool_branch(number))
                 target.parent.mkdir(parents=True, exist_ok=True)
-                git(root, "worktree", "add", "--detach", str(target), pool_base(root))
+                git(root, "worktree", "add", "--detach", str(target), pool_head)
         with task_state.command_guard(target,exclusive=True):
-            sync_pool_slot(root, target)
-            git(target, "switch", "-c", branch, pool_base(root))
+            sync_pool_slot(root, target, head=pool_head)
+            git(target, "switch", "-c", branch, pool_head)
             number = pool_slot(root, target)
             if number is None:
                 raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
@@ -602,11 +641,12 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
             leases[str(number)] = {"branch": branch, "owner": owner or branch, "base": git(target,'rev-parse','HEAD'),
                                    "acquired_at": now(), "lease_id": uuid.uuid4().hex, "checkout": str(target),
                                    "goal": goal or branch, "limits": limits or [],
-                                   "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_base(root).removeprefix('origin/'),
+                                   "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_ref.removeprefix('origin/'),
                                    "next_action": "implement and verify task-owned changes"}
             save_leases(root, leases)
         print(f"Using Worktree: {target}")
         print(f"Branch: {branch}")
+        print(f"Pool base: {pool_ref} @ {pool_head}")
 
 
 def closeout(root: Path, target: Path) -> None:
@@ -615,7 +655,7 @@ def closeout(root: Path, target: Path) -> None:
         if slot is None or slot.worktree is None or slot.kind != "registered":
             raise WorktreeManagerError("closeout only accepts a registered numbered pool worktree")
         branch = slot.worktree.branch
-        if branch is None or branch == pool_branch(slot.number):
+        if branch is None or marker_slot(branch) is not None:
             raise WorktreeManagerError("closeout requires an active task branch")
         if changes(target):
             raise WorktreeManagerError("closeout requires a clean worktree")
@@ -726,13 +766,16 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
                    runtime_checkout=None, disposition_file=None) -> None:
     with manager_lock(root):
         slot = next((item for item in inspect_slots(root) if item.path == target), None)
+        if slot and slot.kind == "broken":
+            raise WorktreeManagerError(f"cannot release {target}: {slot.reason}")
         if slot is None or slot.worktree is None or slot.kind != "registered":
             raise WorktreeManagerError("release only accepts a registered numbered pool worktree")
         leases = load_leases(root)
         lease = leases.get(str(slot.number))
-        finishing = bool(lease and lease.get('release_phase') in ('resources-destroyed', 'resources-cleared', 'marker-restored'))
+        finishing = bool(lease and lease.get('release_phase') in RECYCLE_PHASES)
         branch = lease['branch'] if finishing else slot.worktree.branch
-        if branch is None or branch == pool_branch(slot.number):
+        marker = recycle_marker(slot.number, lease) if finishing else pool_branch(slot.number)
+        if branch is None or marker_slot(branch) is not None:
             raise WorktreeManagerError("worktree has no releasable task branch")
         if changes(target):
             raise WorktreeManagerError("release requires a clean worktree")
@@ -741,32 +784,49 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
         task_head = git(root, 'rev-parse', branch) if branch_exists_now else (lease or {}).get('closeout_commit')
         if not branch_exists_now and not finishing:
             raise WorktreeManagerError('Task branch disappeared before release')
-        if finishing and slot.worktree.branch == pool_branch(slot.number) and slot.worktree.head != lease.get('recycle_base'):
-            raise WorktreeManagerError('Recycled slot has changed; preserve it for inspection')
+        if finishing:
+            if (slot.worktree.branch not in (branch, marker) or
+                    slot.worktree.branch == marker and slot.worktree.head != lease.get('recycle_base') or
+                    slot.worktree.branch == branch and slot.worktree.head != lease.get('closeout_commit')):
+                raise WorktreeManagerError('Recycled slot has changed; preserve it for inspection')
         if lease is not None and (lease.get('branch') != branch or lease.get("closeout_commit") != task_head):
             raise WorktreeManagerError("release requires manager closeout before an acquired lease can be recycled")
         print("Review Summary:")
         print(f"- worktree: {target}")
         print(f"- branch: {branch}")
+        print(f"- pool marker: {marker}")
+        if finishing:
+            recycle_ref = lease.get('recycle_base_ref')
+            recycle_head = lease.get('recycle_base')
+            if not recycle_head or pool_base_sha(root, recycle_head) != recycle_head:
+                raise WorktreeManagerError('Interrupted release needs its exact recorded recycle base')
+        else:
+            recycle_ref = pool_base(root)
+            recycle_head = pool_base_sha(root, recycle_ref)
+        print(f"- pool base: {recycle_ref or 'recorded commit'} @ {recycle_head}")
         if lease is None:
             print("- lifecycle: legacy-untracked")
         print("- commits:")
-        print(git(target, "log", "--oneline", f"{pool_base(root)}..{task_head}") or "  - none")
+        print(git(target, "log", "--oneline", f"{recycle_head}..{task_head}") or "  - none")
         print("- diff_stat:")
-        print(git(target, "diff", "--stat", f"{pool_base(root)}...{task_head}") or "  - none")
+        print(git(target, "diff", "--stat", f"{recycle_head}...{task_head}") or "  - none")
         if lease and (lease.get('hold') or set(lease.get('limits', [])) & {'read-only','implement-only','prepare-only','no-cleanup'}):
             raise WorktreeManagerError('Task hold or limits prohibit automatic resource release')
         if confirmation is None and merged_pr is None and not disposition_file:
             print("Awaiting developer integration confirmation; no worktree state changed.")
             return
         fetch(root)
+        if not finishing:
+            recycle_ref = pool_base(root)
+            recycle_head = pool_base_sha(root, recycle_ref)
+        check_marker_restore(root, slot, marker, recycle_head)
         if disposition_file:
             disposition = json.loads(Path(disposition_file).read_text())
             replacement = disposition.get('replacement')
             if (disposition.get('outcome') not in ('superseded', 'cancelled') or disposition.get('head') != task_head
                     or disposition.get('branch') != branch or not disposition.get('reason')
                     or not disposition.get('evidence') or not replacement
-                    or not is_ancestor(root, replacement, origin_main(root))):
+                    or not is_ancestor(root, replacement, pool_base_sha(root))):
                 raise WorktreeManagerError('Disposition needs exact source, target-contained replacement and explicit evidence')
             if not lease:
                 raise WorktreeManagerError('Record a verified historical lease before disposition')
@@ -796,10 +856,11 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
             runtime_cleanup(target, lease, runtime_checkout) if runtime_checkout else runtime_cleanup(target, lease)
             if lease:
                 lease['release_phase'] = 'resources-destroyed'
-                lease['recycle_base'] = origin_main(root)
+                lease['recycle_base'] = recycle_head
+                lease['recycle_base_ref'] = recycle_ref
+                lease['recycle_marker'] = marker
                 save_leases(root, leases)
-        git(target, "switch", "-C", pool_branch(slot.number), lease['recycle_base'] if lease else pool_base(root))
-        git(target, "branch", "--unset-upstream", check=False)
+        restore_marker(root, slot, marker, recycle_head)
         apply_links(root, target)
         if lease:
             lease['release_phase'] = 'marker-restored'
@@ -811,7 +872,7 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
         leases.pop(str(slot.number), None)
         save_leases(root, leases)
         print(f"Released Worktree: {target}")
-        print(f"Restored pool branch: {pool_branch(slot.number)}")
+        print(f"Restored pool branch: {marker} | {recycle_ref or 'recorded commit'} @ {recycle_head}")
         print(f"Deleted local branch: {branch}")
 
 
@@ -821,14 +882,16 @@ def repair(root: Path, number: int, confirmed: bool) -> None:
         raise WorktreeManagerError("repair requires --confirm")
     with manager_lock(root):
         fetch(root)
-        slot = next((item for item in inspect_slots(root) if item.number == number), None)
+        base = pool_base(root)
+        head = pool_base_sha(root, base)
+        slot = next((item for item in inspect_slots(root, current=head) if item.number == number), None)
         if slot is None:
             raise WorktreeManagerError(f"slot does not exist: {number:02d}")
         if slot.kind != "recoverable":
             reason = slot.reason or "slot is registered or already free"
             raise WorktreeManagerError(f"slot is not safely repairable: {slot.path}: {reason}")
-        target = recover_slot(root, slot)
-        print(f"Repaired Worktree: {target} -> {pool_branch(number)}")
+        target = recover_slot(root, slot, head)
+        print(f"Repaired Worktree: {target} -> {pool_branch(number)} | {base} @ {head}")
 
 
 def reconcile(root: Path, numbers: list[str], confirmed: bool) -> None:
@@ -836,6 +899,8 @@ def reconcile(root: Path, numbers: list[str], confirmed: bool) -> None:
         raise WorktreeManagerError("reconcile requires --confirm")
     with manager_lock(root):
         fetch(root)
+        base = pool_base(root)
+        head = pool_base_sha(root, base)
         try:
             requested = [int(number) for number in numbers] if numbers else None
         except ValueError as exc:
@@ -845,21 +910,25 @@ def reconcile(root: Path, numbers: list[str], confirmed: bool) -> None:
         if requested is not None:
             for number in requested:
                 validate_pool_slot(number)
-        slots = inspect_slots(root)
+        slots = inspect_slots(root, current=head)
+        for slot in slots:
+            if slot.kind == "broken" and (requested is None or slot.number in requested):
+                raise WorktreeManagerError(f"cannot reconcile {slot.path}: {slot.reason}")
         candidates = [slot for slot in slots if slot.kind == "registered" and (requested is None or slot.number in requested)]
         if requested is not None and {slot.number for slot in candidates} != set(requested):
             raise WorktreeManagerError("reconcile requested an unregistered pool slot")
         for slot in candidates:
-            if not is_reusable_slot(slot, root):
+            if not is_reusable_slot(slot, root, head):
                 raise WorktreeManagerError(f"pool slot is dirty or occupied: {slot.path}")
+            check_marker_restore(root, slot, pool_branch(slot.number), head)
             validate_link_rebuild(root, slot.path)
         for slot in candidates:
-            sync_pool_slot(root, slot.path, refresh_links=True)
-            print(f"Reconciled Worktree: {slot.path} -> {pool_branch(slot.number)}")
+            sync_pool_slot(root, slot.path, head=head, refresh_links=True)
+            print(f"Reconciled Worktree: {slot.path} -> {pool_branch(slot.number)} | {base} @ {head}")
 
 
-def at_main_baseline(worktree: Worktree, root: Path) -> bool:
-    return worktree.head == origin_main(root) and (worktree.branch == "main" or worktree.branch is None)
+def at_pool_baseline(worktree: Worktree, root: Path) -> bool:
+    return worktree.branch is None and worktree.head == pool_base_sha(root)
 
 
 def relocate(root: Path, confirmed: bool) -> None:
@@ -874,11 +943,12 @@ def relocate(root: Path, confirmed: bool) -> None:
         for item in legacy:
             if changes(item.path):
                 raise WorktreeManagerError(f"legacy pool worktree must be clean: {item.path}")
-            if not at_main_baseline(item, root):
-                raise WorktreeManagerError(f"legacy pool worktree is not at the configured pool base: {item.path}")
+            if not at_pool_baseline(item, root):
+                raise WorktreeManagerError(f"legacy pool worktree must be detached at the configured pool base: {item.path}")
             target = pool_path(root, legacy_pool_slot(root, item.path) or 0)
             if target.exists() or target.is_symlink():
                 raise WorktreeManagerError(f"relocation destination already exists: {target}")
+            check_marker_name(root, pool_branch(legacy_pool_slot(root, item.path) or 0))
             validate_link_rebuild(root, item.path)
             destinations.append((item, target))
         pool_root(root).mkdir(parents=True, exist_ok=True)
@@ -904,13 +974,16 @@ def relocate(root: Path, confirmed: bool) -> None:
 
 
 def audit(root, remote=False, runtime_checkout=None):
-    rows = status_rows(root)
+    base = pool_base(root)
+    head = pool_base_sha(root, base)
+    rows = status_rows(root, head)
     pulls = []
     if remote:
         from hosting import for_repository
         api = for_repository(root)
         branches = {(row.get('lease') or {}).get('branch') or row['branch'] for row in rows
-                    if row['slot'] is not None and row['state'] != 'available'}
+                    if row['slot_state'] == 'registered' and row['state'] != 'available'
+                    and ((row.get('lease') or {}).get('branch') or marker_slot(row['branch']) is None)}
         pulls = api.list_pulls(branches)
     for row in rows:
         if row['slot'] is None or row['slot_state'] != 'registered':
@@ -976,7 +1049,8 @@ def audit(root, remote=False, runtime_checkout=None):
             entry.update(changes=None, outcome='external-unavailable', error=str(error),
                          next_action='inspect this external checkout in its owning environment and preserve its registration')
         external.append(entry)
-    return {'schema':1, 'repo':str(root), 'max_slots':int(os.environ.get('GEWUYOU_MAX_WORKTREE_SLOTS','8')),
+    return {'schema':1, 'repo':str(root), 'pool_base_ref':base, 'pool_base_sha':head,
+            'max_slots':int(os.environ.get('GEWUYOU_MAX_WORKTREE_SLOTS','8')),
             'slots':rows, 'external_worktrees':external,'remote_queried':remote}
 
 
@@ -1028,9 +1102,12 @@ def recover_tasks(root, numbers, execute, runtime_checkout=None, disposition_fil
         target = Path(row['path'])
         lease = row.get('lease') or {}
         eligible = row.get('outcome') in ('merged-needs-release','integrated-needs-release','cleanup-incomplete')
-        if disposition_file and len(selected) == 1 and not row['changes']:
+        branch = lease.get('branch') or row['branch']
+        if (disposition_file and len(selected) == 1 and row['slot_state'] == 'registered'
+                and not row['changes'] and branch and marker_slot(branch) is None):
             eligible = True
-        idle_artifacts = row.get('outcome') == 'reproducible-artifacts' and row['branch'] == pool_branch(row['slot']) and not lease
+        idle_artifacts = (row.get('outcome') == 'reproducible-artifacts'
+                          and marker_slot(row['branch']) == row['slot'] and not lease)
         result = {'slot':row['slot'],'before':row.get('outcome'),'action':'recover' if eligible or idle_artifacts else 'preserve',
                   'next_action':row.get('next_action')}
         if not execute or result['action'] == 'preserve':
@@ -1059,17 +1136,24 @@ def recover_tasks(root, numbers, execute, runtime_checkout=None, disposition_fil
         if idle_artifacts:
             with task_state.command_guard(target,exclusive=True), manager_lock(root):
                 if (str(row['slot']) in load_leases(root) or git(target,'rev-parse','HEAD')!=row['head']
-                        or git(target,'branch','--show-current')!=pool_branch(row['slot'])):
+                        or git(target,'branch','--show-current')!=row['branch']):
                     raise WorktreeManagerError('Idle artifact slot was acquired by another task; preserve it')
+                current = pool_base_sha(root)
+                slot = next((item for item in inspect_slots(root, current=current) if item.path == target), None)
+                if slot is None:
+                    raise WorktreeManagerError('Idle artifact slot is no longer registered')
+                check_marker_restore(root, slot, pool_branch(slot.number), current)
                 recovery_report(root,target,runtime_checkout,True)
                 if changes(target):
                     raise WorktreeManagerError('Unknown files remain after artifact recovery')
-                sync_pool_slot(root,target,refresh_links=True)
+                sync_pool_slot(root,target,head=current,refresh_links=True)
         else:
             if not lease.get('release_phase'):
                 closeout(root,target)
             p=row.get('pr')
-            release(root,target, None if p or disposition_file else pool_base(root),
+            proof = lease.get('delivery_proof', {})
+            confirmation = proof.get('target') if lease.get('release_phase') in RECYCLE_PHASES else None
+            release(root,target, None if p or disposition_file else confirmation or pool_base(root),
                     p['number'] if p else None,p['base'] if p else None,
                     runtime_checkout,disposition_file)
         result['action']='recovered'

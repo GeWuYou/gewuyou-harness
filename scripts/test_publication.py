@@ -275,6 +275,13 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(self.git('branch', '--show-current'), 'fix/old-topic')
         self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/fix/old-topic'), '')
 
+    def test_pool_markers_cannot_be_published(self):
+        for branch in ('main-01', 'pool/01'):
+            with self.subTest(branch=branch):
+                self.git('branch', '-m', branch)
+                with self.assertRaisesRegex(pub.Blocked, 'Pool marker branch'):
+                    pub.preflight(self.root, None, 'main')
+
     def test_existing_pr_preserves_source_branch(self):
         self.api.pulls = lambda branch: [{'number': 5, 'base': {'ref': 'main'}, 'html_url': 'https://example.invalid/5'}]
         self.assertEqual(pub.preflight(self.root, self.api)['action'], 'keep_existing_pr_branch')

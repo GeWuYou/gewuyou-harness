@@ -90,7 +90,7 @@ class HarnessWorktreeTests(unittest.TestCase):
             self.git(worker, 'push', 'origin', 'HEAD:main')
             receipt = self.release(worker)['receipt']
             receipts.append(receipt['lease_id'])
-            self.assertEqual(self.git(worker, 'branch', '--show-current').stdout.strip(), 'main-01')
+            self.assertEqual(self.git(worker, 'branch', '--show-current').stdout.strip(), 'pool/01')
             self.assertEqual(json.loads(lease_path.read_text(encoding='utf-8'))['leases'], {})
         self.assertEqual(len(set(receipts)), 2)
         self.assertEqual(len(list((self.repo / '.worktrees').iterdir())), 1)
