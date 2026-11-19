@@ -15,6 +15,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
 from hosting import for_repository, Blocked, add_arguments, configure_arguments
+from pool_markers import reserved_task_branch
 
 MARKER_PREFIX = os.environ.get("GEWUYOU_MARKER_PREFIX", "workspace")
 DESCRIPTION_BLOCK_START = f"<!-- {MARKER_PREFIX}-pr-create:description-start -->"
@@ -69,7 +70,7 @@ def hosting():
 
 
 def valid_task_branch(branch: str) -> bool:
-    return bool(branch) and not branch.startswith("-") and subprocess.run(
+    return bool(branch) and not branch.startswith("-") and not reserved_task_branch(branch) and subprocess.run(
         ["git", "check-ref-format", "--branch", branch],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 

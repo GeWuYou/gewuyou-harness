@@ -258,9 +258,52 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         with mock.patch.object(worktree_manager, 'save_leases', side_effect=interrupted):
             with self.assertRaisesRegex(OSError, 'interrupted'):
                 worktree_manager.release(self.repo, worker, 'origin/main')
-        self.assertEqual(worktree_manager.load_leases(self.repo)['1']['release_phase'], 'marker-restored')
+        lease = worktree_manager.load_leases(self.repo)['1']
+        self.assertEqual(lease['release_phase'], 'marker-restored')
+        self.assertEqual(lease['recycle_marker'], 'pool/01')
         worktree_manager.release(self.repo, worker, 'origin/main')
         self.assertEqual(worktree_manager.load_leases(self.repo), {})
+        self.assertTrue(worktree_manager.end_check(self.repo, worker)['complete'])
+
+    def test_release_resumes_with_pinned_marker_and_base_after_configuration_changes(self):
+        self.manager('acquire', 'feature/interrupted')
+        worker = self.repo / '.worktrees/01'
+        self.closeout(worker)
+        run('git', 'commit', '--allow-empty', '-m', 'dev base', cwd=self.seed)
+        run('git', 'push', 'origin', 'HEAD:dev', cwd=self.seed)
+        with mock.patch.object(worktree_manager, 'restore_marker', side_effect=OSError('interrupted')):
+            with self.assertRaisesRegex(OSError, 'interrupted'):
+                worktree_manager.release(self.repo, worker, 'origin/main')
+
+        lease = worktree_manager.load_leases(self.repo)['1']
+        self.assertEqual(lease['release_phase'], 'resources-destroyed')
+        self.assertEqual(lease['recycle_marker'], 'pool/01')
+        self.assertEqual(lease['recycle_base_ref'], 'origin/main')
+        with mock.patch.dict(os.environ, {'GEWUYOU_POOL_BASE_REF': 'origin/dev'}):
+            resumed = self.manager('release', '--worktree', str(worker), '--confirm-integrated', 'origin/main')
+        self.assertIn(f"pool/01 | origin/main @ {lease['recycle_base']}", resumed.stdout)
+        self.assertEqual(run('git', 'rev-parse', 'HEAD', cwd=worker).stdout.strip(), lease['recycle_base'])
+        self.assertTrue(worktree_manager.end_check(self.repo, worker)['complete'])
+
+    def test_legacy_interrupted_release_finishes_on_its_original_marker(self):
+        worker = self.repo / '.worktrees/01'
+        for phase in ('resources-cleared', 'marker-restored'):
+            with self.subTest(phase=phase):
+                self.manager('acquire', 'feature/old-release')
+                self.closeout(worker)
+                run('git', 'branch', '-m', 'pool/01', 'main-01', cwd=self.repo)
+                leases = worktree_manager.load_leases(self.repo)
+                base = run('git', 'rev-parse', 'origin/main', cwd=self.repo).stdout.strip()
+                leases['1'].update(release_phase=phase, recycle_base=base)
+                if phase == 'marker-restored':
+                    run('git', 'switch', 'main-01', cwd=worker)
+                worktree_manager.save_leases(self.repo, leases)
+                self.manager('release', '--worktree', str(worker), '--confirm-integrated', 'origin/main')
+                self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'main-01')
+                self.assertTrue(worktree_manager.end_check(self.repo, worker)['complete'])
+
+        self.manager('reconcile', '--confirm', '01')
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'pool/01')
 
     def test_missing_checkout_does_not_discard_active_lease(self):
         self.manager('acquire', 'feature/lost-checkout')
@@ -351,7 +394,7 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
         released = self.manager("release", "--worktree", str(worker), "--confirm-integrated", "origin/main")
         self.assertIn("Released Worktree", released.stdout)
-        self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "main-01")
+        self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "pool/01")
         self.assertEqual(
             run("git", "rev-parse", "HEAD", cwd=worker).stdout.strip(),
             run("git", "rev-parse", "origin/main", cwd=self.repo).stdout.strip(),
@@ -388,7 +431,11 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
     def test_reconcile_converts_selected_legacy_slots_to_pool_branches(self) -> None:
         worker = self.repo / ".worktrees" / "01"
-        run("git", "worktree", "add", "--detach", str(worker), "origin/main", cwd=self.repo)
+        run("git", "worktree", "add", "-b", "main-01", str(worker), "origin/main", cwd=self.repo)
+        status = json.loads(self.manager("status", "--json").stdout)
+        self.assertEqual(status["pool_base_ref"], "origin/main")
+        self.assertEqual(status["worktrees"][1]["branch"], "main-01")
+        self.assertEqual(status["worktrees"][1]["state"], "available")
         (self.seed / "advance.txt").write_text("advance\n", encoding="utf-8")
         run("git", "add", "advance.txt", cwd=self.seed)
         run("git", "commit", "-m", "advance main", cwd=self.seed)
@@ -396,15 +443,17 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
         reconciled = self.manager("reconcile", "--confirm", "01")
 
-        self.assertIn("main-01", reconciled.stdout)
-        self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "main-01")
+        self.assertIn("pool/01", reconciled.stdout)
+        self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "pool/01")
+        self.assertEqual(run("git", "branch", "--list", "main-01", cwd=self.repo).stdout.strip(), "")
+        self.assertIn("renamed", run("git", "reflog", "show", "pool/01", cwd=self.repo).stdout)
         self.assertEqual(
             run("git", "rev-parse", "HEAD", cwd=worker).stdout.strip(),
             run("git", "rev-parse", "origin/main", cwd=self.repo).stdout.strip(),
         )
         self.assertEqual(
             subprocess.run(
-                ["git", "config", "--get", "branch.main-01.remote"],
+                ["git", "config", "--get", "branch.pool/01.remote"],
                 cwd=self.repo,
                 text=True,
                 capture_output=True,
@@ -426,7 +475,7 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         run("git", "push", "origin", "main", cwd=self.seed)
         run("git", "fetch", "origin", cwd=self.repo)
         parked = self.repo / ".worktrees" / "01"
-        run("git", "worktree", "add", "-b", "main-01", str(parked), "origin/main", cwd=self.repo)
+        run("git", "worktree", "add", "-b", "pool/01", str(parked), "origin/main", cwd=self.repo)
         diverged = self.repo / ".worktrees" / "02"
         run("git", "worktree", "add", "-b", "main-02", str(diverged), "origin/main", cwd=self.repo)
         (diverged / "local.txt").write_text("local\n", encoding="utf-8")
@@ -439,11 +488,74 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn("dirty or occupied", rejected.stderr)
-        self.assertIn("main-01", reconciled.stdout)
+        self.assertIn("pool/01 | origin/test", reconciled.stdout)
         self.assertEqual(
             run("git", "rev-parse", "HEAD", cwd=parked).stdout.strip(),
             run("git", "rev-parse", "origin/test", cwd=self.repo).stdout.strip(),
         )
+
+    def test_dev_pool_reports_and_restores_configured_base_after_origin_default_changes(self):
+        self.manager('acquire', 'feature/dev-pool')
+        worker = self.repo / '.worktrees/01'
+        self.closeout(worker)
+        run('git', 'branch', '-m', 'pool/01', 'main-01', cwd=self.repo)
+        run('git', 'commit', '--allow-empty', '-m', 'dev base', cwd=self.seed)
+        run('git', 'push', 'origin', 'HEAD:dev', cwd=self.seed)
+        run('git', 'fetch', 'origin', cwd=self.repo)
+        run('git', 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main', cwd=self.repo)
+        dev_head = run('git', 'rev-parse', 'origin/dev', cwd=self.repo).stdout.strip()
+        with mock.patch.dict(os.environ, {'GEWUYOU_POOL_BASE_REF': ''}):
+            main = json.loads(self.manager('status', '--json').stdout)
+            self.assertEqual(main['pool_base_ref'], 'origin/main')
+            self.assertNotEqual(main['pool_base_sha'], dev_head)
+        with mock.patch.dict(os.environ, {'GEWUYOU_POOL_BASE_REF': 'origin/dev'}):
+            released = self.manager('release', '--worktree', str(worker), '--confirm-integrated', 'origin/main')
+            for command in ('status', 'doctor', 'audit'):
+                with self.subTest(command=command):
+                    data = json.loads(self.manager(command, '--json').stdout)
+                    self.assertEqual(data['pool_base_ref'], 'origin/dev')
+                    self.assertEqual(data['pool_base_sha'], dev_head)
+        self.assertIn(f'pool/01 | origin/dev @ {dev_head}', released.stdout)
+        self.assertEqual(run('git', 'rev-parse', 'HEAD', cwd=worker).stdout.strip(), dev_head)
+        self.assertEqual(run('git', 'branch', '--list', 'main-01', cwd=self.repo).stdout.strip(), '')
+
+    def test_conflicting_markers_and_external_checkout_block_slot_mutation(self):
+        worker = self.repo / '.worktrees/01'
+        run('git', 'worktree', 'add', '-b', 'main-01', str(worker), 'origin/main', cwd=self.repo)
+        external = self.base / 'external'
+        run('git', 'worktree', 'add', '-b', 'pool/01', str(external), 'origin/main', cwd=self.repo)
+        result = self.manager('reconcile', '--confirm', '01', check=False)
+        self.assertIn('conflicting pool markers', result.stderr)
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=external).stdout.strip(), 'pool/01')
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'main-01')
+        run('git', 'switch', '--detach', cwd=worker)
+        run('git', 'branch', '-d', 'main-01', cwd=self.repo)
+        result = self.manager('acquire', 'feature/blocked', check=False)
+        self.assertIn('checked out outside its slot', result.stderr)
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), '')
+
+    def test_slot_namespace_conflict_and_reserved_task_names(self):
+        for branch in ('main-01', 'pool/01', 'pool', 'pool/01/topic'):
+            with self.subTest(branch=branch):
+                self.assertIn('invalid or reserved task branch', self.manager('acquire', branch, check=False).stderr)
+        run('git', 'branch', 'pool', 'origin/main', cwd=self.repo)
+        blocked = self.manager('acquire', 'feature/blocked', check=False)
+        self.assertIn('pool marker pool/01 conflicts with local branch pool', blocked.stderr)
+        self.assertFalse((self.repo / '.worktrees').exists())
+
+    def test_release_preserves_unpublished_dormant_marker(self):
+        self.manager('acquire', 'feature/closed')
+        worker = self.repo / '.worktrees/01'
+        self.closeout(worker)
+        run('git', 'commit', '--allow-empty', '-m', 'unpublished', cwd=self.repo)
+        unpublished = run('git', 'rev-parse', 'HEAD', cwd=self.repo).stdout.strip()
+        run('git', 'branch', '-m', 'pool/01', 'main-01', cwd=self.repo)
+        run('git', 'branch', '-f', 'main-01', unpublished, cwd=self.repo)
+        blocked = self.manager('release', '--worktree', str(worker), '--confirm-integrated', 'origin/main', check=False)
+        self.assertIn('contains unpublished commits', blocked.stderr)
+        self.assertEqual(run('git', 'rev-parse', 'main-01', cwd=self.repo).stdout.strip(), unpublished)
+        self.assertEqual(run('git', 'branch', '--show-current', cwd=worker).stdout.strip(), 'feature/closed')
+        self.assertNotIn('release_phase', worktree_manager.load_leases(self.repo)['1'])
 
     def test_reconcile_refuses_detached_worktree_with_unmerged_commit(self) -> None:
         worker = self.repo / ".worktrees" / "01"
@@ -491,15 +603,15 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
         self.assertIn("Released Worktree", released.stdout)
 
-    def test_main_baseline_requires_current_origin_head(self) -> None:
+    def test_relocation_baseline_requires_detached_head_at_pool_base(self) -> None:
         origin = worktree_manager.Worktree(self.repo, "main", "different-head")
         detached = worktree_manager.Worktree(self.repo / ".worktrees" / "01", None, run("git", "rev-parse", "origin/main", cwd=self.repo).stdout.strip())
 
-        with mock.patch.object(worktree_manager, "origin_main", return_value="origin-head"):
-            self.assertFalse(worktree_manager.at_main_baseline(origin, self.repo))
-            self.assertFalse(worktree_manager.at_main_baseline(detached, self.repo))
-        with mock.patch.object(worktree_manager, "origin_main", return_value=detached.head):
-            self.assertTrue(worktree_manager.at_main_baseline(detached, self.repo))
+        with mock.patch.object(worktree_manager, "pool_base_sha", return_value="origin-head"):
+            self.assertFalse(worktree_manager.at_pool_baseline(detached, self.repo))
+        with mock.patch.object(worktree_manager, "pool_base_sha", return_value=detached.head):
+            self.assertFalse(worktree_manager.at_pool_baseline(origin, self.repo))
+            self.assertTrue(worktree_manager.at_pool_baseline(detached, self.repo))
 
     def test_acquire_rejects_duplicate_remote_or_local_branch(self) -> None:
         self.manager("acquire", "feature/runtime-target")
@@ -569,7 +681,7 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         worker = self.repo / ".worktrees" / "03"
 
         self.assertIn("Repaired Worktree", repaired.stdout)
-        self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "main-03")
+        self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "pool/03")
         rows = json.loads(self.manager("status", "--json").stdout)["worktrees"]
         row = next(row for row in rows if row["path"] == str(worker))
         self.assertEqual(row["state"], "available")
@@ -589,7 +701,7 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         worker = self.repo / ".worktrees" / "01"
         run("git", "worktree", "add", "--detach", str(worker), "origin/main", cwd=self.repo)
 
-        with mock.patch.object(worktree_manager, "origin_main", wraps=worktree_manager.origin_main) as origin_mock:
+        with mock.patch.object(worktree_manager, "pool_base_sha", wraps=worktree_manager.pool_base_sha) as origin_mock:
             with mock.patch.object(worktree_manager, "changes", wraps=worktree_manager.changes) as changes_mock:
                 worktree_manager.status_rows(self.repo)
 

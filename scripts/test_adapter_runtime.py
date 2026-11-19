@@ -108,6 +108,18 @@ path = "{self.repos['beta'].as_posix()}"
         path.write_text(json.dumps({'version':2,'leases':{'1':lease}}))
         args=('run','--checkout',str(worker),'--',sys.executable,'-c','print("recovery allowed")')
         self.assertEqual(self.cli(*args).returncode,0)
+
+        git('branch','-m','main-01','pool/01')
+        self.assertNotEqual(self.cli(*args).returncode,0)
+        lease['recycle_marker']='pool/01'
+        path.write_text(json.dumps({'version':2,'leases':{'1':lease}}))
+        self.assertEqual(self.cli(*args).returncode,0)
+
+        base=lease['recycle_base']
+        lease['recycle_base']='0'*40
+        path.write_text(json.dumps({'version':2,'leases':{'1':lease}}))
+        self.assertNotEqual(self.cli(*args).returncode,0)
+        lease['recycle_base']=base
         lease['release_phase']='resources-cleaning'
         path.write_text(json.dumps({'version':2,'leases':{'1':lease}}))
         self.assertNotEqual(self.cli(*args).returncode,0)
