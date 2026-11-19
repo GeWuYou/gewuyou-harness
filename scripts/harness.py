@@ -10,6 +10,7 @@ import sys
 from workspace import (ROOT, head, load_workspace, member_for, local_config, hosting_context,
                        validate_manifest, contained, select_checkout, instruction_context)
 from diagnostics import compact_context, diagnose, finding
+from pool_markers import RECYCLE_PHASES, recycle_marker
 from task_start import StartBlocked, synchronize
 
 def environment(ws, member):
@@ -40,13 +41,13 @@ def environment(ws, member):
                                      '--path-format=absolute', '--git-common-dir'], text=True).strip()
     leases = Path(common) / f'{ws.marker_prefix}-worktree-manager-leases.json'
     if leases.exists():
-        for lease in json.loads(leases.read_text()).get('leases', {}).values():
+        for slot, lease in json.loads(leases.read_text()).get('leases', {}).items():
             if lease.get('checkout') == str(member.path) and lease.get('lease_id'):
                 branch = subprocess.check_output(['git', '-C', str(member.path), 'branch', '--show-current'], text=True).strip()
                 if branch != lease['branch']:
-                    slot=Path(member.path).name
-                    restoring=(lease.get('release_phase') in ('resources-destroyed','resources-cleared','marker-restored')
-                               and branch == f'main-{slot}'
+                    restoring=(lease.get('release_phase') in RECYCLE_PHASES
+                               and Path(member.path).name == f'{int(slot):02d}'
+                               and branch == recycle_marker(int(slot), lease)
                                and subprocess.check_output(['git','-C',str(member.path),'rev-parse','HEAD'],text=True).strip() == lease.get('recycle_base'))
                     if not restoring:
                         raise ValueError('Worktree lease branch mismatch')
