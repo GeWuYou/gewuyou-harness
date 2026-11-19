@@ -12,6 +12,7 @@ import tempfile
 from hosting import Blocked, Gitea, for_repository, add_arguments, configure_arguments
 
 from platform_support import replace_file
+from pool_markers import reserved_task_branch
 from workspace import resolve_project, configure_harness_environment
 
 
@@ -26,6 +27,8 @@ def preflight(root, api, base=None):
     branch = command(['git', 'branch', '--show-current'], root)
     if not branch:
         raise Blocked('Detached HEAD cannot be published')
+    if reserved_task_branch(branch):
+        raise Blocked('Pool marker branch cannot be used as a task publication branch')
     repo = api.repository_info()
     if not isinstance(repo, dict) or not isinstance(repo.get('default_branch'), str):
         raise Blocked('Remote repository metadata is incomplete')

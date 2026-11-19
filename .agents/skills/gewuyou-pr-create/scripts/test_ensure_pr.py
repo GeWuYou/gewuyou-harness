@@ -165,7 +165,7 @@ class RepositoryDiscoveryTests(unittest.TestCase):
     def test_branch_syntax_without_product_naming_policy(self):
         for branch in ("feature/pr-helper", "feat/pr-helper", "team/PR-helper"):
             self.assertTrue(ensure_pr.valid_task_branch(branch))
-        for branch in ("", "-danger", "bad..name", "two words"):
+        for branch in ("", "-danger", "bad..name", "two words", "main-01", "pool/01"):
             self.assertFalse(ensure_pr.valid_task_branch(branch))
 
 

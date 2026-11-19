@@ -10,7 +10,7 @@ Use the `gewuyou-worktree-manager` skill as lifecycle authority; this skill adds
 
 ## Inspect And Classify
 
-Run manager `status` and `doctor`, then inspect only the named slots. Record the registered path, task branch, HEAD, upstream, clean/dirty and conflict state, lease lifecycle, and divergence from both the explicit integration ref and the adapter-declared pool base (or configured origin/HEAD). Never treat `main-XX` as a task branch.
+Run manager `status` and `doctor`, then inspect only the named slots. Record the registered path, task branch, HEAD, upstream, clean/dirty and conflict state, lease lifecycle, and divergence from both the explicit integration ref and the pool base reported by the manager. Treat `pool/NN` and historical `main-NN` as local slot markers.
 
 Classify each task branch:
 
@@ -26,8 +26,9 @@ A deleted or gone upstream is not disposal evidence. A current manager lease mus
 Present the exact slots, branches, integration ref, classification, and intended mutations. Require explicit user confirmation for that cleanup batch, including equivalent histories; reuse existing confirmation for the same target, scope, and risk. Recheck evidence immediately before mutation and ask again only if the proposed batch materially changes.
 
 - For `integrated`, invoke manager `release --worktree <slot> --confirm-integrated <integration-ref>`.
-- For `equivalent-integrated`, recheck cleanliness and patch equivalence immediately before mutation. Switch to the matching `main-XX` marker at current the adapter-declared pool base (or configured origin/HEAD), unset marker upstream, rebuild declared shared links, then delete only the confirmed local task branch. Never fake an ancestry confirmation.
+- For `equivalent-integrated`, recheck cleanliness and patch equivalence immediately before mutation. Use manager `release --merged-pr <number> --base <branch>` when a merged PR proves the exact task source. For a legacy-untracked branch with only confirmed patch-equivalence evidence, switch to a detached HEAD at the reported pool base and run manager reconciliation for that slot. Delete the confirmed local task branch only after reconciliation succeeds. For a leased task without release proof, retain the lease and report the needed proof.
 - Refuse `unreleased` and `unsafe` slots.
 - Run manager `reconcile --confirm <selected-slots>` after release to refresh the confirmed slots.
 
-Verify selected slots are registered, clean, on their correct `main-XX`, at current the adapter-declared pool base (or configured origin/HEAD), and reported `available`; verify only the confirmed task branches were deleted and no unselected worktree changed. Never use `git worktree remove`, delete administrative metadata by hand, or modify the primary checkout.
+Verify each selected slot is registered, clean, on its `pool/NN` marker at the reported pool base, and reported `available`. Check branch deletion against the confirmed list and compare unselected worktrees against the initial inventory.
+Keep the numbered worktree registrations, administrative metadata, and primary checkout intact.
