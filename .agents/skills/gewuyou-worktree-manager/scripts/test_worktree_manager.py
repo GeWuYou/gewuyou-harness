@@ -44,6 +44,7 @@ class WorktreeManagerTests(unittest.TestCase):
         remote = base / "remote.git"
         seed = base / "seed"
         repo = base / "workspace"
+        cls._template_remote = remote.as_posix()
         with mock.patch.dict(os.environ, FIXTURE_ENV):
             run("git", "init", "--bare", str(remote), cwd=base)
             run("git", "init", "-b", "main", str(seed), cwd=base)
@@ -53,9 +54,9 @@ class WorktreeManagerTests(unittest.TestCase):
             (seed / "Justfile").write_text("help:\n    @echo fixture\n", encoding="utf-8")
             run("git", "add", "README.md", "Justfile", cwd=seed)
             run("git", "commit", "-m", "seed", cwd=seed)
-            run("git", "remote", "add", "origin", str(remote), cwd=seed)
+            run("git", "remote", "add", "origin", cls._template_remote, cwd=seed)
             run("git", "push", "-u", "origin", "main", cwd=seed)
-            run("git", "clone", "--branch", "main", str(remote), str(repo), cwd=base)
+            run("git", "clone", "--branch", "main", cls._template_remote, str(repo), cwd=base)
             run("git", "config", "user.email", "test@example.com", cwd=repo)
             run("git", "config", "user.name", "Test User", cwd=repo)
             (repo / ".git" / "info" / "exclude").write_text(".env\n", encoding="utf-8")
@@ -79,10 +80,12 @@ class WorktreeManagerTests(unittest.TestCase):
         self.remote = self.base / "remote.git"
         self.seed = self.base / "seed"
         self.repo = self.base / "workspace"
-        run("git", "remote", "set-url", "origin", str(self.remote), cwd=self.seed)
-        run("git", "remote", "set-url", "origin", str(self.remote), cwd=self.repo)
+        remote_url = self.remote.as_posix()
+        for clone in (self.seed, self.repo):
+            config = clone / ".git" / "config"
+            config.write_text(config.read_text(encoding="utf-8").replace(self._template_remote, remote_url), encoding="utf-8")
 
-    def manager(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def cli(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--repo-dir", str(self.repo), *args],
             cwd=self.repo,
@@ -90,6 +93,22 @@ class WorktreeManagerTests(unittest.TestCase):
             capture_output=True,
             check=check,
         )
+
+    def manager(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        argv = [str(SCRIPT), "--repo-dir", str(self.repo), *args]
+        with mock.patch.dict(os.environ, {}, clear=False), \
+                mock.patch.object(sys, "path", list(sys.path)), \
+                mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            try:
+                code = worktree_manager.main()
+            except SystemExit as exc:
+                code = exc.code if isinstance(exc.code, int) else 1
+        result = subprocess.CompletedProcess(argv, code, stdout.getvalue(), stderr.getvalue())
+        if check and result.returncode != 0:
+            raise subprocess.CalledProcessError(result.returncode, argv, result.stdout, result.stderr)
+        return result
 
     def closeout(self, worker: Path) -> subprocess.CompletedProcess[str]:
         return self.manager("closeout", "--worktree", str(worker))
@@ -385,28 +404,28 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         self.assertFalse((self.repo / ".worktrees").exists())
 
     def test_acquire_status_and_release_reuse_numbered_slot(self) -> None:
-        acquired = self.manager("acquire", "feature/runtime-target")
+        acquired = self.cli("acquire", "feature/runtime-target")
         worker = self.repo / ".worktrees" / "01"
         self.assertIn(str(worker), acquired.stdout)
         self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "feature/runtime-target")
 
-        occupied = self.manager("status", "--json")
+        occupied = self.cli("status", "--json")
         rows = json.loads(occupied.stdout)["worktrees"]
         self.assertEqual(next(row for row in rows if row["path"] == str(worker))["state"], "occupied")
 
-        self.closeout(worker)
-        preview = self.manager("release", "--worktree", str(worker))
+        self.cli("closeout", "--worktree", str(worker))
+        preview = self.cli("release", "--worktree", str(worker))
         self.assertIn("Awaiting developer integration confirmation", preview.stdout)
         self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "feature/runtime-target")
 
-        released = self.manager("release", "--worktree", str(worker), "--confirm-integrated", "origin/main")
+        released = self.cli("release", "--worktree", str(worker), "--confirm-integrated", "origin/main")
         self.assertIn("Released Worktree", released.stdout)
         self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "pool/01")
         self.assertEqual(
             run("git", "rev-parse", "HEAD", cwd=worker).stdout.strip(),
             run("git", "rev-parse", "origin/main", cwd=self.repo).stdout.strip(),
         )
-        self.assertIn("available", self.manager("status").stdout)
+        self.assertIn("available", self.cli("status").stdout)
 
     def test_acquire_reuses_stale_clean_detached_slot_after_fetch(self) -> None:
         worker = self.repo / ".worktrees" / "01"

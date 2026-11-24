@@ -29,6 +29,7 @@ class TaskStartTests(unittest.TestCase):
         cls._template = tempfile.TemporaryDirectory()
         root = Path(cls._template.name).resolve()
         origin, seed, primary = root / 'origin.git', root / 'seed', root / 'primary'
+        cls._template_origin = origin.as_posix()
         with patch.dict(os.environ, GIT_ENV):
             def git(path, *args):
                 return subprocess.check_output(['git', '-C', str(path), *args], text=True,
@@ -39,9 +40,9 @@ class TaskStartTests(unittest.TestCase):
             (seed / '.gitignore').write_text('.env\n')
             git(seed, 'add', 'AGENTS.md', '.gitignore')
             git(seed, 'commit', '-m', 'seed')
-            git(seed, 'remote', 'add', 'origin', str(origin))
+            git(seed, 'remote', 'add', 'origin', cls._template_origin)
             git(seed, 'push', 'origin', 'main')
-            git(root, 'clone', str(origin), str(primary))
+            git(root, 'clone', cls._template_origin, str(primary))
             cls._original = git(primary, 'rev-parse', 'HEAD')
 
     @classmethod
@@ -57,8 +58,10 @@ class TaskStartTests(unittest.TestCase):
         for name in ('origin.git', 'seed', 'primary'):
             shutil.copytree(template / name, self.root / name, symlinks=True)
         self.origin, self.seed, self.primary = self.root / 'origin.git', self.root / 'seed', self.root / 'primary'
-        self.git(self.seed, 'remote', 'set-url', 'origin', str(self.origin))
-        self.git(self.primary, 'remote', 'set-url', 'origin', str(self.origin))
+        origin_url = self.origin.as_posix()
+        for clone in (self.seed, self.primary):
+            config = clone / '.git' / 'config'
+            config.write_text(config.read_text(encoding='utf-8').replace(self._template_origin, origin_url), encoding='utf-8')
         self.original = self._original
 
     def git(self, root, *args):
