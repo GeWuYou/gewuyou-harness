@@ -38,7 +38,9 @@ class AdapterFixture(unittest.TestCase):
 class ProjectionTests(AdapterFixture):
     def test_claude_stub_keeps_discovery_metadata_and_points_to_canonical_body(self):
         agent_adapters.sync(self.root, ['claude'])
-        text = self.stub('gewuyou-daily').read_text(encoding='utf-8')
+        raw = self.stub('gewuyou-daily').read_bytes()
+        self.assertNotIn(b'\r\n', raw)
+        text = raw.decode('utf-8')
         front = yaml.safe_load(text.split('---\n')[1])
         self.assertEqual(front, {'name': 'gewuyou-daily',
                                  'description': 'Prepare commits; preparation alone does not commit.'})
@@ -66,10 +68,6 @@ class ProjectionTests(AdapterFixture):
         front = yaml.safe_load(self.stub('gewuyou-explicit').read_text(encoding='utf-8').split('---\n')[1])
         self.assertNotIn('disable-model-invocation', front)
         self.assertEqual(agent_adapters.check(self.root), [])
-
-    def test_generated_files_use_lf(self):
-        agent_adapters.sync(self.root, ['claude'])
-        self.assertNotIn(b'\r\n', self.stub('gewuyou-daily').read_bytes())
 
     def test_drift_is_reported_and_sync_repairs_only_generated_files(self):
         self.assertEqual(len(agent_adapters.check(self.root)), 2)

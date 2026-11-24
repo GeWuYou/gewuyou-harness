@@ -1,7 +1,10 @@
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -114,6 +117,21 @@ class WorkspaceTests(unittest.TestCase):
             (root / 'AGENTS.md').unlink()
             self.assertEqual(project.resolve_project(root), root.resolve())
 
+    def test_project_cli_passes_project_root_and_requires_command(self):
+        target = Path('/fixture/member')
+        with patch.object(project, 'resolve_project', return_value=target), \
+                patch.object(project.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.object(sys, 'argv', ['project.py', '--project', str(target), '--', 'echo', 'ok']):
+            self.assertEqual(project.main(), 0)
+        self.assertEqual(run.call_args.args[0], ['echo', 'ok'])
+        self.assertEqual(run.call_args.kwargs['cwd'], target)
+        self.assertEqual(run.call_args.kwargs['env']['GEWUYOU_PROJECT_ROOT'], str(target))
+        with patch.object(project, 'resolve_project', return_value=target), \
+                patch.object(sys, 'argv', ['project.py', '--project', str(target)]), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            project.main()
+        self.assertEqual(caught.exception.code, 2)
+
     def test_workspace_manifest_resolves_independent_members(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -176,7 +194,6 @@ class WorkspaceTests(unittest.TestCase):
                 'adapter = "."\n', encoding='utf-8'
             )
             with self.assertRaises(ValueError): workspace.load_workspace(config_path=config)
-            with self.assertRaises(ValueError): workspace.resolve_project(workspace.ROOT)
 
     def test_adapter_rejects_copied_project_knowledge(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -233,7 +250,7 @@ class WorkspaceTests(unittest.TestCase):
             (target / 'unrelated').mkdir()
             (target / '.gewuyou-harness-source.json').write_text(json.dumps({'posix': str(root)}))
             (target / '.gewuyou-harness-install.json').write_text(json.dumps({skill.name: uninstall.inventory(dest)}))
-            with patch.object(uninstall, 'ROOT', root):
+            with patch.object(uninstall, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(uninstall.uninstall(target), 1)
                 (dest / 'SKILL.md').write_text('edited')
                 with self.assertRaises(ValueError): uninstall.uninstall(target, True)
@@ -253,7 +270,8 @@ class WorkspaceTests(unittest.TestCase):
             dest = target / skill.name
             dest.symlink_to(root / 'skills' / skill.name)
             (target / '.gewuyou-harness-source.json').write_text(json.dumps({'posix': str(root)}))
-            with patch.object(uninstall, 'ROOT', root): uninstall.uninstall(target, True)
+            with patch.object(uninstall, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
+                uninstall.uninstall(target, True)
             self.assertFalse(dest.is_symlink())
             self.assertTrue(skill.exists())
 

@@ -17,7 +17,7 @@ class SkillDiscoveryTests(unittest.TestCase):
         self.guide = self.root / 'docs/skills.md'
         self.guide.parent.mkdir()
         self.guide.write_text('# Tasks\n', encoding='utf-8')
-        self.add_skill('gewuyou-example')
+        self.package, self.ui = self.add_skill('gewuyou-example')
 
     def add_skill(self, name, catalog=True):
         package = self.root / '.agents/skills' / name
@@ -25,19 +25,19 @@ class SkillDiscoveryTests(unittest.TestCase):
         (package / 'SKILL.md').write_text(
             f'---\nname: {name}\ndescription: Summarize selected evidence.\n---\n\nInstructions.\n',
             encoding='utf-8')
-        self.ui = package / 'agents/openai.yaml'
+        ui = package / 'agents/openai.yaml'
         self.write_ui({'interface': {
             'display_name': f'Gewuyou · {name}',
             'short_description': '整理当前任务的已有执行证据并列出缺口，供后续审查与交接使用',
             'default_prompt': f'使用 ${name} 整理当前证据。',
-        }})
+        }}, ui)
         if catalog:
             with self.guide.open('a', encoding='utf-8') as stream:
                 stream.write(f'[Task](../.agents/skills/{name}/SKILL.md) `${name}`\n')
-        return package
+        return package, ui
 
-    def write_ui(self, data):
-        self.ui.write_text(yaml.safe_dump(data, allow_unicode=True), encoding='utf-8')
+    def write_ui(self, data, ui=None):
+        (ui or self.ui).write_text(yaml.safe_dump(data, allow_unicode=True), encoding='utf-8')
 
     def assert_finding(self, text):
         findings = validate(self.root)
@@ -49,13 +49,13 @@ class SkillDiscoveryTests(unittest.TestCase):
         self.assertEqual([], validate(self.root))
 
     def test_new_skill_requires_ui_and_catalog(self):
-        self.add_skill('gewuyou-new', catalog=False)
-        self.ui.unlink()
+        _, ui = self.add_skill('gewuyou-new', catalog=False)
+        ui.unlink()
         self.assert_finding('gewuyou-new/agents/openai.yaml: cannot read')
         self.assert_finding('missing skill entry linking to gewuyou-new/SKILL.md')
 
     def test_rename_requires_prompt_and_catalog_updates(self):
-        old = self.root / '.agents/skills/gewuyou-example'
+        old = self.package
         renamed = old.with_name('gewuyou-renamed')
         old.rename(renamed)
         entry = renamed / 'SKILL.md'
@@ -72,7 +72,7 @@ class SkillDiscoveryTests(unittest.TestCase):
         self.assert_finding('exact skill invocation')
 
     def test_removed_skill_is_not_a_valid_catalog_entry(self):
-        shutil.rmtree(self.ui.parents[1])
+        shutil.rmtree(self.package)
         self.assert_finding('broken link')
         self.assert_finding('unknown skill invocation')
 
@@ -91,22 +91,15 @@ class SkillDiscoveryTests(unittest.TestCase):
                 self.assertEqual(length in (24, 65), bool(validate(self.root)))
         first['interface']['short_description'] = '文' * 25
         self.write_ui(first)
-        self.add_skill('gewuyou-second')
-        second = yaml.safe_load(self.ui.read_text())
+        _, second_ui = self.add_skill('gewuyou-second')
+        second = yaml.safe_load(second_ui.read_text())
         second['interface']['display_name'] = first['interface']['display_name']
-        self.write_ui(second)
+        self.write_ui(second, second_ui)
         self.assert_finding('duplicate display_name')
 
-    def test_manager_accepts_default_and_explicit_implicit_invocation(self):
-        self.add_skill('gewuyou-team-lead')
-        self.assertEqual([], validate(self.root))
+    def test_invocation_policy_accepts_default_or_booleans_and_rejects_other_types(self):
         data = yaml.safe_load(self.ui.read_text())
-        data['policy'] = {'allow_implicit_invocation': True}
-        self.write_ui(data)
         self.assertEqual([], validate(self.root))
-
-    def test_invocation_policy_accepts_booleans_and_rejects_other_types(self):
-        data = yaml.safe_load(self.ui.read_text())
         for allowed in (True, False):
             with self.subTest(allowed=allowed):
                 data['policy'] = {'allow_implicit_invocation': allowed}
@@ -119,12 +112,11 @@ class SkillDiscoveryTests(unittest.TestCase):
                 self.assert_finding('must be a boolean')
 
     def test_missing_frontmatter_or_broken_nested_links_are_reported(self):
-        package = self.ui.parents[1]
-        entry = package / 'SKILL.md'
+        entry = self.package / 'SKILL.md'
         entry.write_text('Instructions without frontmatter.\n')
         self.assert_finding('invalid name/description')
-        (package / 'references').mkdir()
-        (package / 'references/more.md').write_text('[Missing](gone.md)\n')
+        (self.package / 'references').mkdir()
+        (self.package / 'references/more.md').write_text('[Missing](gone.md)\n')
         self.assert_finding('references/more.md: broken link gone.md')
 
 

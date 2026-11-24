@@ -1,4 +1,6 @@
 """Task watch contracts, persistent recovery and literal command execution."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -283,6 +285,28 @@ class TaskWatchTests(unittest.TestCase):
         self.assertEqual(result, {'error': 'probe_output_too_large'})
         result = watch.command([sys.executable, '-c', 'print("invalid")'], 3, read_output=True)
         self.assertEqual(result, {'error': 'invalid_probe_json'})
+
+    def test_main_cli_routes_actions_and_sanitizes_os_errors(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(['status', str(self.spec_path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())['status'], 'not_started')
+
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = main(['ack', str(self.spec_path)])
+        self.assertEqual(code, 1)
+        self.assertIn('--event and --owner', json.loads(stdout.getvalue())['error'])
+
+        stdout = io.StringIO()
+        with patch('task_watch.Watch.status', side_effect=OSError('/secret/host/path')), \
+                contextlib.redirect_stdout(stdout):
+            code = main(['status', str(self.spec_path)])
+        self.assertEqual(code, 1)
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual(payload['error'], 'Cannot read or persist watch data')
+        self.assertNotIn('/secret', json.dumps(payload))
 
 
 if __name__ == '__main__':
