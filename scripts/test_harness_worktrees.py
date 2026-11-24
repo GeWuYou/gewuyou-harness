@@ -12,45 +12,66 @@ import task_state
 
 ROOT = Path(__file__).resolve().parents[1]
 MANAGER = Path('.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py')
+FIXTURE_ENV = {
+    'GEWUYOU_TARGET_KIND': 'member', 'GEWUYOU_MARKER_PREFIX': 'foreign',
+    'GEWUYOU_DEFAULT_BASE_BRANCH': 'wrong', 'GEWUYOU_POOL_BASE_REF': 'origin/wrong',
+    'GEWUYOU_MAX_WORKTREE_SLOTS': '1', 'GEWUYOU_RUNTIME_CAPABILITIES': 'invalid product runtime',
+    'GEWUYOU_SHARED_LINKS': 'invalid product links',
+    'GEWUYOU_HOSTING': '{"provider":"github","origin":"https://foreign.invalid/a/b"}',
+    'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_0': 'core.autocrlf', 'GIT_CONFIG_VALUE_0': 'false',
+    'GIT_CONFIG_KEY_1': 'core.safecrlf', 'GIT_CONFIG_VALUE_1': 'false',
+}
 
 
 class HarnessWorktreeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._template = tempfile.TemporaryDirectory()
+        base = Path(cls._template.name)
+        seed, repo, remote = (base / name for name in ('seed', 'harness', 'remote.git'))
+        cls._template_remote = remote.as_posix()
+        seed.mkdir()
+        shutil.copytree(ROOT / 'scripts', seed / 'scripts', ignore=shutil.ignore_patterns('__pycache__', 'test_*.py'))
+        (seed / MANAGER).parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / MANAGER, seed / MANAGER)
+        (seed / '.gitignore').write_text('.worktrees/\n.local/\n__pycache__/\n*.pyc\n', encoding='utf-8')
+        (seed / 'README.md').write_text('initial\n', encoding='utf-8')
+        env = {**os.environ, **FIXTURE_ENV}
+        def git(root, *args):
+            return subprocess.run(['git', '-C', str(root), *args], env=env, capture_output=True,
+                                  text=True, encoding='utf-8', check=True, timeout=120)
+        git(base, 'init', '--bare', '--initial-branch=main', str(remote))
+        git(seed, 'init', '-b', 'main')
+        for key, value in (('user.name', 'Fixture'), ('user.email', 'fixture@example.invalid')):
+            git(seed, 'config', key, value)
+        git(seed, 'add', '.')
+        git(seed, 'commit', '-m', 'fixture harness')
+        git(seed, 'remote', 'add', 'origin', cls._template_remote)
+        git(seed, 'push', '-u', 'origin', 'main')
+        git(base, 'clone', cls._template_remote, str(repo))
+        for key, value in (('user.name', 'Fixture'), ('user.email', 'fixture@example.invalid')):
+            git(repo, 'config', key, value)
+        cls._original_head = git(repo, 'rev-parse', 'HEAD').stdout.strip()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._template.cleanup()
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
-        self.seed, self.repo, self.remote = (self.base / name for name in ('seed', 'harness', 'remote.git'))
-        self.seed.mkdir()
-        shutil.copytree(ROOT / 'scripts', self.seed / 'scripts', ignore=shutil.ignore_patterns('__pycache__', 'test_*.py'))
-        (self.seed / MANAGER).parent.mkdir(parents=True)
-        shutil.copyfile(ROOT / MANAGER, self.seed / MANAGER)
-        (self.seed / '.gitignore').write_text('.worktrees/\n.local/\n__pycache__/\n*.pyc\n', encoding='utf-8')
-        (self.seed / 'README.md').write_text('initial\n', encoding='utf-8')
-        self.env = {**os.environ, 'GEWUYOU_TARGET_KIND': 'member', 'GEWUYOU_MARKER_PREFIX': 'foreign',
-                    'GEWUYOU_DEFAULT_BASE_BRANCH': 'wrong', 'GEWUYOU_POOL_BASE_REF': 'origin/wrong',
-                    'GEWUYOU_MAX_WORKTREE_SLOTS': '1', 'GEWUYOU_RUNTIME_CAPABILITIES': 'invalid product runtime',
-                    'GEWUYOU_SHARED_LINKS': 'invalid product links',
-                    'GEWUYOU_HOSTING': '{"provider":"github","origin":"https://foreign.invalid/a/b"}',
-                    'GIT_CONFIG_COUNT': '2', 'GIT_CONFIG_KEY_0': 'core.autocrlf', 'GIT_CONFIG_VALUE_0': 'false',
-                    'GIT_CONFIG_KEY_1': 'core.safecrlf', 'GIT_CONFIG_VALUE_1': 'false'}
-        self.git(self.base, 'init', '--bare', '--initial-branch=main', str(self.remote))
-        self.git(self.seed, 'init', '-b', 'main')
-        self.identity(self.seed)
-        self.git(self.seed, 'add', '.')
-        self.git(self.seed, 'commit', '-m', 'fixture harness')
-        self.git(self.seed, 'remote', 'add', 'origin', str(self.remote))
-        self.git(self.seed, 'push', '-u', 'origin', 'main')
-        self.git(self.base, 'clone', str(self.remote), str(self.repo))
-        self.identity(self.repo)
-        self.original_head = self.git(self.repo, 'rev-parse', 'HEAD').stdout.strip()
+        self.env = {**os.environ, **FIXTURE_ENV}
+        for name in ('remote.git', 'harness'):
+            shutil.copytree(Path(self._template.name) / name, self.base / name, symlinks=True)
+        self.remote, self.repo = self.base / 'remote.git', self.base / 'harness'
+        config = self.repo / '.git' / 'config'
+        config.write_text(config.read_text(encoding='utf-8').replace(self._template_remote, self.remote.as_posix()), encoding='utf-8')
+        self.original_head = self._original_head
 
     def git(self, root, *args):
         return subprocess.run(['git', '-C', str(root), *args], env=self.env, capture_output=True,
                               text=True, encoding='utf-8', check=True, timeout=120)
-
-    def identity(self, root):
-        self.git(root, 'config', 'user.name', 'Fixture')
-        self.git(root, 'config', 'user.email', 'fixture@example.invalid')
 
     def manager(self, *args, target=None, explicit=True, check=True):
         root = target or self.repo
