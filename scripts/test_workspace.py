@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -115,6 +116,21 @@ class WorkspaceTests(unittest.TestCase):
             self.assertEqual(project.resolve_project(root), root.resolve())
             (root / 'AGENTS.md').unlink()
             self.assertEqual(project.resolve_project(root), root.resolve())
+
+    def test_project_cli_passes_project_root_and_requires_command(self):
+        target = Path('/fixture/member')
+        with patch.object(project, 'resolve_project', return_value=target), \
+                patch.object(project.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.object(sys, 'argv', ['project.py', '--project', str(target), '--', 'echo', 'ok']):
+            self.assertEqual(project.main(), 0)
+        self.assertEqual(run.call_args.args[0], ['echo', 'ok'])
+        self.assertEqual(run.call_args.kwargs['cwd'], target)
+        self.assertEqual(run.call_args.kwargs['env']['GEWUYOU_PROJECT_ROOT'], str(target))
+        with patch.object(project, 'resolve_project', return_value=target), \
+                patch.object(sys, 'argv', ['project.py', '--project', str(target)]), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
+            project.main()
+        self.assertEqual(caught.exception.code, 2)
 
     def test_workspace_manifest_resolves_independent_members(self):
         with tempfile.TemporaryDirectory() as temp:

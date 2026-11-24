@@ -29,6 +29,7 @@ class HarnessWorktreeTests(unittest.TestCase):
         cls._template = tempfile.TemporaryDirectory()
         base = Path(cls._template.name)
         seed, repo, remote = (base / name for name in ('seed', 'harness', 'remote.git'))
+        cls._template_remote = remote.as_posix()
         seed.mkdir()
         shutil.copytree(ROOT / 'scripts', seed / 'scripts', ignore=shutil.ignore_patterns('__pycache__', 'test_*.py'))
         (seed / MANAGER).parent.mkdir(parents=True)
@@ -45,9 +46,9 @@ class HarnessWorktreeTests(unittest.TestCase):
             git(seed, 'config', key, value)
         git(seed, 'add', '.')
         git(seed, 'commit', '-m', 'fixture harness')
-        git(seed, 'remote', 'add', 'origin', str(remote))
+        git(seed, 'remote', 'add', 'origin', cls._template_remote)
         git(seed, 'push', '-u', 'origin', 'main')
-        git(base, 'clone', str(remote), str(repo))
+        git(base, 'clone', cls._template_remote, str(repo))
         for key, value in (('user.name', 'Fixture'), ('user.email', 'fixture@example.invalid')):
             git(repo, 'config', key, value)
         cls._original_head = git(repo, 'rev-parse', 'HEAD').stdout.strip()
@@ -64,7 +65,8 @@ class HarnessWorktreeTests(unittest.TestCase):
         for name in ('remote.git', 'harness'):
             shutil.copytree(Path(self._template.name) / name, self.base / name, symlinks=True)
         self.remote, self.repo = self.base / 'remote.git', self.base / 'harness'
-        self.git(self.repo, 'remote', 'set-url', 'origin', str(self.remote))
+        config = self.repo / '.git' / 'config'
+        config.write_text(config.read_text(encoding='utf-8').replace(self._template_remote, self.remote.as_posix()), encoding='utf-8')
         self.original_head = self._original_head
 
     def git(self, root, *args):
