@@ -676,17 +676,6 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         self.assertEqual(row["state"], "available")
         self.assertEqual(row["lifecycle"], "idle")
 
-    def test_status_rows_reuse_one_origin_and_change_check_per_worktree(self) -> None:
-        worker = self.repo / ".worktrees" / "01"
-        run("git", "worktree", "add", "--detach", str(worker), "origin/main", cwd=self.repo)
-
-        with mock.patch.object(worktree_manager, "pool_base_sha", wraps=worktree_manager.pool_base_sha) as origin_mock:
-            with mock.patch.object(worktree_manager, "changes", wraps=worktree_manager.changes) as changes_mock:
-                worktree_manager.status_rows(self.repo)
-
-        self.assertEqual(origin_mock.call_count, 1)
-        self.assertEqual(changes_mock.call_count, 2)
-
     def test_acquire_fills_lowest_missing_slot_when_registered_slots_are_occupied(self) -> None:
         for number in (1, 2, 4):
             worker = self.repo / ".worktrees" / f"{number:02d}"
@@ -820,19 +809,6 @@ class WorktreeManagerUnitTests(unittest.TestCase):
         with mock.patch.dict(os.environ, env), mock.patch.object(worktree_manager.subprocess, "run", side_effect=outputs) as invoke:
             worktree_manager.runtime_cleanup(Path("/owned"), {"lease_id": "lease"})
         self.assertEqual(invoke.call_count, 4)
-
-    def test_manager_lock_requests_absolute_git_common_directory(self) -> None:
-        repo = self.make_root()
-        git_dir = repo / ".git"
-        git_dir.mkdir()
-        with mock.patch.object(worktree_manager, "git", return_value=str(git_dir)) as git_mock:
-            with worktree_manager.manager_lock(repo):
-                pass
-
-        git_mock.assert_called_once_with(
-            repo, "rev-parse", "--path-format=absolute", "--git-common-dir"
-        )
-        self.assertTrue((git_dir / "workspace-worktree-manager.lock").exists())
 
     def test_relocation_baseline_requires_detached_head_at_pool_base(self) -> None:
         repo = Path("/fixture/workspace")

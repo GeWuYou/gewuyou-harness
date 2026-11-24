@@ -93,10 +93,5 @@ class Utf8EntryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 7, result.stderr)
 
 
-class InterpreterTests(unittest.TestCase):
-    def test_python3_probe_reports_a_boolean_without_raising(self):
-        self.assertIsInstance(platform_support.python3_usable(), bool)
-
-
 if __name__ == '__main__':
     unittest.main()

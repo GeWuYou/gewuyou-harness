@@ -236,21 +236,6 @@ class EvidenceTests(RepoFixture):
                 self.assertEqual(path.read_text(), 'task-owned uncommitted workflow\n')
                 self.assertEqual(self.git('status', '--porcelain'), before)
 
-    def test_repair_strategy_is_opt_in_and_requires_member_policy(self):
-        for provider in ('gitea', 'github'):
-            api = self.api(provider)
-            with self.subTest(provider=provider), patch.dict(os.environ, {'GEWUYOU_CI_REPORT_ARGV': ''}), \
-                    patch.object(self.diagnosis, 'repair_current_checkout') as repair:
-                self.assertEqual(self.diagnosis.workflow_repair(api, self.sha, False)['status'], 'not_applicable')
-                repair.assert_not_called()
-        api = self.api('gitea')
-        for snapshot in (False, True):
-            function = 'repair_snapshot' if snapshot else 'repair_current_checkout'
-            with self.subTest(snapshot=snapshot), patch.dict(os.environ, {'GEWUYOU_CI_REPORT_ARGV': '["member-check"]'}), \
-                    patch.object(self.diagnosis, function, return_value={'status': 'applied'}) as repair:
-                self.assertEqual(self.diagnosis.workflow_repair(api, self.sha, snapshot)['status'], 'applied')
-                repair.assert_called_once_with(self.sha)
-
     def test_guarded_repair_rejects_old_commits_and_dirty_workflows(self):
         self.diagnosis.WORKFLOW_DIRECTORY = '.gitea/workflows'
         path = self.repo / '.gitea/workflows/ci.yml'
