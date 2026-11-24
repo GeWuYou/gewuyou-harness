@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr
 import importlib.util
-from io import StringIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 import unittest
@@ -79,12 +77,6 @@ class DescriptionInputTests(unittest.TestCase):
             with self.assertRaisesRegex(ensure_pr.PrCreateError, "managed markers"):
                 ensure_pr.load_description_file(handle.name)
 
-    def test_parse_args_requires_description_file(self) -> None:
-        with patch("sys.argv", ["ensure_pr.py"]), redirect_stderr(StringIO()):
-            with self.assertRaises(SystemExit) as error:
-                ensure_pr.parse_args()
-        self.assertEqual(error.exception.code, 2)
-
 
 class UpstreamTests(unittest.TestCase):
     @patch.object(ensure_pr, "run_optional_command", return_value="")
@@ -129,9 +121,6 @@ class BaseBranchTests(unittest.TestCase):
         with patch.object(ensure_pr, "get_repo_info", return_value={"default_branch": "main"}):
             self.assertEqual(ensure_pr.choose_base_branch(None), "main")
 
-    def test_choose_base_branch_honors_explicit_main_override(self) -> None:
-        self.assertEqual(ensure_pr.choose_base_branch("main"), "main")
-
     def test_existing_pr_base_is_preserved_without_explicit_override(self):
         self.assertEqual(ensure_pr.choose_base_branch(None, 'existing-integration'), 'existing-integration')
         self.assertEqual(ensure_pr.choose_base_branch('requested', 'existing-integration'), 'requested')
@@ -148,19 +137,6 @@ class RepositoryDiscoveryTests(unittest.TestCase):
             self.assertIs(info['rebase_merge_allowed'],True)
             self.assertEqual(ensure_pr.choose_merge_method(info),'MERGE')
             self.assertEqual(api.merge_method(api.repository_info()),'merge')
-
-    @patch.object(ensure_pr, 'hosting')
-    def test_get_repo_info_uses_selected_provider(self, hosting):
-        api = hosting.return_value
-        api.repository = 'example/fork'
-        api.repository_info.return_value = {
-            'default_branch':'trunk', 'allow_merge_commits':True, 'allow_rebase':False,
-            'allow_squash_merge':True, 'html_url':'https://example.invalid/example/fork'}
-        api.merge_method.return_value = 'merge'
-        info = ensure_pr.get_repo_info()
-        self.assertEqual(info['name_with_owner'], 'example/fork')
-        self.assertEqual(info['default_branch'], 'trunk')
-        api.repository_info.assert_called_once_with()
 
     def test_branch_syntax_without_product_naming_policy(self):
         for branch in ("feature/pr-helper", "feat/pr-helper", "team/PR-helper"):

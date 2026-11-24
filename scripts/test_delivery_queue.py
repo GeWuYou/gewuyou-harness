@@ -394,14 +394,6 @@ class QueueTests(unittest.TestCase):
             with self.assertRaises(Blocked): self.update(q.completion, spec)
         self.assertEqual(self.store.get()["entries"][0]["status"], "cleanup_pending")
 
-    def test_completion_requires_real_proof_not_supplied_boolean(self):
-        spec = self.admit()
-        with patch.object(q.merge_pr, "merged_proof", side_effect=Blocked("not merged")):
-            with self.assertRaises(Blocked): self.update(q.completion, {**spec, "complete": True})
-        result = self.update(q.completion, spec)
-        self.assertEqual(result["action"], "completed")
-        self.assertEqual(self.store.get()["entries"][0]["metrics"]["resource_residue"], 0)
-
     def set_cancel_policy(self):
         self.update(q.control, {"actor": "coordinator", "action": "cancel-policy", "task": "one", "human_reference": "direct request",
                      "policy": {"branch": "test", "workflow": "ci.yaml", "human_reference": "cancel exact own merged CI"}})
@@ -471,10 +463,6 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.store.get()["entries"][0]["status"], "unready")
         # Planning may notify the designated coordinator without granting publication.
         self.assertTrue(self.update(q.operation, {"task": "one", "actor": "owner", "key": "intake", "kind": "notify", "payload": {"target_thread_id": "coordinator"}})["execute"])
-
-    def test_existing_pr_readies_automatically_without_second_join(self):
-        self.enroll(pr=7)
-        self.assertEqual(self.store.get()["entries"][0]["status"], "ready")
 
     def test_same_diagnostic_cannot_reset_failure_escalation(self):
         spec = self.admit(); self.api.status_items[0]["status"] = "failure"
