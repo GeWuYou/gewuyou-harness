@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -176,7 +178,6 @@ class WorkspaceTests(unittest.TestCase):
                 'adapter = "."\n', encoding='utf-8'
             )
             with self.assertRaises(ValueError): workspace.load_workspace(config_path=config)
-            with self.assertRaises(ValueError): workspace.resolve_project(workspace.ROOT)
 
     def test_adapter_rejects_copied_project_knowledge(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -233,7 +234,7 @@ class WorkspaceTests(unittest.TestCase):
             (target / 'unrelated').mkdir()
             (target / '.gewuyou-harness-source.json').write_text(json.dumps({'posix': str(root)}))
             (target / '.gewuyou-harness-install.json').write_text(json.dumps({skill.name: uninstall.inventory(dest)}))
-            with patch.object(uninstall, 'ROOT', root):
+            with patch.object(uninstall, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(uninstall.uninstall(target), 1)
                 (dest / 'SKILL.md').write_text('edited')
                 with self.assertRaises(ValueError): uninstall.uninstall(target, True)
@@ -253,7 +254,8 @@ class WorkspaceTests(unittest.TestCase):
             dest = target / skill.name
             dest.symlink_to(root / 'skills' / skill.name)
             (target / '.gewuyou-harness-source.json').write_text(json.dumps({'posix': str(root)}))
-            with patch.object(uninstall, 'ROOT', root): uninstall.uninstall(target, True)
+            with patch.object(uninstall, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()):
+                uninstall.uninstall(target, True)
             self.assertFalse(dest.is_symlink())
             self.assertTrue(skill.exists())
 

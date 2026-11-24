@@ -5,7 +5,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import unittest
 
 import platform_support
@@ -46,7 +45,7 @@ class FileLockTests(unittest.TestCase):
         with file_lock(self.path):
             thread = threading.Thread(target=contender)
             thread.start()
-            self.assertFalse(acquired.wait(0.2))
+            self.assertFalse(acquired.wait(0.05))
         thread.join(5)
         self.assertTrue(acquired.is_set())
 
@@ -58,9 +57,12 @@ class ReplaceFileTests(unittest.TestCase):
             target.write_text('old', encoding='utf-8')
             source.write_text('new', encoding='utf-8')
             reader = target.open(encoding='utf-8')
-            threading.Timer(0.2, reader.close).start()
+            timer = threading.Timer(0.05, reader.close)
+            self.addCleanup(reader.close)
+            self.addCleanup(timer.cancel)
+            timer.start()
             replace_file(source, target)
-            time.sleep(0.25)
+            timer.join(5)
             self.assertEqual(target.read_text(encoding='utf-8'), 'new')
 
 

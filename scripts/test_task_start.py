@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -15,32 +16,50 @@ from task_start import StartBlocked, synchronize
 from task_state import command_guard
 import workspace
 
+GIT_ENV = {
+    'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
+    'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
+    'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.com',
+}
+
 
 class TaskStartTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._template = tempfile.TemporaryDirectory()
+        root = Path(cls._template.name).resolve()
+        origin, seed, primary = root / 'origin.git', root / 'seed', root / 'primary'
+        with patch.dict(os.environ, GIT_ENV):
+            def git(path, *args):
+                return subprocess.check_output(['git', '-C', str(path), *args], text=True,
+                                               stderr=subprocess.PIPE).strip()
+            git(root, 'init', '--bare', '--initial-branch=main', str(origin))
+            git(root, 'init', '--initial-branch=main', str(seed))
+            (seed / 'AGENTS.md').write_text('fixture rules\n')
+            (seed / '.gitignore').write_text('.env\n')
+            git(seed, 'add', 'AGENTS.md', '.gitignore')
+            git(seed, 'commit', '-m', 'seed')
+            git(seed, 'remote', 'add', 'origin', str(origin))
+            git(seed, 'push', 'origin', 'main')
+            git(root, 'clone', str(origin), str(primary))
+            cls._original = git(primary, 'rev-parse', 'HEAD')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._template.cleanup()
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
-        self.origin = self.root / 'origin.git'
-        self.seed = self.root / 'seed'
-        self.primary = self.root / 'primary'
-        self.env = patch.dict(os.environ, {
-            'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull,
-            'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.com',
-            'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.com',
-        })
-        self.env.start()
-        self.addCleanup(self.env.stop)
-        self.git(self.root, 'init', '--bare', '--initial-branch=main', str(self.origin))
-        self.git(self.root, 'init', '--initial-branch=main', str(self.seed))
-        (self.seed / 'AGENTS.md').write_text('fixture rules\n')
-        (self.seed / '.gitignore').write_text('.env\n')
-        self.git(self.seed, 'add', 'AGENTS.md', '.gitignore')
-        self.git(self.seed, 'commit', '-m', 'seed')
-        self.git(self.seed, 'remote', 'add', 'origin', str(self.origin))
-        self.git(self.seed, 'push', 'origin', 'main')
-        self.git(self.root, 'clone', str(self.origin), str(self.primary))
-        self.original = self.git(self.primary, 'rev-parse', 'HEAD')
+        self.enterContext(patch.dict(os.environ, GIT_ENV))
+        template = Path(self._template.name).resolve()
+        for name in ('origin.git', 'seed', 'primary'):
+            shutil.copytree(template / name, self.root / name, symlinks=True)
+        self.origin, self.seed, self.primary = self.root / 'origin.git', self.root / 'seed', self.root / 'primary'
+        self.git(self.seed, 'remote', 'set-url', 'origin', str(self.origin))
+        self.git(self.primary, 'remote', 'set-url', 'origin', str(self.origin))
+        self.original = self._original
 
     def git(self, root, *args):
         return subprocess.check_output(['git', '-C', str(root), *args], text=True,

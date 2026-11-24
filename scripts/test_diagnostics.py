@@ -1,13 +1,10 @@
 import json
 import sys
-import unittest
-from unittest.mock import patch
+
 import test_adapter_runtime as fixtures
 
 
-class DiagnosticTests(unittest.TestCase):
-    setUp = fixtures.AdapterRuntimeTests.setUp
-    cli = fixtures.AdapterRuntimeTests.cli
+class DiagnosticTests(fixtures.AdapterFixture):
     def test_doctor_does_not_execute_capabilities(self):
         result = self.cli('workspace', 'doctor')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -22,12 +19,12 @@ class DiagnosticTests(unittest.TestCase):
     def test_doctor_reports_missing_tool(self):
         path = self.adapter / 'workspace.toml'
         path.write_text(self.manifest.replace(json.dumps(sys.executable), '"certainly-missing-harness-tool"'))
-        result = self.cli('workspace', 'doctor')
+        result = self.run_main('workspace', 'doctor')
         self.assertEqual(result.returncode, 2)
         self.assertIn('EXECUTABLE_MISSING', result.stdout)
 
     def test_invalid_doctor_has_structured_failure(self):
-        result = self.cli('workspace', 'doctor', 'not-configured')
+        result = self.run_main('workspace', 'doctor', 'not-configured')
         self.assertEqual(result.returncode, 2)
         self.assertEqual(json.loads(result.stdout)['findings'][0]['code'], 'WORKSPACE_INVALID')
 
@@ -46,7 +43,7 @@ class DiagnosticTests(unittest.TestCase):
             readme.write_text(adapter_policy, encoding='utf-8')
             for flags in ((), ('--compact',)):
                 with self.subTest(project_policy=project_policy, flags=flags):
-                    result = self.cli('workspace', 'context', *flags)
+                    result = self.run_main('workspace', 'context', *flags)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     data = json.loads(result.stdout)
                     self.assertEqual(data['adapter_guidance'], {'path': str(readme), 'exists': True})
@@ -62,7 +59,7 @@ class DiagnosticTests(unittest.TestCase):
     def test_context_reports_missing_optional_readme_without_breaking_schema_one(self):
         for flags in ((), ('--compact',)):
             with self.subTest(flags=flags):
-                result = self.cli('workspace', 'context', *flags)
+                result = self.run_main('workspace', 'context', *flags)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)['adapter_guidance'],
                                  {'path': str(self.adapter / 'README.md'), 'exists': False})
@@ -71,14 +68,14 @@ class DiagnosticTests(unittest.TestCase):
         outside = self.adapter.parent / 'outside-readme.md'
         outside.write_text('Foreign guidance')
         (self.adapter / 'README.md').symlink_to(outside)
-        result = self.cli('workspace', 'context')
+        result = self.run_main('workspace', 'context')
         self.assertEqual(result.returncode, 2)
         self.assertNotIn('Foreign guidance', result.stdout)
         self.assertIn('escapes', result.stderr)
 
     def test_compact_context_preserves_default_output(self):
-        compact = json.loads(self.cli('workspace', 'context', '--compact').stdout)
-        original = json.loads(self.cli('workspace', 'context').stdout)
+        compact = json.loads(self.run_main('workspace', 'context', '--compact').stdout)
+        original = json.loads(self.run_main('workspace', 'context').stdout)
         self.assertEqual(len(compact['members']), 1)
         self.assertIn('dirty', compact['members'][0])
         self.assertEqual(len(original['members']), 2)
