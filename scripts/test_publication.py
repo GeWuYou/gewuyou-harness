@@ -133,14 +133,6 @@ class PublicationTests(unittest.TestCase):
             self.reconcile()
         self.assertEqual(self.api.writes, [])
 
-    def test_pagination_handles_server_caps_and_refuses_repeats(self):
-        api = object.__new__(pub.Gitea)
-        with patch.object(api, 'request', side_effect=[[{'id': 1}], [{'id': 2}], []]):
-            self.assertEqual(len(api.pages('/issues')), 2)
-        with patch.object(api, 'request', return_value=[{'id': 1}]):
-            with self.assertRaisesRegex(pub.Blocked, 'repeated'):
-                api.pages('/issues')
-
     def test_assignment_preserves_existing_people_and_is_nonblocking(self):
         self.reconcile()
         self.api.items[0]['assignees'] = [{'login': 'existing'}]

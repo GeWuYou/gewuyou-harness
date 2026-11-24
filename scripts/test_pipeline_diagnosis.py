@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,23 +18,42 @@ import workspace
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class DiagnosisFixture(unittest.TestCase):
+class RepoFixture(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._template = tempfile.TemporaryDirectory()
+        repo = Path(cls._template.name) / 'repo'
+        repo.mkdir()
+        subprocess.run(['git', 'init', '-q', '-b', 'main'], cwd=repo, check=True)
+        subprocess.run(['git', 'config', 'user.name', 'Fixture'], cwd=repo, check=True)
+        subprocess.run(['git', 'config', 'user.email', 'fixture@example.invalid'], cwd=repo, check=True)
+        (repo / 'README.md').write_text('fixture', newline='\n')
+        subprocess.run(['git', 'add', 'README.md'], cwd=repo, check=True)
+        subprocess.run(['git', 'commit', '-qm', 'seed'], cwd=repo, check=True)
+        cls._sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._template.cleanup()
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.repo = self.root / 'repo'
-        self.repo.mkdir()
-        self.git('init','-q','-b','main')
-        self.git('config','user.name','Fixture')
-        self.git('config','user.email','fixture@example.invalid')
-        (self.repo/'README.md').write_text('fixture', newline='\n')
-        self.git('add','README.md')
-        self.git('commit','-qm','seed')
-        self.sha = self.git('rev-parse','HEAD')
-        self.bin = self.root/'bin'
+        shutil.copytree(Path(self._template.name) / 'repo', self.repo, symlinks=True)
+        self.sha = self._sha
+
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.repo, stderr=subprocess.PIPE, text=True).strip()
+
+
+class DiagnosisFixture(RepoFixture):
+    def setUp(self):
+        super().setUp()
+        self.bin = self.root / 'bin'
         self.bin.mkdir()
-        self.calls = self.root/'calls.jsonl'
+        self.calls = self.root / 'calls.jsonl'
         transport = '''#!PYTHON
 import json,os,sys
 a=sys.argv[1:]
@@ -49,48 +69,45 @@ elif '/actions/runs' in p: value={'workflow_runs':[{'id':4,'head_sha':os.environ
 else: raise SystemExit('unexpected endpoint')
 if 'page=2' in p: value={'jobs':[]} if '/jobs' in p else {'workflow_runs':[]}
 print(json.dumps(value))
-'''.replace('PYTHON',sys.executable)
-        for name in ('gh','tea'):
-            path = self.bin/name
+'''.replace('PYTHON', sys.executable)
+        for name in ('gh', 'tea'):
+            path = self.bin / name
             path.write_text(transport)
             path.chmod(0o755)
 
-    def git(self,*args):
-        return subprocess.check_output(['git',*args],cwd=self.repo,stderr=subprocess.PIPE,text=True).strip()
-
-    def invoke(self,provider,extra=()):
-        host = 'github.com' if provider=='github' else 'git.example'
+    def invoke(self, provider, extra=()):
+        host = 'github.com' if provider == 'github' else 'git.example'
         if self.git('remote'):
-            self.git('remote','remove','origin')
-        self.git('remote','add','origin',f'https://{host}/team/app.git')
-        script = ROOT/'.agents/skills/gewuyou-pipeline-diagnosis/scripts/diagnose_pipeline.py'
-        env = {**os.environ, 'GEWUYOU_PROJECT_ROOT':str(self.repo), 'GEWUYOU_HOSTING':json.dumps({'provider':provider}),
-               'FAKE_CALLS':str(self.calls),'FAKE_SHA':self.sha,'PATH':str(self.bin)+os.pathsep+os.environ['PATH']}
-        env.pop('GEWUYOU_CI_REPORT_ARGV',None)
-        result = subprocess.run([sys.executable,str(script),'--read-only',*extra],cwd=self.repo,env=env,capture_output=True,text=True)
-        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+            self.git('remote', 'remove', 'origin')
+        self.git('remote', 'add', 'origin', f'https://{host}/team/app.git')
+        script = ROOT / '.agents/skills/gewuyou-pipeline-diagnosis/scripts/diagnose_pipeline.py'
+        env = {**os.environ, 'GEWUYOU_PROJECT_ROOT': str(self.repo), 'GEWUYOU_HOSTING': json.dumps({'provider': provider}),
+               'FAKE_CALLS': str(self.calls), 'FAKE_SHA': self.sha, 'PATH': str(self.bin) + os.pathsep + os.environ['PATH']}
+        env.pop('GEWUYOU_CI_REPORT_ARGV', None)
+        result = subprocess.run([sys.executable, str(script), '--read-only', *extra], cwd=self.repo, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
 
 class DiagnosisTests(DiagnosisFixture):
     @unittest.skipIf(os.name == 'nt', 'fake CLI fixture needs POSIX shebang execution')
     def test_missing_ci_policy_does_not_prevent_remote_diagnosis_on_either_platform(self):
-        for provider in ('gitea','github'):
+        for provider in ('gitea', 'github'):
             with self.subTest(provider=provider):
-                report=self.invoke(provider)
-                self.assertEqual(report['local']['status'],'unavailable')
-                self.assertEqual(report['remote']['status'],'ok')
-                failure=report['remote']['matching_runs'][0]['failed_jobs'][0]
-                self.assertEqual(failure['failed_steps'][0]['name'],'test fixture')
-                self.assertEqual(self.git('status','--porcelain'),'')
+                report = self.invoke(provider)
+                self.assertEqual(report['local']['status'], 'unavailable')
+                self.assertEqual(report['remote']['status'], 'ok')
+                failure = report['remote']['matching_runs'][0]['failed_jobs'][0]
+                self.assertEqual(failure['failed_steps'][0]['name'], 'test fixture')
+                self.assertEqual(self.git('status', '--porcelain'), '')
 
     def test_no_remote_mode_never_invokes_a_platform_tool(self):
-        report=self.invoke('github',extra=('--no-remote',))
-        self.assertEqual(report['remote']['status'],'skipped')
+        report = self.invoke('github', extra=('--no-remote',))
+        self.assertEqual(report['remote']['status'], 'skipped')
         self.assertFalse(self.calls.exists())
 
 
-class EvidenceTests(DiagnosisFixture):
+class EvidenceTests(RepoFixture):
     def setUp(self):
         super().setUp()
         script = ROOT/'.agents/skills/gewuyou-pipeline-diagnosis/scripts/diagnose_pipeline.py'

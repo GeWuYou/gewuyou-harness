@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import hosting
 import merge_pr
-import publication
 import task_state
 import workspace
 
@@ -111,14 +110,15 @@ class ProviderContractTests(unittest.TestCase):
                 repo['allow_merge_commits'] = True  # A foreign field cannot override native denial/absence.
             if allowed is not None:
                 repo['allow_merge_commit'] = allowed
-            with self.subTest(allowed=allowed), patch.object(api,'request',return_value=repo):
-                info = api.repository_info()
-            self.assertIs(info['allow_merge_commits'],allowed)
-            self.assertIs(info['allow_rebase'],True)
-            if allowed is True:
-                self.assertEqual(api.merge_method(info),'merge')
-            else:
-                with self.assertRaises(hosting.Blocked): api.merge_method(info)
+            with self.subTest(allowed=allowed):
+                with patch.object(api,'request',return_value=repo):
+                    info = api.repository_info()
+                self.assertIs(info['allow_merge_commits'],allowed)
+                self.assertIs(info['allow_rebase'],True)
+                if allowed is True:
+                    self.assertEqual(api.merge_method(info),'merge')
+                else:
+                    with self.assertRaises(hosting.Blocked): api.merge_method(info)
 
     def test_github_audit_fetches_merged_details_not_list_inferences(self):
         api = api_for('github')

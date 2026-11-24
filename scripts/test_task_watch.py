@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from platform_support import file_lock
 from task_state import atomic_json
-from task_watch import Watch, WatchError, main
+from task_watch import Watch, WatchError
 
 
 class TaskWatchTests(unittest.TestCase):
