@@ -70,10 +70,33 @@ def now():
     return datetime.now(UTC).isoformat(timespec='seconds')
 
 
+def common_dir(root):
+    """The Git common directory, read from `.git` files when possible.
+
+    The status line calls this on every refresh, so the usual layouts (a primary
+    `.git` directory or a linked worktree's `gitdir:` file) avoid a git process.
+    """
+    marker = Path(root) / '.git'
+    try:
+        if marker.is_dir():
+            return marker.resolve()
+        text = marker.read_text(encoding='utf-8').strip()
+        if text.startswith('gitdir:'):
+            gitdir = Path(text[len('gitdir:'):].strip())
+            gitdir = gitdir if gitdir.is_absolute() else Path(root) / gitdir
+            pointer = gitdir / 'commondir'
+            if pointer.is_file():
+                value = Path(pointer.read_text(encoding='utf-8').strip())
+                return (value if value.is_absolute() else gitdir / value).resolve()
+    except OSError:
+        pass
+    return common(root)
+
+
 def boards_dir(root=ROOT):
     """Shared across harness worktrees, like delivery queues; GEWUYOU_BOARDS_DIR overrides it for tests."""
     override = os.environ.get('GEWUYOU_BOARDS_DIR')
-    return Path(override) if override else common(root).parent / '.local/boards'
+    return Path(override) if override else common_dir(root).parent / '.local/boards'
 
 
 def identity(value):
@@ -363,8 +386,11 @@ def bound(session, directory=None):
 def statusline(payload, directory=None):
     model = (payload.get('model') or {}).get('display_name') or ''
     folder = Path((payload.get('workspace') or {}).get('current_dir') or payload.get('cwd') or '.').name
-    data = bound(payload.get('session_id'), directory) if payload.get('session_id') else None
     parts = [p for p in (model, folder) if p]
+    try:
+        data = bound(payload.get('session_id'), directory) if payload.get('session_id') else None
+    except Exception:  # A status line must render even when board state is unreadable.
+        return ' · '.join([*parts, '主管[?]'])
     if data:
         c = counts(data)
         label = f"{data['id']}@{data['workspace']}" if data.get('workspace') else data['id']
@@ -381,7 +407,8 @@ def brief(session, directory=None):
              'command; never rely on the default workspace.\n') if data.get('workspace') else ''
     text = (f"Bound manager board `{data['id']}` (gewuyou-team-lead). Run `python3 scripts/board.py show {data['id']}` "
             'before acting; the board outranks conversation memory.\n' + scope + show(data))
-    return text[:3000]
+    return text if len(text) <= 3000 else text[:3000] + f'\n...[truncated; run `python3 scripts/board.py show {data["id"]}`]'
+
 
 
 def main(argv=None):
@@ -407,7 +434,11 @@ def main(argv=None):
     try:
         if args.action == 'statusline':
             raw = sys.stdin.read()
-            print(statusline(json.loads(raw) if raw.strip() else {}))
+            try:
+                payload = json.loads(raw) if raw.strip() else {}
+            except json.JSONDecodeError:
+                payload = {}
+            print(statusline(payload if isinstance(payload, dict) else {}))
             return 0
         if args.action == 'brief':
             print(brief(args.session) or '')
