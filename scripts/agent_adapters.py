@@ -66,8 +66,9 @@ def render_claude(root):
         files[f'.claude/agents/{name}.md'] = (
             '---\n' + yaml.safe_dump(front, allow_unicode=True, sort_keys=False, width=10**6) + '---\n\n'
             f'<!-- {GENERATED} from {role["brief"]}; edit the canonical brief, then run `{SYNC_HINT}`. -->\n\n'
-            f'Read `{role["brief"]}` in the harness repository that contains this `.claude/agents/` directory '
-            'and follow it for this whole run. The dispatch prompt contains only the task.\n')
+            f'Read the brief at the absolute `brief:` path in the dispatch and follow it for this whole run. '
+            f'Without that line, read `{role["brief"]}` in the harness checkout whose `.claude/agents/` '
+            'holds this definition. The dispatch holds the task fields and the absolute `checkout:` path.\n')
     return files
 
 
