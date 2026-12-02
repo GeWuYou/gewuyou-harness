@@ -75,6 +75,8 @@
 harness 自维护通过工作树管理器的 `--harness --repo-dir <已登记的 harness 检出>` 进入同一编号池流程。
 其主目录由 Git 公共目录解析，使用 `harness` 租约命名空间，提交交付后以 release 和 end-check 核验回收。
 WSL 仓库的 Git、Python 和锁在 WSL 中运行，客户端工作树界面仅用于可选展示。
+acquire 同时在 harness `.local/tasks/<lease_id>/` 下创建任务的 `evidence/` 和 `scratch/`；release 删除证据以外的内容。
+`harness.py local clean --released` 补做未完成的回收，`harness.py local reset` 是手动的全量清理，只保留配置和进行中的工作，两者都要加 `--apply` 才会删除，详见[本地任务空间](task-lifecycle.md#local-task-space)。
 
 ## 会话主管（按任务灵活选用）
 

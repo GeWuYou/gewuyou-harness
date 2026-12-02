@@ -36,6 +36,10 @@ carries the task fields and the lead's startup identity; these rules always appl
 - Run long commands in the background with a timeout. Stop only processes you
   started (by PID or your own data directory); never kill by process name.
 - Use the repository's synthetic fixtures; never connect to shared or live data.
+- Write files that must live outside the checkout to your task's
+  [local space](../../../../docs/task-lifecycle.md#local-task-space)
+  (`harness.py local dir --checkout <checkout>`): proof in `evidence/`, everything
+  else in `scratch/`, which release removes.
 - On normal completion, leave the checkout clean with task changes committed and
   untracked artifacts from your runs (for example `__pycache__`) removed unless the
   repository ignores them. A dirty checkout blocks closeout and release.
