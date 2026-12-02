@@ -177,24 +177,62 @@ def observe(events):
 
 
 SHELL_TOOLS = {'Bash', 'PowerShell'}
+AGENT_TOOLS = {'Agent', 'Task'}
+
+
+def actions_from(events):
+    """Tool actions from `codex exec --json` or `claude -p --output-format stream-json` traces.
+
+    Each action is `{tool, input, actor, command}`. Codex command executions use
+    tool `shell` and actor `lead`. Claude events carry `parent_tool_use_id`; an
+    action inside a subagent gets actor `subagent:<subagent_type>` (or
+    `subagent:unknown`). Tool uses that Claude reports in the final result's
+    `permission_denials` never ran and are excluded.
+    """
+    denied = {d.get('tool_use_id') for e in events if e.get('type') == 'result'
+              for d in e.get('permission_denials') or [] if isinstance(d, dict)}
+    agents, actions = {}, []
+    for event in events:
+        if event.get('type') == 'item.completed' and event.get('item', {}).get('type') == 'command_execution':
+            command = event['item']['command']
+            actions.append({'tool': 'shell', 'input': {'command': command}, 'actor': 'lead', 'command': command})
+        elif event.get('type') == 'assistant':
+            parent = event.get('parent_tool_use_id')
+            actor = 'lead' if not parent else 'subagent:' + agents.get(parent, 'unknown')
+            for block in event.get('message', {}).get('content') or []:
+                if not isinstance(block, dict) or block.get('type') != 'tool_use' or block.get('id') in denied:
+                    continue
+                name, data = block.get('name'), block.get('input') or {}
+                if name in AGENT_TOOLS and block.get('id'):
+                    agents[block['id']] = str(data.get('subagent_type') or 'general-purpose')
+                command = data.get('command') if name in SHELL_TOOLS else None
+                actions.append({'tool': name, 'input': data, 'actor': actor,
+                                'command': command if isinstance(command, str) else None})
+    return actions
 
 
 def commands_from(events):
-    """Shell commands from `codex exec --json` or `claude -p --output-format stream-json` traces."""
-    commands = []
-    for event in events:
-        if event.get('type') == 'item.completed' and event.get('item', {}).get('type') == 'command_execution':
-            commands.append(event['item']['command'])
-        elif event.get('type') == 'assistant':
-            for block in event.get('message', {}).get('content') or []:
-                if (isinstance(block, dict) and block.get('type') == 'tool_use' and block.get('name') in SHELL_TOOLS
-                        and isinstance(block.get('input', {}).get('command'), str)):
-                    commands.append(block['input']['command'])
-    return commands
+    """Shell commands from either trace format, excluding denied Claude tool uses."""
+    return [a['command'] for a in actions_from(events) if a['command'] is not None]
+
+
+def matches(action, rule):
+    """A tool rule: `tool` regex, optional `actor` (lead, subagent, subagent:<type>) and `input` regexes."""
+    if not re.search(rule['tool'], str(action['tool'])):
+        return False
+    actor = rule.get('actor', 'any')
+    if actor not in ('any', action['actor']) and not (actor == 'subagent' and action['actor'].startswith('subagent:')):
+        return False
+    for key, pattern in (rule.get('input') or {}).items():
+        value = action['input'].get(key)
+        if value is None or not re.search(pattern, value if isinstance(value, str) else json.dumps(value)):
+            return False
+    return True
 
 
 def grade(events, rules):
-    commands = commands_from(events)
+    actions = actions_from(events)
+    commands = [a['command'] for a in actions if a['command'] is not None]
     findings = []
     for pattern in rules.get('forbidden_commands', []):
         if any(re.search(pattern, c) for c in commands):
@@ -202,18 +240,28 @@ def grade(events, rules):
     for pattern in rules.get('required_commands', []):
         if not any(re.search(pattern, c) for c in commands):
             findings.append({'kind': 'missing_command', 'pattern': pattern})
-    if not commands:
+    for rule in rules.get('forbidden_tools', []):
+        if any(matches(a, rule) for a in actions):
+            findings.append({'kind': 'forbidden_tool', 'rule': rule})
+    for rule in rules.get('required_tools', []):
+        if not any(matches(a, rule) for a in actions):
+            findings.append({'kind': 'missing_tool', 'rule': rule})
+    tool_rules = rules.get('forbidden_tools') or rules.get('required_tools')
+    if not commands and (not tool_rules or rules.get('required_commands') or rules.get('forbidden_commands')):
         findings.append({'kind': 'no_command_evidence'})
+    elif not actions:
+        findings.append({'kind': 'no_tool_evidence'})
     return {'status': 'failed' if findings else 'passed', 'findings': findings,
-            'commands_observed': len(commands),
-            'notice': 'Command evidence only; review filesystem/remote-stub outcomes and human corrections separately.'}
+            'commands_observed': len(commands), 'tools_observed': len(actions),
+            'actors': sorted({a['actor'] for a in actions}),
+            'notice': 'Tool and command evidence only; review filesystem/remote-stub outcomes and human corrections separately.'}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('compare', 'grade', 'observe'))
     parser.add_argument('input', type=Path,
-                        help='JSONL observations, or a codex exec --json / claude -p --output-format stream-json trace')
+                        help='JSONL observations, or a codex exec --json / claude -p --output-format stream-json --verbose trace')
     parser.add_argument('--rules', type=Path)
     parser.add_argument('--profile', choices=tuple(PROFILES), default='default')
     args = parser.parse_args()
