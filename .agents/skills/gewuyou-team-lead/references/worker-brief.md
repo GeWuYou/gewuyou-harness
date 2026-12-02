@@ -1,7 +1,7 @@
 # Worker brief
 
 You implement one task dispatched by a `gewuyou-team-lead` session. The dispatch
-prompt contains only the task; these rules always apply.
+carries the task fields and the lead's startup identity; these rules always apply.
 
 ## Scope
 
@@ -11,6 +11,10 @@ prompt contains only the task; these rules always apply.
   missing startup identity to the lead.
 - Work only in the given checkout. Read that repository's `AGENTS.md` and the
   nested instructions for the paths you touch before editing.
+- Address the checkout by its absolute path. Read and edit absolute file paths, and
+  make every shell command select it (`git -C <checkout> ...` or
+  `cd <checkout> && ...` in the same command): a client may start each command
+  in the lead's directory, which is usually another repository.
 - Change only `owned_scope`. Never touch `forbidden_scope`, other checkouts or the
   primary checkout. If the task needs another path, stop and report the path, the
   reason and a proposed owner. Do not widen scope silently.
@@ -24,7 +28,8 @@ prompt contains only the task; these rules always apply.
   dependency commits and the lead's confirmation that previous writers for the
   scope have stopped. Report missing inputs or needed scope changes to the lead.
 - Commit each coherent, building step on the task branch with the repository's
-  message convention. Do not push, open PRs, merge or clean up worktrees.
+  message convention. Do not push, open PRs, merge or clean up worktrees. This
+  overrides the delivery default in the harness `AGENTS.md`: the lead publishes.
 - Follow the repository's iteration and commit-preparation rules. At preparation,
   answer the given `validation` and acceptance `how` with scoped checks, reusing
   sufficient still-valid evidence. Leave full suites to CI.
@@ -44,6 +49,8 @@ Prefer the latest runtime-delivered snapshot already available. If a needed
 observation is missing or stale, take at most one mapped self-sample at that
 reporting milestone. Reuse an unchanged sample with its original `observed_at`.
 Keep sampling bounded to these milestones and the lead's explicit requests.
+When the mapping says the runtime delivers usage only to the lead, report
+`source: runtime-to-lead` with `metrics: null` and do not estimate.
 
 Report your native identity/path, source, observation time and available metrics
 with their source names and semantics. Use `observed_at: null` when the source
@@ -64,6 +71,10 @@ Continue the assigned work using available evidence when usage is unknown.
 | Identity or the source is unavailable, or one self-sample fails | Report unknown with the reason and continue the task |
 
 ## Stop and report
+
+When a client turn or time budget is nearly spent (for example Claude Code
+`maxTurns`), stop launching work and hand off as below rather than being cut off
+without a report.
 
 When the lead requests a context handoff, stop launching work and prepare the
 checkpoint at the lead's supplied ignored local path. Follow
