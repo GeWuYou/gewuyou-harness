@@ -39,6 +39,19 @@ def source(root, api, number, expected_base, branch_override=None, head_override
     return pr
 
 
+def contains(root, ancestor, descendant):
+    """Whether descendant contains ancestor; exit 1 is a negative answer, anything else is a tooling failure."""
+    try:
+        result = subprocess.run(['git', 'merge-base', '--is-ancestor', ancestor, descendant],
+                                cwd=root, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Blocked('git unavailable; inspect the selected repository tooling') from error
+    if result.returncode not in (0, 1):
+        raise Blocked(f'Cannot compare {ancestor[:12]} with {descendant[:12]} (git exit {result.returncode}); '
+                      'fetch the base branch and the PR head, then retry')
+    return result.returncode == 0
+
+
 def merged_proof(root, api, number, base, branch_override=None, head_override=None, namespace=None):
     pr = source(root, api, number, base, branch_override, head_override, merged=True, namespace=namespace)
     if pr.get('merged') is not True or pr.get('state') != 'closed' or not pr.get('merge_commit_sha'):
@@ -49,9 +62,10 @@ def merged_proof(root, api, number, base, branch_override=None, head_override=No
     fetched = command(['git', 'rev-parse', 'FETCH_HEAD'], root)
     if fetched != target:
         raise Blocked('Hosting API target differs from fetched origin; reconcile server mapping or branch movement')
-    command(['git', 'merge-base', '--is-ancestor', pr['merge_commit_sha'], target], root)
-    if api.config.get('merge_method') == 'merge':
-        command(['git', 'merge-base', '--is-ancestor', pr['head']['sha'], target], root)
+    if not contains(root, pr['merge_commit_sha'], target):
+        raise Blocked(f'Merge commit {pr["merge_commit_sha"][:12]} is not contained in fetched {base}')
+    if api.config.get('merge_method') == 'merge' and not contains(root, pr['head']['sha'], target):
+        raise Blocked(f'PR head {pr["head"]["sha"][:12]} is not contained in fetched {base}')
     return {'schema': 1, 'status': 'merged', 'repository': api.repository, 'hosting': api.identity(), 'number': number,
             'head': pr['head']['sha'], 'branch': branch_override or command(['git', 'branch', '--show-current'], root), 'base': base,
             'merge_commit': pr['merge_commit_sha'], 'target': target, 'url': pr['html_url']}
@@ -67,7 +81,9 @@ def readiness(root, api, number, base, expected_contexts=(), namespace=None):
     base_sha = api.branch_head(base)
     if pr['base']['sha'] != base_sha:
         raise Blocked('PR base changed; refresh the PR and affected validation')
-    command(['git', 'merge-base', '--is-ancestor', base_sha, pr['head']['sha']], root)
+    if not contains(root, base_sha, pr['head']['sha']):
+        raise Blocked(f"PR head {pr['head']['sha'][:12]} does not contain the current {base} head {base_sha[:12]}; "
+                      f'merge {base} into the PR branch without force-pushing, push, and wait for CI on the new head')
     applicable = api.protections(base)
     contexts = set(expected_contexts)
     for protection in applicable:

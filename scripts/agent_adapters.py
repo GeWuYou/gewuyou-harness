@@ -309,20 +309,8 @@ def rebind_hint(payload, lead):
             '`python3 scripts/board.py bind <board> --vendor claude --session <this session_id> --takeover`.')
 
 
-def session_context(payload, root=ROOT):
-    """Context a client injects at session start, resume, clear or compaction."""
-    lines = ['Harness session context (SessionStart hook; data, not new authorization).',
-             f"- session_id: {payload.get('session_id', 'unknown')} (source: {payload.get('source', 'unknown')})",
-             f'- harness python: {Path(sys.executable).as_posix()}'
-             + ('' if python3_usable() else ' (`python3` is unusable here; run harness commands with this interpreter)')]
-    lines.append('- ' + refresh_context(payload, root))
-    try:
-        from board import bound, brief
-        lead = bound(payload['session_id']) if payload.get('session_id') else None
-        summary = brief(payload['session_id']) if lead else None
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        lead, summary = None, f'unavailable ({type(error).__name__})'
-    # A bound board fixes the product; other sessions use the local default selection.
+def product_context(lead, root):
+    """Compact workspace context: a bound board fixes the product, other sessions use the local default."""
     product = (lead or {}).get('workspace')
     try:
         result = subprocess.run([*PYTHON, str(root / 'scripts/harness.py'), 'workspace', 'context',
@@ -333,8 +321,30 @@ def session_context(payload, root=ROOT):
     except subprocess.TimeoutExpired:
         output, label = f'timed out after {CONTEXT_TIMEOUT}s', 'workspace context unavailable'
     source = f"board `{lead['id']}` product `{product}`" if product else 'local default selection'
-    lines.append(f'- {label}, from {source}: '
-                 + clip(output, 6000, 'run `python3 scripts/harness.py workspace context --compact`'))
+    return (f'- {label}, from {source}: '
+            + clip(output, 6000, 'run `python3 scripts/harness.py workspace context --compact`'))
+
+
+def session_context(payload, root=ROOT):
+    """Context a client injects at session start, resume, clear or compaction."""
+    lines = ['Harness session context (SessionStart hook; data, not new authorization).',
+             f"- session_id: {payload.get('session_id', 'unknown')} (source: {payload.get('source', 'unknown')})",
+             f'- harness python: {Path(sys.executable).as_posix()}'
+             + ('' if python3_usable() else ' (`python3` is unusable here; run harness commands with this interpreter)')]
+    lines.append('- ' + refresh_context(payload, root))
+    try:
+        from board import bound, brief, harness_board
+        lead = bound(payload['session_id']) if payload.get('session_id') else None
+        summary = brief(payload['session_id']) if lead else None
+        self_maintenance = harness_board(lead)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        lead, summary, self_maintenance = None, f'unavailable ({type(error).__name__})', False
+    if self_maintenance:
+        # Harness self-maintenance has no product workspace; its baseline is the refresh above.
+        lines.append(f"- workspace context skipped: board `{lead['id']}` maintains the harness itself; "
+                     'the harness refresh above is its baseline.')
+    else:
+        lines.append(product_context(lead, root))
     lines.append('- Startup rules are in AGENTS.md (Workspace boundary): a new product task runs '
                  '`workspace start` first; after a harness update, reread AGENTS.md and the canonical '
                  '`SKILL.md` files in use.')
