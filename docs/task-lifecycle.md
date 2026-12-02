@@ -105,7 +105,8 @@ their owning lifecycle and cleanup authorization are established.
 Define observable task outcomes. For UI changes, use the member's real preview,
 match its identity, operate the affected page in the current chat's browser and
 verify persistence/permissions when relevant. A screenshot or HTTP health response
-alone cannot establish acceptance. Preserve concise evidence outside worktrees.
+alone cannot establish acceptance. Preserve concise evidence outside worktrees, in
+the task's [local evidence directory](#local-task-space).
 Record the exact code/input state, observations and gaps; changed inputs invalidate
 affected evidence. Browser limitations must remain visible, not substituted by an
 unsupported claim. Pure documentation/backend changes use appropriate checks.
@@ -116,6 +117,39 @@ If human judgment or a required operation is necessary, present the concrete
 remaining question, keep the preview available, and mark its tab as a deliverable
 or handoff using the available browser API. No automatic expiry. Otherwise stop
 services after acceptance while retaining data for PR revisions.
+
+## Local task space
+
+Files a task writes outside its worktree go under the canonical harness `.local/`,
+in the space its owner reserves there, never loose at its top level:
+
+| Path | Holds |
+| --- | --- |
+| `tasks/<lease_id>/evidence/` | what proves the result: screenshots, result JSON, acceptance notes |
+| `tasks/<lease_id>/scratch/` | everything else: probes, downloads, builds, image archives, isolated homes, raw batch data |
+| `sessions/<session_id>/…` | the same pair for work without a worktree lease |
+| `boards/<board>/` | `board.json`, `checkpoints/` and lead-level `evidence/` |
+
+`acquire` creates the task space and prints both paths; `harness.py local dir
+--checkout <task-checkout>` (or `--session <id>`) prints them again. Keep bulky or
+regenerable output in `scratch/` even when it was used for verification, and keep
+`evidence/` to what a reviewer needs. Product runtime data belongs to the member's
+declared runtime, which release destroys.
+
+Cleanup has two tiers. Both only report what they would remove until `--apply`
+is given, and both skip a task whose lease is still held or unreadable.
+
+- `harness.py local clean --task <lease_id>` removes everything in that task space
+  except `evidence/`. Release runs it after recycling the slot; a failure (for
+  example a locked file) is reported without blocking the slot. `local clean
+  --released` repeats it for every finished task, every session idle for seven
+  days and every closed board.
+- `harness.py local reset` removes everything except configuration (`targets.toml`,
+  `skill-source-bindings.json`, `*.code-workspace`) and work in progress: held task
+  leases, recent sessions, open boards, unfinished delivery queues and recent
+  session-start receipts. It also removes all retained evidence and anything not
+  in the layout above. Run it only on the user's request, after showing the
+  dry-run list.
 
 ## Publication and release
 
@@ -139,6 +173,8 @@ After verified merge, close out the clean task and run manager
 including exact source identity for squash/rebase merges, destroys product-owned
 resources, verifies destruction, then recycles the slot. A cleanup failure keeps
 the lease and blocks reuse. Retry release to finish an interrupted recycle.
+Release then removes the task's [local scratch](#local-task-space), keeping its
+evidence.
 Legacy `--confirm-integrated` remains supported with ancestry proof.
 
 PR publication and auto-merge setup leave the responsible session owning the

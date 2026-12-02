@@ -7,8 +7,9 @@ the decision, task record, acceptance and delivery throughout the transfer.
 ## Prepare a checkpoint
 
 Ask the current worker to finish its immediate safe step, stop launching work,
-and write a concise checkpoint under the canonical harness's ignored `.local/`.
-Provide that exact path to the worker. Include the following information with
+and write a concise checkpoint under the board's `checkpoints/` directory in the
+canonical harness's ignored `.local/boards/<board>/`. Provide that exact path to
+the worker. Include the following information with
 links to authoritative files and saved evidence.
 
 - Objective, acceptance, constraints, owned/forbidden scope and unresolved decisions.

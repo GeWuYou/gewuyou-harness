@@ -74,6 +74,11 @@ class WorktreeManagerTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.base = Path(self.temp.name)
+        # Task spaces must never land in the developer's real harness `.local/`.
+        self.local = self.base / ".local-space"
+        local = mock.patch.dict(os.environ, {"GEWUYOU_LOCAL_DIR": str(self.local)})
+        local.start()
+        self.addCleanup(local.stop)
         template_base = Path(self._template.name)
         for name in ("remote.git", "seed", "workspace"):
             shutil.copytree(template_base / name, self.base / name, symlinks=True)
@@ -412,14 +417,22 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         occupied = self.cli("status", "--json")
         rows = json.loads(occupied.stdout)["worktrees"]
         self.assertEqual(next(row for row in rows if row["path"] == str(worker))["state"], "occupied")
+        lease_id = next(iter(worktree_manager.load_leases(self.repo).values()))["lease_id"]
+        space = self.local / "tasks" / lease_id
+        self.assertIn(str(space / "scratch"), acquired.stdout)
+        (space / "evidence" / "result.json").write_text("{}", encoding="utf-8")
+        (space / "scratch" / "image.tar").write_text("bulk", encoding="utf-8")
 
         self.cli("closeout", "--worktree", str(worker))
         preview = self.cli("release", "--worktree", str(worker))
         self.assertIn("Awaiting developer integration confirmation", preview.stdout)
         self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "feature/runtime-target")
+        self.assertTrue((space / "scratch" / "image.tar").exists())
 
         released = self.cli("release", "--worktree", str(worker), "--confirm-integrated", "origin/main")
         self.assertIn("Released Worktree", released.stdout)
+        self.assertFalse((space / "scratch").exists())
+        self.assertTrue((space / "evidence" / "result.json").exists())
         self.assertEqual(run("git", "branch", "--show-current", cwd=worker).stdout.strip(), "pool/01")
         self.assertEqual(
             run("git", "rev-parse", "HEAD", cwd=worker).stdout.strip(),
