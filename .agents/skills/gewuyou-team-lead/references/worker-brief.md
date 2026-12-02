@@ -49,8 +49,10 @@ Prefer the latest runtime-delivered snapshot already available. If a needed
 observation is missing or stale, take at most one mapped self-sample at that
 reporting milestone. Reuse an unchanged sample with its original `observed_at`.
 Keep sampling bounded to these milestones and the lead's explicit requests.
-When the mapping says the runtime delivers usage only to the lead, report
-`source: runtime-to-lead` with `metrics: null` and do not estimate.
+A worker with no tool that reports its own consumption (Claude Code workers:
+usage events reach only the lead) reports `source: runtime-to-lead` with
+`metrics: null` and does not estimate; a worker that can self-sample (for
+example Codex) uses the mapped self-sampling steps above instead.
 
 Report your native identity/path, source, observation time and available metrics
 with their source names and semantics. Use `observed_at: null` when the source
