@@ -212,9 +212,9 @@ object. The helper performs observation only.
   - a SessionStart hook (`startup|resume|clear|compact|fork`) that calls the shared
     harness refresh with the native `session_id`, then starts a fresh context-query
     subprocess. The helper stores the first attempt per client/chat, including
-    skipped updates, so later hook events reuse it. The 90-second hook budget
-    covers the 30-second refresh deadline, the existing 25-second context query
-    and the interpreter probe. A new chat
+    skipped updates, so later hook events reuse it. The hook timeout is derived
+    from the 30-second refresh deadline, the 25-second context query and a startup
+    margin (`hook_timeout()`), so it changes with them. A new chat
     identity gets its own attempt. Missing identity produces a visible local-only
     result. Hook payloads with plan permission mode or delegated-agent identity
     skip refresh. Explicit read-only instructions received after startup govern
@@ -227,10 +227,19 @@ object. The helper performs observation only.
     from `.local/targets.toml`. Entries are only added; remove stale ones by hand;
   - a `statusLine` running `board.py statusline` (model, folder and, for a session
     bound to a manager board, `board@product` and running/review/blocked/decision/done counts), unless
-    another status line is already configured. The hook also appends the bound
-    board's summary, so a lead re-grounds itself after compaction.
+    another status line is already configured. It reads Git metadata files instead
+    of starting Git and shows `主管[?]` when board state is unreadable. The hook also
+    appends the bound board's summary, so a lead re-grounds itself after compaction.
+    `/clear` issues a new `session_id`; an unbound chat after `/clear` gets the open
+    Claude-led boards and the `bind --takeover` step instead.
   Other keys and hooks are preserved, and rerunning replaces only the managed hook.
   Use `--dry-run` to preview. Run it from the checkout where sessions start.
+- Harness updates do not rewrite this ignored file, so it can fall behind the code.
+  `agent_adapters.py check --local`, `workspace doctor` (`CLAUDE_SETUP_STALE`) and
+  the SessionStart context report a managed hook or status line that differs from
+  current setup, or a hook interpreter that no longer exists. Rerun setup to repair.
+  Injected refresh, context and board text is bounded without leaving cut JSON;
+  truncated parts name the command that prints them in full.
 
 ## Session refresh identity
 
