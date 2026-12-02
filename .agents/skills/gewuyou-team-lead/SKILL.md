@@ -116,13 +116,21 @@ For every message that adds or changes requirements:
 - For a ready task: acquire a member task worktree with the worktree manager
   (`acquire <branch> --goal ...`), or with the entrypoint the adapter README names
   when the product owns its worktree tooling, record `lease_id`, `branch`, `checkout`, move the
-  task to `running` and start one background worker. Its prompt contains only the
-  task: objective, checkout, owned and forbidden scope, acceptance, validation and
-  reviewed contracts of dependencies. Role rules come from
-  [worker brief](references/worker-brief.md), supplied through the
-  [client's role mapping](../../../docs/agent-adapters.md#action-mapping).
-  Record `worker.agent_id`. Supply the identity required for worker self-sampling
-  by that mapping in the dispatch or first follow-up.
+  task to `running` and start one background worker with the dispatch below.
+  Role rules come from the [worker brief](references/worker-brief.md), supplied
+  through the [client's role mapping](../../../docs/agent-adapters.md#action-mapping).
+  Record `worker.agent_id`. Where that mapping uses worker self-sampling (Codex),
+  also supply the identity it needs in the dispatch or first follow-up.
+
+  ```
+  brief: <absolute path of references/worker-brief.md in this harness checkout>
+  checkout: <absolute task checkout>  branch: <branch>  lease: <lease_id>
+  startup: <session receipt path>; baseline <task base SHA>; product receipt <path|none>
+  task: <board/task id>  objective: <one outcome>
+  owned_scope / forbidden_scope / acceptance / validation / contracts: <values>
+  ```
+
+  A review dispatch uses the same `brief:` (reviewer brief) and `checkout:` lines.
 - Never give one scope to two workers or split a failed task among others.
 
 ## While workers run

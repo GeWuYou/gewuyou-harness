@@ -16,6 +16,20 @@ class DiagnosticTests(fixtures.AdapterFixture):
         self.assertIn(interpreter[0]['status'], {'ok', 'unavailable'})
         self.assertFalse((self.repos['alpha'] / 'ran').exists())
 
+    def test_claude_setup_finding_reports_absent_stale_and_current(self):
+        from unittest.mock import patch
+        import diagnostics
+        import agent_adapters
+        root = self.root / 'claude-root'
+        self.assertEqual(diagnostics.claude_setup_finding(root)['code'], 'CLAUDE_SETUP_ABSENT')
+        (root / '.claude').mkdir(parents=True)
+        (root / '.claude/settings.local.json').write_text('{}', encoding='utf-8')
+        stale = diagnostics.claude_setup_finding(root)
+        self.assertEqual((stale['code'], stale['status']), ('CLAUDE_SETUP_STALE', 'stale'))
+        with patch.object(agent_adapters, 'local_directories', return_value=[]):
+            agent_adapters.setup(root, 'claude')
+            self.assertEqual(diagnostics.claude_setup_finding(root)['code'], 'CLAUDE_SETUP_CURRENT')
+
     def test_doctor_reports_missing_tool(self):
         path = self.adapter / 'workspace.toml'
         path.write_text(self.manifest.replace(json.dumps(sys.executable), '"certainly-missing-harness-tool"'))
