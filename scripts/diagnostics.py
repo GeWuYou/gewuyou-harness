@@ -22,6 +22,21 @@ def finding(code, subject, status, message, recovery=''):
     return dict(code=code, subject=subject, status=status, message=message, recovery=recovery)
 
 
+def claude_setup_finding(root=None):
+    """Machine-local Claude settings drift; informational, never blocks the workspace."""
+    from agent_adapters import ROOT, SETUP_HINT, local_drift
+    root = Path(root or ROOT)
+    path = root / '.claude/settings.local.json'
+    if not path.is_file():
+        return finding('CLAUDE_SETUP_ABSENT', 'claude', 'not_configured',
+                       'No machine-local Claude settings in this checkout.',
+                       f'For Claude Code sessions started here, run `{SETUP_HINT}`.')
+    stale = local_drift(root)
+    if stale:
+        return finding('CLAUDE_SETUP_STALE', 'claude', 'stale', '; '.join(stale), f'Run `{SETUP_HINT}`.')
+    return finding('CLAUDE_SETUP_CURRENT', 'claude', 'ok', path.as_posix())
+
+
 def diagnose(ws, selected=None):
     findings = [finding('WORKSPACE_VALID', ws.name, 'ok',
                         'Local mapping, repository identities and manifest are valid.')]
@@ -58,6 +73,7 @@ def diagnose(ws, selected=None):
         findings.append(finding('HARNESS_PYTHON', 'python3', 'unavailable',
                                 f'`python3` does not run Python 3 here; this harness runs with {sys.executable}.',
                                 f'Use "{sys.executable}" wherever harness documentation says python3.'))
+    findings.append(claude_setup_finding())
     findings.append(finding('RUNTIME_NOT_PROBED', ws.name, 'not_probed',
                             'Dependencies, services, authentication and capability behavior were not executed.',
                             'Use the member-owned diagnostic entrypoint when needed.'))

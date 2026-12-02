@@ -130,8 +130,39 @@ class SetupTests(AdapterFixture):
         self.assertEqual(sum('agent_adapters.py' in c and 'hook session-start' in c for c in commands), 1)
         managed = data['hooks']['SessionStart'][-1]
         self.assertIn('fork', managed['matcher'].split('|'))
-        self.assertEqual(managed['hooks'][0]['timeout'], 90)
+        self.assertEqual(managed['hooks'][0]['timeout'], agent_adapters.hook_timeout())
         self.assertRegex(data['statusLine']['command'], r'board\.py"? statusline$')
+
+    def test_hook_timeout_covers_refresh_and_context_budgets(self):
+        from session_start import REFRESH_TIMEOUT
+        self.assertGreater(agent_adapters.hook_timeout(), REFRESH_TIMEOUT + agent_adapters.CONTEXT_TIMEOUT)
+
+    def test_local_drift_reports_stale_missing_and_current_setup(self):
+        settings = self.root / '.claude/settings.local.json'
+        self.assertIn('missing', agent_adapters.local_drift(self.root)[0])
+        with patch.object(agent_adapters, 'local_directories', return_value=[]):
+            agent_adapters.setup(self.root, 'claude')
+            self.assertEqual(agent_adapters.local_drift(self.root), [])
+            data = json.loads(settings.read_text(encoding='utf-8'))
+            hook = data['hooks']['SessionStart'][-1]
+            hook['matcher'], hook['hooks'][0]['timeout'] = 'startup|resume|clear|compact', 30
+            settings.write_text(json.dumps(data), encoding='utf-8')
+            self.assertIn('SessionStart hook differs', ' '.join(agent_adapters.local_drift(self.root)))
+            agent_adapters.setup(self.root, 'claude')
+            self.assertEqual(agent_adapters.local_drift(self.root), [])
+
+    def test_local_drift_keeps_the_configured_interpreter_but_requires_it(self):
+        settings = self.root / '.claude/settings.local.json'
+        settings.parent.mkdir(parents=True)
+        for python, expected in ((Path(sys.executable), []), (self.root / 'gone/python.exe', ['does not exist'])):
+            with self.subTest(python=python), \
+                    patch.object(agent_adapters, 'local_directories', return_value=[]):
+                data = agent_adapters.claude_settings(self.root, {}, python)
+                settings.write_text(json.dumps(data), encoding='utf-8')
+                found = agent_adapters.local_drift(self.root)
+                self.assertEqual(len(found), len(expected), found)
+                for text in expected:
+                    self.assertIn(text, found[0])
 
     def test_commands_parse_in_bash_powershell_and_cmd(self):
         plain = agent_adapters.shell_command(Path('D:/Py/python.exe'), '-X', 'utf8', Path('E:/h/scripts/x.py'), 'hook')
@@ -268,6 +299,46 @@ class HookTests(unittest.TestCase):
         agent_adapters.refresh_context({'session_id': 's-1', 'agent_type': 'custom-lead'},
                                        agent_adapters.ROOT)
         self.refresh.assert_called_once_with(agent_adapters.ROOT, 'claude', 's-1')
+
+    def test_clipped_context_stays_valid_json_or_says_it_was_truncated(self):
+        value = json.dumps({'items': ['x' * 10] * 20}, indent=2)
+        compact = agent_adapters.clip(value, len(value) - 1, 'rerun')
+        self.assertEqual(json.loads(compact), json.loads(value))
+        cut = agent_adapters.clip(value, 20, 'rerun the query')
+        self.assertTrue(cut.endswith('[truncated; rerun the query]'))
+
+    def test_refresh_context_keeps_only_decision_fields(self):
+        self.refresh.return_value = {'status': 'skipped', 'reused': True, 'client': 'claude', 'session': 'x',
+                                     'selected_checkout': '/noise', 'after': {'head': 'abc'}}
+        text = agent_adapters.refresh_context({'session_id': 'x'}, agent_adapters.ROOT)
+        self.assertIn('"after": {"head": "abc"}', text)
+        self.assertNotIn('/noise', text)
+
+    def test_clear_without_binding_lists_boards_to_take_over(self):
+        import board
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {'GEWUYOU_BOARDS_DIR': temp}):
+            lead = board.Board('ui-quality')
+            board.init(lead, '前端体验优化')
+            board.bind(lead, 'claude', 's-old')
+            other = board.Board('codex-direction')
+            board.init(other, 'codex work')
+            board.bind(other, 'codex', 'thread-1')
+            hint = agent_adapters.rebind_hint({'session_id': 's-new', 'source': 'clear'}, None)
+            self.assertIn('`ui-quality` (lead claude:s-old)', hint)
+            self.assertNotIn('codex-direction', hint)
+            self.assertIn('--takeover', hint)
+            self.assertIsNone(agent_adapters.rebind_hint({'session_id': 's-new', 'source': 'resume'}, None))
+            self.assertIsNone(agent_adapters.rebind_hint({'session_id': 's-old', 'source': 'clear'},
+                                                         board.bound('s-old')))
+
+    def test_stale_local_setup_is_reported_in_session_context(self):
+        completed = subprocess.CompletedProcess([], 0, '{}', '')
+        with patch.object(agent_adapters, 'local_drift', return_value=['timeout differs']), \
+                patch('board.bound', return_value=None), \
+                patch.object(agent_adapters.subprocess, 'run', return_value=completed):
+            text = agent_adapters.session_context({'session_id': 's-1', 'source': 'startup'})
+        self.assertIn('local Claude setup is stale: timeout differs', text)
+        self.assertIn(agent_adapters.SETUP_HINT, text)
 
     def test_bound_manager_board_is_appended_after_compaction(self):
         import board
