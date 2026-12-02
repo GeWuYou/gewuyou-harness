@@ -261,7 +261,8 @@ class DeliveryContractTests(unittest.TestCase):
                 evidence={'repository':{'pullRequest':{'headRefOid':'head','mergeable':'MERGEABLE',
                                                        'mergeStateStatus':'CLEAN','reviewDecision':'APPROVED'}}}
                 with patch.object(api,'request',side_effect=request), patch.object(api,'pages',side_effect=pages), \
-                     patch.object(merge_pr,'command',side_effect=local), patch.object(task_state,'current',return_value=(None,None)):
+                     patch.object(merge_pr,'command',side_effect=local), patch.object(merge_pr,'contains',return_value=True), \
+                     patch.object(task_state,'current',return_value=(None,None)):
                     if provider=='github':
                         with patch.object(api,'graphql',return_value=evidence):
                             report=merge_pr.merge(Path('/fixture'),api,1,'main',['required'],True)

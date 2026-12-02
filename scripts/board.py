@@ -29,6 +29,8 @@ from task_state import atomic_json, common
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 1
+# Board workspace value for harness self-maintenance, matching the `--harness` target kind.
+HARNESS_TARGET = 'harness'
 KINDS = ('bug', 'optimize', 'refactor', 'feature', 'other')
 REQUIREMENT_FLOW = {
     'intake': {'planned', 'blocked', 'cancelled'},
@@ -398,13 +400,24 @@ def statusline(payload, directory=None):
     return ' · '.join(parts)
 
 
+def harness_board(data):
+    """A board initialized with `--workspace harness` maintains the harness itself, not a product workspace."""
+    return (data or {}).get('workspace') == HARNESS_TARGET
+
+
 def brief(session, directory=None):
     """Bounded board summary for session-start/compaction context, or None."""
     data = bound(session, directory)
     if not data:
         return None
-    scope = (f"Product workspace `{data['workspace']}`: pass `--workspace {data['workspace']}` to every harness "
-             'command; never rely on the default workspace.\n') if data.get('workspace') else ''
+    if harness_board(data):
+        scope = ('Harness self-maintenance board: there is no product workspace; use the session receipt and '
+                 '`--harness` for worktree, publication and merge helpers.\n')
+    elif data.get('workspace'):
+        scope = (f"Product workspace `{data['workspace']}`: pass `--workspace {data['workspace']}` to every harness "
+                 'command; never rely on the default workspace.\n')
+    else:
+        scope = ''
     text = (f"Bound manager board `{data['id']}` (gewuyou-team-lead). Run `python3 scripts/board.py show {data['id']}` "
             'before acting; the board outranks conversation memory.\n' + scope + show(data))
     return text if len(text) <= 3000 else text[:3000] + f'\n...[truncated; run `python3 scripts/board.py show {data["id"]}`]'
@@ -415,7 +428,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='action', required=True)
     p = sub.add_parser('init'); p.add_argument('board'); p.add_argument('--charter', required=True)
-    p.add_argument('--workspace', required=True, help='product workspace this direction belongs to')
+    p.add_argument('--workspace', required=True,
+                   help='product workspace this direction belongs to; `harness` for harness self-maintenance')
     p.add_argument('--member', action='append', default=[])
     p.add_argument('--max-parallel', type=int, default=3)
     p = sub.add_parser('bind'); p.add_argument('board'); p.add_argument('--vendor', required=True)
