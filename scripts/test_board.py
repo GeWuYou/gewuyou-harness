@@ -177,6 +177,27 @@ class ViewTests(BoardFixture):
         self.assertIn('board outranks conversation memory', boards.brief('s-1', self.directory))
         self.assertIsNone(boards.brief('other', self.directory))
 
+    def test_statusline_renders_when_board_state_is_unreadable(self):
+        (self.directory / 'broken').mkdir()
+        (self.directory / 'broken/board.json').write_text('{not json', encoding='utf-8')
+        payload = {'session_id': 's-1', 'model': {'display_name': 'Opus'}, 'cwd': '/w/harness'}
+        self.assertEqual(boards.statusline(payload, self.directory), 'Opus · harness · 主管[?]')
+        env = {**os.environ, 'GEWUYOU_BOARDS_DIR': str(self.directory)}
+        result = subprocess.run([sys.executable, str(Path(boards.__file__)), 'statusline'], input='not json',
+                                capture_output=True, encoding='utf-8', env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_common_dir_reads_worktree_git_files_without_git(self):
+        primary = self.directory / 'primary'
+        gitdir = primary / '.git/worktrees/01'
+        gitdir.mkdir(parents=True)
+        (gitdir / 'commondir').write_text('../..\n', encoding='utf-8')
+        linked = self.directory / 'linked'
+        linked.mkdir()
+        (linked / '.git').write_text(f'gitdir: {gitdir.as_posix()}\n', encoding='utf-8')
+        self.assertEqual(boards.common_dir(primary), (primary / '.git').resolve())
+        self.assertEqual(boards.common_dir(linked), (primary / '.git').resolve())
+
     def test_cli_reports_blocked_operations_as_json(self):
         env = {**os.environ, 'GEWUYOU_BOARDS_DIR': str(self.directory)}
         script = str(Path(boards.__file__))
