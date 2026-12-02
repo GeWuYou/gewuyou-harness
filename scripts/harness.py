@@ -121,6 +121,9 @@ def parser():
     p.add_argument("name"); p.add_argument("--workspace"); p.add_argument("--dry-run",action="store_true")
     p=commands.add_parser("editor")
     p.add_argument("--workspace")
+    from local_space import add_arguments
+    add_arguments(commands.add_parser("local", help="task-scoped .local space and its cleanup").add_subparsers(
+        dest="action", required=True))
     return root
 
 def main():
@@ -130,6 +133,9 @@ def main():
             from session_start import start
             print(json.dumps(start(ROOT, args.client, args.session, retry=args.retry), indent=2))
             return 0
+        if args.operation == 'local':
+            from local_space import run as run_local
+            return run_local(args)
         if args.operation=="validate":
             data=validate_manifest(args.adapter)
             print(f"Valid adapter: {data['workspace']['id']} (schema 1)")
