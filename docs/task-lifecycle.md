@@ -127,6 +127,8 @@ scope and preserve an existing PR's source branch. Resolve issue scope semantica
 read-only merge preflight; repeat required contexts for the repository's documented
 CI contract. Branch protection contexts are included. Empty, missing or failing
 checks, unresolved reviews, draft/conflicting PRs and mismatched source block it.
+A head that does not contain the current base also blocks it: merge the base into
+the PR branch without force-pushing, push and wait for CI on the new head.
 Update stale base inputs and affected evidence before retrying. `--execute` performs
 the repository's default permitted merge with exact head, no force and no remote
 branch deletion, then reads back the actual merged state. Do not pass guessed CI

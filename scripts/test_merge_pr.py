@@ -1,5 +1,6 @@
 import copy
 from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -64,6 +65,8 @@ class MergeTests(unittest.TestCase):
         task_patch=patch.object(task_state,'current',return_value=(None,None))
         task_patch.start()
         self.addCleanup(task_patch.stop)
+        self.contains = patch.object(merge_pr, 'contains', return_value=True).start()
+        self.addCleanup(patch.stopall)
 
     def run_merge(self, execute=False, contexts=('acceptance',)):
         return merge_pr.merge(Path('/fixture'), self.api, 1, 'test', contexts, execute)
@@ -169,6 +172,30 @@ class MergeTests(unittest.TestCase):
         self.api.pr['head'].update(ref='refs/pull/1/head',label='feature/task')
         with self.assertRaises(Blocked):
             self.run_merge(True)
+
+    def test_head_behind_base_names_the_required_integration(self):
+        self.contains.return_value = False
+        with self.assertRaisesRegex(Blocked, 'PR head head does not contain the current test head base; merge test '
+                                             'into the PR branch without force-pushing'):
+            self.run_merge(True)
+        self.contains.assert_called_with(Path('/fixture'), 'base', 'head')
+        self.assertEqual(self.api.writes, [])
+
+    def test_merge_commit_outside_fetched_base_is_not_release_proof(self):
+        self.api.pr.update(merged=True, state='closed', merge_commit_sha='merged')
+        self.contains.return_value = False
+        with self.assertRaisesRegex(Blocked, 'Merge commit merged is not contained in fetched test'):
+            merge_pr.merged_proof(Path('/fixture'), self.api, 1, 'test')
+
+    def test_contains_separates_a_negative_answer_from_git_failure(self):
+        patch.stopall()
+        for code, expected in [(0, True), (1, False)]:
+            with self.subTest(code=code), patch.object(merge_pr.subprocess, 'run',
+                                                       return_value=subprocess.CompletedProcess([], code, '', '')):
+                self.assertIs(merge_pr.contains(Path('/fixture'), 'base', 'head'), expected)
+        with patch.object(merge_pr.subprocess, 'run', return_value=subprocess.CompletedProcess([], 128, '', 'bad')):
+            with self.assertRaisesRegex(Blocked, 'git exit 128.*fetch the base branch and the PR head'):
+                merge_pr.contains(Path('/fixture'), 'base', 'head')
 
     def test_task_hold_blocks_remote_merge(self):
         with patch.object(task_state,'current',return_value=('1',{'hold':'required device operation'})):
