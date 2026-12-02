@@ -54,9 +54,10 @@ waiting](docs/task-lifecycle.md#event-driven-waiting). Do not ask people to repe
 verify with trustworthy evidence; ask only for an unresolved judgment, required human operation/approval,
 unobservable acceptance condition or scope expansion. Use task worktrees for implementation and preview,
 keeping the primary checkout a stable reference and allocating/recycling them through the harness workflow
-and the selected member's entrypoint (the manager's explicit `--harness` mode for self-maintenance); leases,
-resource proofs and receipts — not client worktree attachments — determine task ownership and completion.
-See [task lifecycle](docs/task-lifecycle.md) for runtime, browser handoff, merge and recoverable release.
+and the selected member's entrypoint while preserving other active tasks (the manager's explicit `--harness`
+mode for self-maintenance); leases, resource proofs and receipts — not client worktree attachments —
+determine task ownership and completion. See [task lifecycle](docs/task-lifecycle.md) for runtime, browser
+handoff, merge and recoverable release.
 
 Choose the execution approach from the actual change surface and dependencies: use [manager
 mode](.agents/skills/gewuyou-team-lead/SKILL.md) when multiple independently verifiable outcomes or shared
@@ -64,12 +65,12 @@ contracts, write scopes and delivery dependencies make delegation worthwhile; ha
 coupled work, including small frontend/backend changes, directly with one agent, using engineering judgment
 rather than file or requirement counts; ordinary parallel requests can use native subagents directly.
 Automatic or explicit selection authorizes native workers within the task's scope; explicit single-agent,
-no-delegation, read-only and plan-only limits take precedence. In manager mode, assign every new source
-change — tests, generated files, lockfiles, integration and CI repairs included — to a worker with an
-exclusive, agreed-before-dispatch scope; workers stage and commit only in their own checkout, and the lead
-reads critical code, reviews, verifies cross-boundary behavior, owns conflict-free Git integration,
-publication and resource lifecycle, and alone writes the board. See the team lead's [selection and
-transition](.agents/skills/gewuyou-team-lead/SKILL.md#selection-and-transition),
+no-delegation, read-only and plan-only limits take precedence, and reconsider the approach when requirements
+expand. In manager mode, assign every new source change — tests, generated files, lockfiles, integration and
+CI repairs included — to a worker with an exclusive, agreed-before-dispatch scope; workers stage and commit
+only in their own checkout, and the lead reads critical code, reviews, verifies cross-boundary behavior,
+owns conflict-free Git integration, publication and resource lifecycle, and alone writes the board. See the
+team lead's [selection and transition](.agents/skills/gewuyou-team-lead/SKILL.md#selection-and-transition),
 [responsibilities](.agents/skills/gewuyou-team-lead/SKILL.md#responsibilities) and
 [dispatch](.agents/skills/gewuyou-team-lead/SKILL.md#dispatch) sections.
 
