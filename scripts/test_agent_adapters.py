@@ -355,6 +355,20 @@ class HookTests(unittest.TestCase):
         self.assertIn('board outranks conversation memory', context)
         self.assertNotIn('manager board:', other)
 
+    def test_harness_self_maintenance_board_skips_product_context(self):
+        import board
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {'GEWUYOU_BOARDS_DIR': temp}),                     patch.object(agent_adapters.subprocess, 'run') as run:
+                lead = board.Board('harness-docs')
+                board.init(lead, 'harness docs', board.HARNESS_TARGET)
+                board.bind(lead, 'claude', 's-h')
+                context = agent_adapters.session_context({'session_id': 's-h', 'source': 'compact'})
+        self.assertFalse(any('workspace' in call.args[0] for call in run.call_args_list if call.args))
+        self.assertIn('workspace context skipped: board `harness-docs` maintains the harness itself', context)
+        self.assertIn('Harness self-maintenance board', context)
+        self.assertNotIn('--workspace harness', context)
+        self.assertNotIn('workspace context unavailable', context)
+
     def test_each_lead_session_gets_its_boards_product_from_one_harness(self):
         import board
         with tempfile.TemporaryDirectory() as temp:

@@ -78,7 +78,9 @@ existing board and task identity using context queries, under the root task limi
    when no board covers the direction. The board's product workspace is fixed:
    pass `--workspace <product>` to every harness command (context, run, member
    helpers) and never rely on the local default, so several lead sessions can
-   serve different products from one harness at the same time.
+   serve different products from one harness at the same time. Harness
+   self-maintenance boards use `--workspace harness`; they have no product
+   workspace and use the session receipt and `--harness` helpers instead.
 2. `bind <board> --vendor <client> --session <id>` with the client's native
    conversation id from session-start context. Use `--takeover`
    only after confirming the previous lead session is gone.
