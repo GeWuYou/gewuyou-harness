@@ -216,9 +216,12 @@ object. The helper performs observation only.
     from the 30-second refresh deadline, the 25-second context query and a startup
     margin (`hook_timeout()`), so it changes with them. A new chat
     identity gets its own attempt. Missing identity produces a visible local-only
-    result. Hook payloads with plan permission mode or delegated-agent identity
-    skip refresh. Explicit read-only instructions received after startup govern
-    subsequent agent actions; the hook runs before those prompts are available.
+    result. The hook skips refresh only when the payload carries plan
+    permission mode or delegated-agent identity; Claude Code 2.1.334's observed
+    SessionStart input carries neither, so a plan-mode session still runs the
+    refresh, which only fast-forwards a clean primary on its default branch.
+    Plan-only and explicit read-only limits then govern the agent's later
+    actions; the hook runs before those prompts are available.
     The hook requests `reloadSkills` so updated discovery files are re-scanned,
     and tells the agent to read current `AGENTS.md` and loaded canonical skills.
     For a session bound to a manager board, context uses that board's product
