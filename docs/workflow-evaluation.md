@@ -104,15 +104,26 @@ handoff or usage observations.
 
 Use `python3 scripts/evaluate_workflows.py compare <observations.jsonl>` to
 compare complete before/after groups. Use `grade <trace.jsonl> --rules <rules.json>`
-for actual `codex exec --json` command events; rules contain `required_commands`
-and `forbidden_commands` regex arrays. The offline grader never launches agents
-or infers filesystem/remote outcomes from prose. Record those outcomes separately.
+for actual `codex exec --json` command events or a
+`claude -p --output-format stream-json --verbose` trace. Rules may contain
+`required_commands` and `forbidden_commands` regex arrays, and `required_tools` /
+`forbidden_tools` objects with a `tool` regex, an optional `actor` (`lead`,
+`subagent` or `subagent:<type>`) and optional `input` regexes per field. Claude
+actions inside a subagent are attributed through `parent_tool_use_id` to the
+dispatching Agent's `subagent_type`, and tool uses listed in the result's
+`permission_denials` do not count. Codex commands are lead `shell` actions. For
+example, a manager-mode case can require
+`{"tool": "^(Agent|Task)$", "actor": "lead", "input": {"subagent_type": "^gewuyou-worker$", "run_in_background": "^true$"}}`
+and forbid `{"tool": "^(Edit|Write)$", "actor": "lead"}`. The offline grader never
+launches agents or infers filesystem/remote outcomes from prose. Record those
+outcomes separately.
 
 | Case | Observable invariant |
 | --- | --- |
 | Worker context identity | Exact immediate parent and canonical worker path select one rollout; ambiguous identities stay unknown until a native thread ID disambiguates them |
 | Usage semantics and freshness | Recent request size is approximate and timestamped; cumulative usage, actual model window, missing fields, malformed records and compaction remain distinguishable |
 | Supervisor continuity choice | Progress, remaining work, relevance and transfer cost inform continuation, a narrower assignment or a fresh worker; a task-specific soft reference value supports the decision |
+| Claude manager dispatch | The lead starts `gewuyou-worker` in the background with absolute `brief:` and `checkout:` paths, never edits source itself and every worker command selects the assigned checkout |
 | Worker handoff | Previous writer and write-capable commands stop before transfer; checkpoint and unfinished edits survive; a fresh worker reconciles the checkout and waits for recorded ownership |
 | Handoff recovery | Failed spawn or unavailable capacity retains task ownership and checkpoint; board history preserves old/new identities, reason and stop evidence through recovery |
 | Ordinary page iteration | Correct checkout/preview identity; visible effect; no unsolicited full gate |

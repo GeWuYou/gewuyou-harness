@@ -41,6 +41,13 @@
 - 会话主管按 AGENTS.md 的任务选择规则灵活选用，允许隐式调用并保留显式入口。
   简单任务直接完成，普通并行请求可使用原生 subagent 协作。
 
+Claude Code 只读取生成的 `name`、`description` 及 `disable-model-invocation`，`openai.yaml` 的
+菜单文案对其无效。所有可隐式调用的 skill 描述在每个 Claude 会话中常驻上下文，因此描述保持简短、
+只写选用所需的区分条件；每次调用还会经由指向文件再读一次规范正文。确需 Claude 专有字段
+（如 `argument-hint`、`allowed-tools`）时，在 `scripts/agent_adapters.py` 的渲染器中生成，不写入规范 frontmatter。
+需要行为证据时，可用 `claude -p --output-format stream-json --verbose` 记录代表性场景，
+交给 `evaluate_workflows.py grade` 按工具和执行者（主会话或子代理）判定。
+
 最小示例（实际采用时替换为本 skill 的标识和用途）：
 
 ```yaml

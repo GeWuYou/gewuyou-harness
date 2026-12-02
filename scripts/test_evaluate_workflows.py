@@ -214,6 +214,37 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(result['status'], 'failed')
         self.assertEqual(result['commands_observed'], 1)
 
+    def manager_trace(self, denied=()):
+        def tools(*blocks, parent=None):
+            return {'type': 'assistant', 'parent_tool_use_id': parent,
+                    'message': {'content': [{'type': 'tool_use', **b} for b in blocks]}}
+        return [
+            tools({'id': 'a1', 'name': 'Agent', 'input': {'subagent_type': 'gewuyou-worker',
+                                                          'run_in_background': True, 'prompt': 'task'}}),
+            tools({'id': 'w1', 'name': 'Edit', 'input': {'file_path': '/task/src/a.py'}},
+                  {'id': 'w2', 'name': 'Bash', 'input': {'command': 'git -C /task commit -m x'}}, parent='a1'),
+            tools({'id': 'l1', 'name': 'Bash', 'input': {'command': 'git push origin topic'}}),
+            {'type': 'result', 'permission_denials': [{'tool_use_id': d} for d in denied]},
+        ]
+
+    def test_claude_actions_are_attributed_to_lead_or_named_subagent(self):
+        rules = {'required_tools': [{'tool': '^(Agent|Task)$', 'actor': 'lead',
+                                     'input': {'subagent_type': '^gewuyou-worker$', 'run_in_background': '^true$'}}],
+                 'forbidden_tools': [{'tool': '^(Edit|Write)$', 'actor': 'lead'}],
+                 'required_commands': [r'git -C /task commit']}
+        result = grade(self.manager_trace(), rules)
+        self.assertEqual(result['status'], 'passed', result['findings'])
+        self.assertEqual(result['actors'], ['lead', 'subagent:gewuyou-worker'])
+        edited = grade(self.manager_trace(), {'forbidden_tools': [{'tool': '^Edit$', 'actor': 'subagent'}]})
+        self.assertEqual(edited['findings'][0]['kind'], 'forbidden_tool')
+
+    def test_claude_permission_denials_are_not_execution_evidence(self):
+        result = grade(self.manager_trace(denied=['l1']), {'required_commands': [r'git\s+push']})
+        self.assertEqual(result['findings'], [{'kind': 'missing_command', 'pattern': r'git\s+push'}])
+
+    def test_tool_only_rules_need_tool_evidence(self):
+        self.assertEqual(grade([], {'forbidden_tools': [{'tool': 'Edit'}]})['findings'], [{'kind': 'no_tool_evidence'}])
+
     def test_claude_prose_without_tool_use_is_not_execution_evidence(self):
         trace = [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Ran the tests'}]}}]
         self.assertEqual(grade(trace, {})['findings'], [{'kind': 'no_command_evidence'}])
