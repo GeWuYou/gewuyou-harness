@@ -8,6 +8,7 @@ entrypoint; members never call back into this harness.
 | Boundary | Authority | Feedback |
 | --- | --- | --- |
 | Once-per-chat harness refresh | `scripts/session_start.py` | durable canonical-local receipt and exact check-time SHA |
+| Task-scoped `.local/` space and its clean/reset tiers | `scripts/local_space.py` (`harness.py local`) | dry-run report; release keeps evidence and removes scratch |
 | Workspace identity, task startup and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/harness.py` | synchronized start receipt, context and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
 | Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |

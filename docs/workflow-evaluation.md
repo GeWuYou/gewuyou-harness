@@ -35,7 +35,8 @@ each participating worker so inherited counters are counted once. Include the
 checkpoint preparation and successor startup in elapsed and handoff time.
 Unknown observations stay null. Small-task pilots establish feasibility and
 overhead for that task; larger-context efficiency requires matched representative
-workloads. Benchmark observations and traces stay under ignored `.local/`.
+workloads. Benchmark observations and traces stay in the task or session
+[local space](task-lifecycle.md#local-task-space) under ignored `.local/`.
 
 ## Instrumented observations
 

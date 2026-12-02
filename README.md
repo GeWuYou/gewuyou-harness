@@ -150,7 +150,11 @@ python3 -m venv .venv
 ```
 
 The `.local/` directory, virtual environments, credentials, and runtime logs
-are ignored. No user-level skill installation is required.
+are ignored. No user-level skill installation is required. Task files in
+`.local/` follow the [local task space](docs/task-lifecycle.md#local-task-space)
+layout: release removes a task's scratch, and `harness.py local reset` previews
+(and with `--apply` performs) a full cleanup that keeps configuration and work in
+progress.
 
 ### Workflow acceptance and measurement
 

@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
+import local_space
 import task_state
 from platform_support import file_lock, utf8_entry
 from hosting import Blocked
@@ -647,6 +648,12 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
         print(f"Using Worktree: {target}")
         print(f"Branch: {branch}")
         print(f"Pool base: {pool_ref} @ {pool_head}")
+        try:
+            space = local_space.task_space(leases[str(number)]['lease_id'], target, lease_path(root))
+            print(f"Task evidence: {space['evidence']}")
+            print(f"Task scratch: {space['scratch']}")
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            print(f"Task local space unavailable: {error}; run harness.py local dir --checkout {target}")
 
 
 def closeout(root: Path, target: Path) -> None:
@@ -874,6 +881,22 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
         print(f"Released Worktree: {target}")
         print(f"Restored pool branch: {marker} | {recycle_ref or 'recorded commit'} @ {recycle_head}")
         print(f"Deleted local branch: {branch}")
+        if lease and lease.get('lease_id'):
+            release_local_space(lease['lease_id'])
+
+
+def release_local_space(lease_id: str) -> None:
+    """Tier-1 cleanup of the task's `.local` space. It never blocks slot recycling."""
+    try:
+        result = local_space.clean(lease_id, execute=True, sizes=False)
+    except (OSError, ValueError) as error:
+        result = {'status': 'incomplete', 'failed': [{'path': lease_id, 'error': str(error)}], 'removed': []}
+    if result['status'] == 'incomplete':
+        print("Task local space: cleanup incomplete; evidence kept. Retry with "
+              "`harness.py local clean --released --apply`: "
+              + "; ".join(f"{f['path']}: {f['error']}" for f in result['failed']))
+    elif result['removed']:
+        print(f"Task local space: removed {len(result['removed'])} non-evidence entries; evidence kept")
 
 
 def repair(root: Path, number: int, confirmed: bool) -> None:
