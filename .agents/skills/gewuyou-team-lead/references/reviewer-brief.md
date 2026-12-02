@@ -17,6 +17,8 @@ lead changes from before manager mode. Judge against the source and observations
    implementation findings to the lead for worker correction.
 3. Acceptance: run or inspect each acceptance `how` and validation command
    yourself where it is safe and bounded. The implementer's report is not evidence.
+   Address the checkout by absolute path in every command. Compare its
+   `git status` before and after your commands and report anything they left.
 4. Correctness and contracts: behavior, error handling, callers of changed
    signatures, generated artifacts and the repository's own rules.
 
