@@ -50,7 +50,7 @@ command, so adapter drift is caught mechanically instead of by review.
 | Receive worker completion | Native completion notification or native wait | Background Agent completion notification | Reactive completion notification delivered automatically on subagent message |
 | Monitor a remote task | Background command with a wake transport to its owning session | Monitor tool when available, or a background command | Background `run_command` (`WaitMsBeforeAsync: 500`, `IsDaemon: false`) executing a bounded read-only watcher script, or `schedule` |
 | Wake the owning session on a saved event | `codex queue --thread <uuid> --message <event-reference> --resume` on a server owning that session | Monitor output event or native background-task completion | Native background-task completion when the watcher command exits (or `schedule` prompt trigger) |
-| Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Worker forwards available native task progress/result usage, as described under Claude Code below | None locally sampled; report observed execution scope, edited files and checkpoints |
+| Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Runtime delivers usage to the lead only: the worker reports `source: runtime-to-lead`; the lead records the completion notification's totals, as described under Claude Code below | None locally sampled; report observed execution scope, edited files and checkpoints |
 | Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint | New `invoke_subagent` invocation with a checkpoint |
 | Conversation identity | Thread id | `session_id` from hook or status-line input | `Conversation ID` from session user metadata |
 | Scheduled wake-up | App heartbeat automation | Client scheduling tools | `schedule` (`DurationSeconds` or `CronExpression`) |
@@ -181,11 +181,11 @@ object. The helper performs observation only.
 
 ## Claude Code
 
-- Native `task_progress.usage` supplies task totals for `total_tokens`, `tool_uses`
-  and `duration_ms`; `task_notification.usage` optionally supplies the same fields.
-  Forward available events in the worker's milestone reports as task-consumption
-  observations with their source, worker identity and sample time. The lead can
-  also consume events delivered directly by the runtime.
+- Usage events reach the parent, not the subagent: native `task_progress.usage`
+  and the background Agent completion notification carry `total_tokens`,
+  `tool_uses` and `duration_ms` for the worker. A worker therefore reports
+  `source: runtime-to-lead` with `metrics: null`, and the lead records the
+  notification's totals with the worker identity and receipt time.
   [Agent SDK message reference](https://code.claude.com/docs/en/agent-sdk/typescript#sdktaskprogressmessage)
 - `CLAUDE.md` contains `@AGENTS.md` and a short mapping section. It adds no rules.
 - `python3 scripts/agent_adapters.py sync` renders `.claude/skills/<name>/SKILL.md`
@@ -194,13 +194,19 @@ object. The helper performs observation only.
   canonical `SKILL.md`, whose links and scripts resolve from the canonical
   directory. Files are tracked, so fresh clones and task worktrees work without
   setup. Files without the generated marker are user-owned and left alone.
-- Supply the harness-selected checkout to each worker. Confirm that its command
-  tools can access that directory before dispatching. Client isolation options
-  must preserve the selected repository and the harness lifecycle.
+- Dispatch with `subagent_type: gewuyou-worker` or `gewuyou-reviewer` and
+  `run_in_background: true`. A subagent starts in the lead's directory, so the
+  dispatch gives absolute `brief:` and `checkout:` paths and the brief makes every
+  command select the checkout. Confirm the checkout is inside the session's
+  accessible directories before dispatching.
+- Do not use the Agent `isolation: "worktree"` option or EnterWorktree. They create
+  worktrees of the session's own repository under `.claude/worktrees/`, outside the
+  harness pool, its leases and its cleanup; such leftovers remain external inventory.
 - The same command renders `.claude/agents/gewuyou-worker.md` and
-  `gewuyou-reviewer.md` around the team-lead briefs. Claude-only limits live
-  there: workers cannot start agents and stop at `maxTurns`; the reviewer cannot
-  edit files.
+  `gewuyou-reviewer.md` around the team-lead briefs: the body reads the brief path
+  given in the dispatch. Claude-only limits live there: workers cannot start
+  agents and stop at `maxTurns` (the brief asks for a handoff before that); the
+  reviewer cannot edit files.
 - `python3 scripts/agent_adapters.py setup --vendor claude` merges harness-managed
   keys into the ignored `.claude/settings.local.json`:
   - a SessionStart hook (`startup|resume|clear|compact|fork`) that calls the shared

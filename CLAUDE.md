@@ -16,6 +16,10 @@ to Claude Code; see [agent adapters](docs/agent-adapters.md).
   `workspace context` yourself as AGENTS.md requires.
 - When `python3` is unusable here, use the interpreter reported by the hook or by
   `workspace doctor` (`HARNESS_PYTHON`).
-- Manager mode (`/gewuyou-team-lead`): dispatch workers with agent
-  `gewuyou-worker` and reviews with `gewuyou-reviewer`, in the background. Lead
-  from a stable checkout and pass each worker's task directory explicitly.
+- Manager mode (`/gewuyou-team-lead`): dispatch with the Agent tool,
+  `subagent_type: gewuyou-worker` (or `gewuyou-reviewer`) and
+  `run_in_background: true`, using the skill's dispatch fields with absolute
+  `brief:` and `checkout:` paths. Lead from a stable checkout.
+- Task isolation comes from the harness worktree pool. Do not use the Agent
+  `isolation: "worktree"` option or EnterWorktree for harness or product tasks:
+  they create worktrees of the session's repository outside harness leases.

@@ -105,6 +105,7 @@ class ProjectionTests(AdapterFixture):
         self.assertEqual(yaml.safe_load(worker.split('---\n')[1])['disallowedTools'], 'Agent')
         self.assertIn('Edit', yaml.safe_load(reviewer.split('---\n')[1])['disallowedTools'])
         self.assertIn('.agents/skills/gewuyou-team-lead/references/worker-brief.md', worker)
+        self.assertIn('absolute `brief:` path in the dispatch', worker)
         (references / 'reviewer-brief.md').unlink()
         self.assertIn('.claude/agents/gewuyou-reviewer.md: orphan claude adapter output; run '
                       '`python3 scripts/agent_adapters.py sync`', agent_adapters.check(self.root))
