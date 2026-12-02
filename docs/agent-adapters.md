@@ -225,7 +225,8 @@ object. The helper performs observation only.
     The hook requests `reloadSkills` so updated discovery files are re-scanned,
     and tells the agent to read current `AGENTS.md` and loaded canonical skills.
     For a session bound to a manager board, context uses that board's product
-    workspace; other sessions get the local default;
+    workspace; a `harness` board skips the product query because the refresh
+    above is its baseline; other sessions get the local default;
   - `permissions.additionalDirectories` for existing adapter and member checkouts
     from `.local/targets.toml`. Entries are only added; remove stale ones by hand;
   - a `statusLine` running `board.py statusline` (model, folder and, for a session
