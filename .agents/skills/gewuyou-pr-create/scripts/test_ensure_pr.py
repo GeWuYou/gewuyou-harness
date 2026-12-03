@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -69,6 +69,16 @@ class DescriptionInputTests(unittest.TestCase):
             handle.close()
             with self.assertRaisesRegex(ensure_pr.PrCreateError, "empty"):
                 ensure_pr.load_description_file(handle.name)
+
+    def test_description_never_carries_local_evidence_paths(self) -> None:
+        with TemporaryDirectory() as directory, patch.dict("os.environ", {"GEWUYOU_EVIDENCE_UPLOAD": ""}):
+            (Path(directory) / "page.after.png").write_bytes(b"png")
+            text, evidence = ensure_pr.publish_evidence("| 之后 |\n| ![第 2 页](page.after.png) |",
+                                                        Path(directory), dry_run=False)
+            self.assertEqual(text, "| 之后 |\n| `第 2 页`（本地证据，未发布：page.after.png） |")
+            self.assertEqual(evidence, {"local_only": ["page.after.png"]})
+            with self.assertRaisesRegex(ensure_pr.PrCreateError, "missing"):
+                ensure_pr.publish_evidence("![x](gone.png)", Path(directory), dry_run=True)
 
     def test_load_description_file_rejects_managed_markers(self) -> None:
         with NamedTemporaryFile(mode="w", encoding="utf-8", delete_on_close=False) as handle:

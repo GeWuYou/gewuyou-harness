@@ -97,6 +97,7 @@ exclusive writers; the existing board `worker` object retains handoff history.
 - [Task lifecycle](docs/task-lifecycle.md): autonomous acceptance, delivery and resource release.
 
 - [Adapter contract](ADAPTERS.md): binding and capability changes.
+- [Reporting](docs/reporting.md): report order, paired screenshots and evidence publication (`scripts/evidence.py`).
 - [Agent client adapters](docs/agent-adapters.md): Codex/Claude Code discovery, action mapping and platform conventions.
 - [Workflow evaluation](docs/workflow-evaluation.md): representative cases,
   measurements and task handoff.

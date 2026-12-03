@@ -28,5 +28,12 @@ member = "client"
 argv = ["python3", "scripts/check.py"]
 effect = "check"
 
+# Optional: publish PR screenshots through a project-owned command that prints {"url": "https://..."}.
+# Without it, local evidence images in PR descriptions become text notes.
+# [capabilities.evidence-upload]
+# member = "client"
+# argv = ["python3", "scripts/upload_evidence.py"]
+# effect = "publish"
+
 [workflows.integration]
 steps = ["service-check", "client-check"]

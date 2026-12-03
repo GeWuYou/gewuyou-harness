@@ -160,13 +160,30 @@ class ViewTests(BoardFixture):
         boards.update(self.board, item['id'], {'pr': '#7', 'commits': ['def456']})
         boards.update(self.board, 'R1', {'after': {'summary': '第 2 页正确', 'merge_sha': 'fed789'}})
         text = boards.report(self.board, 'R1')
-        before, after = text.index('## 之前'), text.index('## 现在')
-        self.assertLess(before, after)
-        self.assertIn('第 2 页重复第 1 页末尾', text[before:after])
-        self.assertIn('merge_sha: fed789', text[after:])
+        positions = [text.index(h) for h in ('结论：', '## 之前', '## 改动', '## 之后', '## 验证')]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn('结论：待处理（已合并 fed789） · 验收 0/1 通过，1 项未验证或未通过', text)
+        self.assertIn('第 2 页重复第 1 页末尾', text[positions[1]:positions[2]])
+        self.assertIn('PR #7', text[positions[2]:positions[3]])
+        self.assertIn('merge_sha: fed789', text[positions[3]:positions[4]])
         self.assertIn('A1 翻页不重复（agent，passes=None）', text)
-        self.assertIn('PR #7', text)
+        self.assertNotIn('## 遗留', text)
         self.assertTrue(Path(self.board.read()['requirements'][0]['report']['path']).is_file())
+
+    def test_report_pairs_screenshots_side_by_side(self):
+        evidence = self.directory / 'tasks' / 'lease' / 'evidence'
+        boards.update(self.board, 'R1', {
+            'after': {'summary': '第 2 页正确'},
+            'comparisons': [{'label': '列表第 2 页', 'before': str(evidence / 'page2.before.png'),
+                             'after': str(evidence / 'page 2.after.png'), 'focus': '第 2 页不再重复'}]})
+        text = boards.report(self.board, 'R1')
+        self.assertIn('| 场景 | 之前 | 之后 |', text)
+        self.assertIn('| 列表第 2 页 | ![列表第 2 页 之前](../../tasks/lease/evidence/page2.before.png) '
+                      '| ![列表第 2 页 之后](<../../tasks/lease/evidence/page 2.after.png>) |', text)
+        self.assertIn('- 列表第 2 页：第 2 页不再重复', text)
+        self.assertGreater(text.index('| 场景'), text.index('## 之后'))
+        with self.assertRaises(boards.BoardError):
+            boards.update(self.board, 'R1', {'comparisons': [{'label': '缺图', 'before': 'a.png'}]})
 
     def test_statusline_and_brief_follow_the_bound_session(self):
         boards.bind(self.board, 'claude', 's-1')
