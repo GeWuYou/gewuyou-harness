@@ -300,8 +300,8 @@ def apply(items: list[dict], replan) -> dict:
     return {'removed': removed, 'failed': failed, 'skipped': skipped}
 
 
-def report(tier: str, base: Path, items: list[dict], kept: list[dict] | None = None,
-           result: dict | None = None, sizes: bool = True) -> dict:
+def measure(items: list[dict], sizes: bool = True) -> list[dict]:
+    """Report rows for planned items; sizes must be taken before anything is removed."""
     rows = []
     for item in items:
         row = {'path': str(item['path']), 'category': item['category']}
@@ -309,7 +309,16 @@ def report(tier: str, base: Path, items: list[dict], kept: list[dict] | None = N
         if sizes:
             row['bytes'] = size_of(Path(item['path']))
         rows.append(row)
-    rows.sort(key=lambda row: -row.get('bytes', 0))
+    return rows
+
+
+def report(tier: str, base: Path, rows: list[dict], kept: list[dict] | None = None,
+           result: dict | None = None) -> dict:
+    if result:
+        # An applied report totals only what was actually removed; failures and skips are listed apart.
+        removed = set(result['removed'])
+        rows = [row for row in rows if row['path'] in removed]
+    rows = sorted(rows, key=lambda row: -row.get('bytes', 0))
     summary: dict[str, dict] = {}
     for row in rows:
         group = summary.setdefault(row['category'], {'entries': 0, 'bytes': 0})
@@ -331,16 +340,18 @@ def clean(lease_id: str | None = None, *, execute: bool = False, base: Path | No
           session_days: float = 7, sizes: bool = True) -> dict:
     base = base or local_root()
     items = plan_clean(base, lease_id, session_days)
+    rows = measure(items, sizes)
     result = apply(items, lambda: plan_clean(base, lease_id, session_days)) if execute else None
-    return report('clean', base, items, result=result, sizes=sizes)
+    return report('clean', base, rows, result=result)
 
 
 def reset(*, execute: bool = False, base: Path | None = None, session_days: float = 7,
           receipt_days: float = 7, sizes: bool = True) -> dict:
     base = base or local_root()
     items, kept = plan_reset(base, session_days, receipt_days)
+    rows = measure(items, sizes)
     result = apply(items, lambda: plan_reset(base, session_days, receipt_days)[0]) if execute else None
-    return report('reset', base, items, kept, result, sizes)
+    return report('reset', base, rows, kept, result)
 
 
 def human(value: int) -> str:
