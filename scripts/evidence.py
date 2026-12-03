@@ -28,6 +28,7 @@ MARKDOWN_IMAGE = re.compile(r'!\[(?P<alt>[^\]]*)\]\(\s*(?:<(?P<angle>[^>]+)>|(?P
 HTML_IMAGE = re.compile(r'<img\b[^>]*>', re.IGNORECASE)
 HTML_ATTRIBUTE = r'\b{}\s*=\s*(?P<quote>["\'])(?P<value>.*?)(?P=quote)'
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
+INLINE_CODE = re.compile(r'(`+)(?!`).*?(?<!`)\1(?!`)', re.DOTALL)
 REMOTE = re.compile(r'^(?:[a-z][a-z0-9+.-]*:|//)', re.IGNORECASE)
 CACHE = 'uploads.json'
 TIMEOUT = 300
@@ -159,9 +160,15 @@ def publish(text, base, upload=None, dry_run=False):
     """Return the description with local images published or replaced, and a summary of file names."""
     publisher = Publisher(base, upload, dry_run)
     parts = []
+    rewrite = lambda prose: HTML_IMAGE.sub(publisher.html, MARKDOWN_IMAGE.sub(publisher.markdown, prose))
     for code, chunk in segments(text):
         if not code:
-            chunk = HTML_IMAGE.sub(publisher.html, MARKDOWN_IMAGE.sub(publisher.markdown, chunk))
+            # Inline code spans are examples too; only the prose between them is rewritten.
+            pieces, start = [], 0
+            for span in INLINE_CODE.finditer(chunk):
+                pieces += [rewrite(chunk[start:span.start()]), span.group(0)]
+                start = span.end()
+            chunk = ''.join(pieces) + rewrite(chunk[start:])
         parts.append(chunk)
     summary = {k: v for k, v in publisher.summary.items() if v}
     return ''.join(parts), summary
