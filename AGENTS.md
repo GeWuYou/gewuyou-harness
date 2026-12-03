@@ -114,6 +114,9 @@ edits remain direct.
 - "Prepare for commit" stops after preparation; satisfaction alone does not authorize a commit. Stage and
   commit only the authorized scope, ensuring test evidence applies to the staged content including partial
   staging; report a concrete blocker when it cannot be established, without staging unrelated work.
+- Task final reports, board reports and PR descriptions follow [reporting](docs/reporting.md): Markdown,
+  conclusion first, then before, change and after, verification and open items, with paired screenshots
+  side by side; repository templates and rules override it.
 - Keep deferred validation with the task, including a short handoff note when needed, and reconstruct it
   from the actual diff on resumption rather than treating it as indefinite test debt. Push/PR steps reuse
   valid evidence instead of rerunning checks just because the phase changed; full acceptance remains in

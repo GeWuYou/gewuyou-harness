@@ -44,6 +44,11 @@ The optional `ci-report` capability supplies a JSON findings array and accepts
 an appended workflow-directory argument for the Gitea diagnosis helper. Other
 projects need not declare or implement it.
 
+The optional `evidence-upload` capability (effect `publish`) enables screenshots in
+PR descriptions. The PR helper appends one absolute image path and expects stdout
+`{"url": "https://…"}`; a nonzero exit or another reply blocks the PR write.
+Without it, local images become text notes. See [reporting](docs/reporting.md).
+
 ## Local binding and context
 
 The ignored targets file maps each workspace id to an adapter path, and each

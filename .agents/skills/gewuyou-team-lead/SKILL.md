@@ -98,7 +98,9 @@ For every message that adds or changes requirements:
    Human items are only for outcomes no agent can observe.
 3. Before evidence: base SHA plus current behavior (repro output, screenshot path,
    metric, code locations). Delegate costly collection to a read-only subagent.
-   Unknown stays unknown; never invent a baseline.
+   Unknown stays unknown; never invent a baseline. For visible changes, capture
+   each scenario's `before` screenshot as the first half of a
+   [paired comparison](../../../docs/reporting.md#visual-evidence).
 4. Plan without asking for confirmation. Measure the real change surface (search,
    AST, callers) before splitting. One task is about one PR. Give each task an
    exclusive `owned_scope`; assign shared surfaces (registries, schemas, lockfiles,
@@ -199,7 +201,8 @@ budget, delivery owner and applicable publication policy govern the successor.
 - Apply the same ownership and correction rules to implementation findings from
   integration and CI.
 - Record acceptance results (`passes`, `evidence`) and the requirement's `after`
-  evidence: same probe as before, on the delivered head.
+  evidence: same probe as before, on the delivered head. Record screenshot pairs
+  as the requirement's `comparisons` (`label`, `before`, `after`, `focus`).
 
 ## Delivery
 
@@ -215,10 +218,11 @@ retain its named owner and exact PR/head for that continuation.
 ## Report
 
 When every task of a requirement is done and `after` is recorded, move it to
-`delivered`, run `report <board> <R>` and post the report: requirement, before,
-now, change scope, verified and unverified acceptance, risks, decisions, next.
-Keep implemented, merged, deployed and accepted separate; never claim an
-unmeasured improvement. Then move it to `reported`.
+`delivered`, run `report <board> <R>` and post the report. It follows
+[reporting](../../../docs/reporting.md): conclusion, before, change, after (with
+screenshot pairs side by side), verification and open items. Keep implemented,
+merged, deployed and accepted separate; never claim an unmeasured improvement.
+Then move it to `reported`.
 
 ## Stop
 
