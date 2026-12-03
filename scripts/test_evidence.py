@@ -25,7 +25,8 @@ class EvidenceTests(unittest.TestCase):
                             f'| 第 2 页 | ![第 2 页 之前]({(self.evidence / "page.before.png").as_posix()}) '
                             '| <img alt="第 2 页 之后" src="tasks/lease/evidence/page.after.png" width="400"> |\n'
                             '![remote](https://cdn.example/x.png)\n'
-                            '```\n![in code](not/a/real/file.png)\n```\n')
+                            '```\n![in code](not/a/real/file.png)\n```\n'
+                            'Example: `![inline](tasks/lease/evidence/page.after.png)` stays.\n')
         self.log = self.root / 'uploads.log'
         script = self.root / 'upload.py'
         script.write_text(UPLOADER, encoding='utf-8')
@@ -34,7 +35,8 @@ class EvidenceTests(unittest.TestCase):
     def test_without_capability_images_become_notes_without_paths(self):
         text, summary = evidence.publish(self.description, self.root)
         self.assertNotIn(str(self.root.as_posix()), text)
-        self.assertNotIn('tasks/lease', text)
+        self.assertIn('`![inline](tasks/lease/evidence/page.after.png)` stays', text)
+        self.assertEqual(text.count('tasks/lease'), 1)
         self.assertIn('`第 2 页 之前`（本地证据，未发布：page.before.png）', text)
         self.assertIn('`第 2 页 之后`（本地证据，未发布：page.after.png）', text)
         self.assertIn('![remote](https://cdn.example/x.png)', text)
@@ -55,7 +57,7 @@ class EvidenceTests(unittest.TestCase):
         text, summary = evidence.publish(self.description, self.root, self.upload, dry_run=True)
         self.assertEqual(summary, {'planned': ['page.before.png', 'page.after.png']})
         self.assertFalse(self.log.exists())
-        self.assertNotIn('tasks/lease', text)
+        self.assertNotIn('evidence/page.before.png', text)
 
     def test_failures_block_publication(self):
         failing = {'argv': [sys.executable, '-c', 'import sys; sys.exit("denied")'], 'cwd': str(self.root)}
