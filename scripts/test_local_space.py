@@ -52,9 +52,13 @@ class LocalSpaceTests(unittest.TestCase):
             local_space.task_space('../escape', Path('C:/x'), self.registry, base=self.base)
 
     def test_clean_task_keeps_evidence_and_refuses_active_lease(self):
+        planned = local_space.clean(FINISHED, base=self.base)
         output = local_space.clean(FINISHED, execute=True, base=self.base)
         finished = self.base / 'tasks' / FINISHED
         self.assertEqual(output['status'], 'applied')
+        # Sizes are measured before removal, so the applied report shows what was freed.
+        self.assertEqual(output['total_bytes'], planned['total_bytes'])
+        self.assertGreaterEqual(output['total_bytes'], 100)
         self.assertTrue((finished / 'evidence' / 'result.json').exists())
         self.assertTrue((finished / 'owner.json').exists())
         self.assertFalse((finished / 'scratch').exists())
@@ -124,6 +128,8 @@ class LocalSpaceTests(unittest.TestCase):
         result = local_space.apply(items, lambda: local_space.plan_clean(self.base, FINISHED))
         self.assertEqual(result['removed'], [])
         self.assertTrue((self.base / 'tasks' / FINISHED / 'scratch').exists())
+        output = local_space.report('clean', self.base, local_space.measure(items), result=result)
+        self.assertEqual((output['total_bytes'], output['entries']), (0, []))
 
     def test_unreadable_registry_is_protected(self):
         self.registry.write_text('{broken')
