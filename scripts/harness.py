@@ -33,6 +33,11 @@ def environment(ws, member):
     report=ws.data.get("capabilities",{}).get("ci-report")
     if report and report["member"]==member.name:
         env["GEWUYOU_CI_REPORT_ARGV"]=json.dumps(report["argv"])
+    # Optional evidence upload; absent means descriptions keep local images as text notes.
+    upload=ws.data.get("capabilities",{}).get("evidence-upload")
+    if upload and upload["member"]==member.name:
+        env["GEWUYOU_EVIDENCE_UPLOAD"]=json.dumps({"argv":upload["argv"],
+                                                   "cwd":str(contained(member.path,upload.get("cwd",".")))})
     runtime = ws.data.get("worktree", {}).get("runtime", {})
     if runtime and ws.data["capabilities"][runtime["status"]]["member"] == member.name:
         env["GEWUYOU_RUNTIME_CAPABILITIES"] = json.dumps({action: ws.data["capabilities"][name]["argv"]
