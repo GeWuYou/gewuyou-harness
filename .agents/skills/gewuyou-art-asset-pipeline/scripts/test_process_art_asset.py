@@ -109,6 +109,39 @@ class ProcessArtAssetTests(unittest.TestCase):
         self.assertEqual(bled.getpixel((4, 5)), (200, 100, 50, 0))
         self.assertEqual(bled.getpixel((0, 0)), (0, 0, 0, 0))
 
+    def test_torso_centroid_alignment_eliminates_stride_jitter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw_path = root / "walk_stride_raw.png"
+            img = Image.new("RGB", (400, 400), (0, 255, 0))
+            draw = ImageDraw.Draw(img)
+
+            for r in range(4):
+                for c in range(4):
+                    cx = 50 + c * 100
+                    cy = 50 + r * 100
+                    if r < 3:
+                        # Centered torso across all frames, asymmetric leg swing in row 1
+                        draw.rectangle([cx - 8, cy - 26, cx + 8, cy + 6], fill=(32, 42, 54))
+                        draw.rectangle([cx + 2, cy - 22, cx + 8, cy - 16], fill=(0, 240, 255))
+                        if r == 1 and c == 0:
+                            draw.rectangle([cx - 24, cy + 6, cx + 6, cy + 28], fill=(32, 42, 54))
+                        elif r == 1 and c == 2:
+                            draw.rectangle([cx - 4, cy + 6, cx + 26, cy + 28], fill=(32, 42, 54))
+                        else:
+                            draw.rectangle([cx - 6, cy + 6, cx + 6, cy + 28], fill=(32, 42, 54))
+                    else:
+                        draw.rectangle([cx - 24, cy + 10, cx + 24, cy + 28], fill=(32, 42, 54))
+            img.save(raw_path)
+
+            out_png = root / "unit_torso_aligned.png"
+            out_meta = root / "unit_torso_aligned.sheet.json"
+            sheet, meta = paa.process_spritesheet(
+                raw_path, out_png, out_meta, target_standing_height=100, anchor_mode="foot"
+            )
+            jitter = paa.measure_row_torso_jitter(sheet, meta, row_idx=1)
+            self.assertLessEqual(jitter, 1.5)
+
 
 if __name__ == "__main__":
     unittest.main()
