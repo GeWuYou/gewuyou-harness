@@ -351,19 +351,46 @@ def strip_border_specks(cell: Image.Image, alpha_cutoff: int = 24) -> Image.Imag
 
 
 def anchor_x_of_frame(frame: Image.Image, row_idx: int, rows: int, anchor_mode: str) -> float:
-    """Compute horizontal alignment pivot: bottom footprint for upright grounded rows, center otherwise."""
+    """Compute horizontal alignment pivot: torso/pelvis center-of-mass for upright grounded rows, center otherwise."""
     w, h = frame.size
     if anchor_mode == "center" or row_idx >= max(1, rows - 1) or h < 8:
         return w * 0.5
     px = frame.load()
-    y_start = int(h * 0.72)
-    minx, maxx = w, -1
-    for y in range(y_start, h):
+    y_start = int(h * 0.18)
+    y_end = max(y_start + 1, int(h * 0.62))
+    total_x = 0
+    count = 0
+    for y in range(y_start, y_end):
         for x in range(w):
             if px[x, y][3] > 28:
-                minx = min(minx, x)
-                maxx = max(maxx, x)
-    return (minx + maxx + 1) * 0.5 if maxx >= minx else w * 0.5
+                total_x += x
+                count += 1
+    if count > 0:
+        return float(total_x) / float(count)
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] > 28:
+                total_x += x
+                count += 1
+    return float(total_x) / float(count) if count > 0 else w * 0.5
+
+
+def measure_row_torso_jitter(sheet: Image.Image, meta: dict, row_idx: int = 1) -> float:
+    """Return max horizontal torso-centroid drift (px) across frames of a sheet row."""
+    cols = int(meta["cols"])
+    cw = int(meta["cell_width"])
+    ch = int(meta["cell_height"])
+    anchor_x = cw * float(meta.get("anchor_x_ratio", 0.5))
+    y_start = int(ch * 0.18)
+    y_end = max(y_start + 1, int(ch * 0.62))
+    offsets: list[float] = []
+    for c in range(cols):
+        cell = sheet.crop((c * cw, row_idx * ch, (c + 1) * cw, (row_idx + 1) * ch))
+        px = cell.load()
+        xs = [x for y in range(y_start, y_end) for x in range(cw) if px[x, y][3] > 28]
+        cx = (float(sum(xs)) / float(len(xs))) if xs else anchor_x
+        offsets.append(cx - anchor_x)
+    return (max(offsets) - min(offsets)) if offsets else 0.0
 
 
 def process_spritesheet(

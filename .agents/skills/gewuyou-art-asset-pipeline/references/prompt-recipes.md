@@ -26,7 +26,12 @@ Keep all prompts product-neutral and fill `{SUBJECT}`, `{SILHOUETTE_NOTES}`, and
 
 - Canvas: `1:1` square arranged in an invisible, unbordered `4×4` matrix with generous `#00FF00` gutters between every cell:
   - **Row 1 (4 frames)**: `Idle` — subtle breathing/armor stance or idle reactor pulse, facing right, holding the EXACT unit-specific weapon/tool.
-  - **Row 2 (4 frames)**: `Walk / Advance` — clear 4-step march cycle or tread/wheel motion moving forward to the right, holding the same weapon.
+  - **Row 2 (4 frames)**: `Walk / Advance` — keep torso/head centered steadily horizontally while executing a **strict 4-phase alternating bipedal stride** (or continuous wheel/tread rolling for vehicles), holding the same weapon consistently in every frame:
+    - Frame 1 (Contact A): RIGHT leg stepping forward, LEFT leg extended back (wide stride).
+    - Frame 2 (Passing A): Legs crossing closely together directly under the pelvis/torso.
+    - Frame 3 (Contact B): **LEFT leg stepping forward, RIGHT leg extended back** (full opposite-leg stride).
+    - Frame 4 (Passing B): Opposite leg crossing closely under the torso ready to loop into Frame 1.
+    - Forbid half-stride open-open-close-close hops, frozen 3-of-4 stances, and weapon teleportation across Walk frames.
   - **Row 3 (4 frames)**: `Attack` — aim/recoil/fire cycle using the SAME weapon (do NOT swap tools for rifles), with compact bright `#00F0FF` cyan muzzle flash or energy discharge kept strictly inside the cell bounds.
   - **Row 4 (4 frames)**: `Death` — **strict single-direction continuous backward fall physics** (NO forward kneel followed by backward fall, NO sudden face-down flip):
     - Frame 1: Hit stagger tilting backward ~15° while still holding the same weapon.
@@ -38,7 +43,7 @@ Keep all prompts product-neutral and fill `{SUBJECT}`, `{SILHOUETTE_NOTES}`, and
 
 - Same invisible unbordered `4×4` layout on flat `#00FF00`:
   - **Row 1**: `Hover Idle` — balanced hovering posture, ventral/rear `#00F0FF` thruster or aura glow.
-  - **Row 2**: `Cruise / Thrust` — pitched slightly forward facing right with intensified `#00F0FF` thruster plumes.
+  - **Row 2**: `Cruise / Thrust` — ALL 4 frames keep consistent forward-pitched posture and active `#00F0FF` thruster plumes pulsing smoothly (forbid Frame-1 upright/thrusters-off pop).
   - **Row 3**: `Attack` — weapon pod discharge / psionic hand surge with compact cyan energy burst inside the cell.
   - **Row 4**: `Death` — **preserve exact body anatomy** (if legless/hovering robes, NEVER sprout humanoid legs or boots in collapse frames!): destabilized tilt -> mid-air overload breakup / halo fracture -> powered-down chassis/vestments collapsed flat on the ground.
 
