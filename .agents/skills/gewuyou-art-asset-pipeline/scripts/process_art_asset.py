@@ -8,6 +8,7 @@ import colorsys
 import json
 import math
 from pathlib import Path
+import sys
 from typing import Iterable, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
@@ -375,9 +376,18 @@ def anchor_x_of_frame(frame: Image.Image, row_idx: int, rows: int, anchor_mode: 
     return float(total_x) / float(count) if count > 0 else w * 0.5
 
 
+def row_frame_count(meta: dict, row_idx: int) -> int:
+    """Return valid frame count for a sheet row, honoring optional row_frames metadata."""
+    cols = max(1, int(meta.get("cols", 1)))
+    rf = meta.get("row_frames")
+    if isinstance(rf, list) and 0 <= row_idx < len(rf):
+        return max(1, min(cols, int(rf[row_idx])))
+    return cols
+
+
 def measure_row_torso_jitter(sheet: Image.Image, meta: dict, row_idx: int = 1) -> float:
-    """Return max horizontal torso-centroid drift (px) across frames of a sheet row."""
-    cols = int(meta["cols"])
+    """Return max horizontal torso-centroid drift (px) across valid frames of a sheet row."""
+    cols = row_frame_count(meta, row_idx)
     cw = int(meta["cell_width"])
     ch = int(meta["cell_height"])
     anchor_x = cw * float(meta.get("anchor_x_ratio", 0.5))
@@ -391,6 +401,271 @@ def measure_row_torso_jitter(sheet: Image.Image, meta: dict, row_idx: int = 1) -
         cx = (float(sum(xs)) / float(len(xs))) if xs else anchor_x
         offsets.append(cx - anchor_x)
     return (max(offsets) - min(offsets)) if offsets else 0.0
+
+
+def _clear_strict_grid_dividers(raw_rgb: Image.Image, cols: int, rows: int, key_color: str = "green") -> Image.Image:
+    """Erase thin 1-4px grid divider lines in gutters near exact col/row boundaries before chroma-keying."""
+    w, h = raw_rgb.size
+    out = raw_rgb.copy()
+    px = out.load()
+    fill = (255, 0, 255) if key_color == "magenta" else (0, 255, 0)
+
+    def is_bg_or_dark(r: int, g: int, b: int) -> bool:
+        if _is_chroma_pixel(r, g, b, key_color):
+            return True
+        if key_color == "magenta":
+            excess = min(r, b) - g
+        else:
+            excess = g - max(r, b)
+        return excess > 30 or (r < 60 and g < 60 and b < 60)
+
+    def is_gutter_col(x: int) -> bool:
+        if not (0 <= x < w):
+            return False
+        bg_count = sum(1 for y in range(h) if is_bg_or_dark(*px[x, y]))
+        return bg_count >= h * 0.90
+
+    def is_gutter_row(y: int) -> bool:
+        if not (0 <= y < h):
+            return False
+        bg_count = sum(1 for x in range(w) if is_bg_or_dark(*px[x, y]))
+        return bg_count >= w * 0.90
+
+    for c in range(1, cols):
+        tx = int(round(w * c / cols))
+        for x in range(max(0, tx - 6), min(w, tx + 7)):
+            dark_cnt = sum(1 for y in range(h) if max(px[x, y]) < 60)
+            bg_cnt = sum(1 for y in range(h) if is_bg_or_dark(*px[x, y]))
+            if dark_cnt >= h * 0.50 and bg_cnt >= h * 0.85 and (is_gutter_col(x - 3) or is_gutter_col(x + 3)):
+                for y in range(h):
+                    if max(px[x, y]) < 75 or is_bg_or_dark(*px[x, y]):
+                        px[x, y] = fill
+
+    for r in range(1, rows):
+        ty = int(round(h * r / rows))
+        for y in range(max(0, ty - 6), min(h, ty + 7)):
+            dark_cnt = sum(1 for x in range(w) if max(px[x, y]) < 60)
+            bg_cnt = sum(1 for x in range(w) if is_bg_or_dark(*px[x, y]))
+            if dark_cnt >= w * 0.50 and bg_cnt >= w * 0.85 and (is_gutter_row(y - 3) or is_gutter_row(y + 3)):
+                for x in range(w):
+                    if max(px[x, y]) < 75 or is_bg_or_dark(*px[x, y]):
+                        px[x, y] = fill
+
+    return out
+
+
+def _estimate_core_body_height(frame: Image.Image) -> int:
+    """Estimate upright torso-to-foot height ignoring thin weapon/effect spikes."""
+    w, h = frame.size
+    px = frame.load()
+    row_widths: list[int] = []
+    for y in range(h):
+        xs = [x for x in range(w) if px[x, y][3] > 28]
+        row_widths.append((xs[-1] - xs[0] + 1) if xs else 0)
+    max_w = max(row_widths) if row_widths else 0
+    if max_w <= 0:
+        return max(1, h)
+    min_core_w = max(4, int(round(max_w * 0.22)))
+    core_ys = [y for y, rw in enumerate(row_widths) if rw >= min_core_w]
+    if not core_ys:
+        return max(1, h)
+    return max(1, core_ys[-1] - core_ys[0] + 1)
+
+
+def measure_walk_gait(
+    sheet: Image.Image,
+    meta: dict,
+    row_idx: int = 1,
+    *,
+    max_torso_jitter: float = 3.0,
+    min_span_range: int = 25,
+    min_adj_diff: float = 0.40,
+) -> dict:
+    """Audit a grounded bipedal walk row for torso stability, stride opening/closing, and cyclic alternation."""
+    n = row_frame_count(meta, row_idx)
+    cw = int(meta["cell_width"])
+    ch = int(meta["cell_height"])
+    torso_jitter_px = measure_row_torso_jitter(sheet, meta, row_idx)
+
+    leg_spans: list[int] = []
+    frame_legs: list[Tuple[int, Image.Image] | None] = []
+    leg_y0s: list[int] = []
+    for c in range(n):
+        cell = sheet.crop((c * cw, row_idx * ch, (c + 1) * cw, (row_idx + 1) * ch))
+        alpha = cell.getchannel("A")
+        bbox = alpha.getbbox()
+        if bbox is None:
+            leg_spans.append(0)
+            frame_legs.append(None)
+            continue
+        _, y0, _, y1 = bbox
+        leg_y0 = y0 + int((y1 - y0) * 0.62)
+        lb = alpha.crop((0, leg_y0, cw, y1)).getbbox()
+        leg_spans.append((lb[2] - lb[0]) if lb else 0)
+        frame_legs.append((leg_y0, alpha))
+        leg_y0s.append(leg_y0)
+
+    y_min = min(leg_y0s) if leg_y0s else ch
+    leg_masks: list[list[bool]] = []
+    for entry in frame_legs:
+        if entry is None:
+            leg_masks.append([False] * (max(0, ch - y_min) * cw))
+            continue
+        frame_leg_y0, alpha = entry
+        apx = alpha.load()
+        leg_masks.append([y >= frame_leg_y0 and apx[x, y] > 32 for y in range(y_min, ch) for x in range(cw)])
+
+    span_range = (max(leg_spans) - min(leg_spans)) if leg_spans else 0
+    adj_diffs: list[float] = []
+    for i in range(n):
+        m1 = leg_masks[i]
+        m2 = leg_masks[(i + 1) % n]
+        inter = sum(1 for a, b in zip(m1, m2) if a and b)
+        union = sum(1 for a, b in zip(m1, m2) if a or b)
+        adj_diffs.append(1.0 - (float(inter) / float(union) if union else 1.0))
+
+    mean_adj_diff = sum(adj_diffs) / float(max(1, len(adj_diffs)))
+
+    # Cyclic wide-stride / narrow-passing alternation: expect at least 2 wide and 2 narrow runs
+    has_alternation = False
+    if n >= 4 and span_range >= min_span_range:
+        lo, hi = min(leg_spans), max(leg_spans)
+        mid = 0.5 * (lo + hi)
+        margin = 0.15 * float(hi - lo)
+        tags = ["W" if s >= mid + margin else ("N" if s <= mid - margin else "M") for s in leg_spans]
+        wn = [t for t in tags if t in ("W", "N")]
+        runs: list[str] = []
+        for t in wn:
+            if not runs or runs[-1] != t:
+                runs.append(t)
+        if len(runs) >= 2 and runs[0] == runs[-1]:
+            runs.pop()
+        has_alternation = runs.count("W") >= 2 and runs.count("N") >= 2
+
+    failures: list[str] = []
+    if torso_jitter_px > max_torso_jitter:
+        failures.append(f"torso_jitter_px={torso_jitter_px:.2f} > {max_torso_jitter:.2f}")
+    if span_range < min_span_range:
+        failures.append(f"leg_span_range_px={span_range} < {min_span_range}")
+    if mean_adj_diff < min_adj_diff:
+        failures.append(f"mean_adj_leg_diff={mean_adj_diff:.3f} < {min_adj_diff:.3f}")
+    if not has_alternation:
+        failures.append(f"missing_wide_narrow_stride_alternation(spans={leg_spans})")
+
+    return {
+        "row_index": row_idx,
+        "frame_count": n,
+        "torso_jitter_px": round(torso_jitter_px, 2),
+        "leg_spans_px": leg_spans,
+        "leg_span_range_px": span_range,
+        "adj_leg_diffs": [round(d, 3) for d in adj_diffs],
+        "mean_adj_leg_diff": round(mean_adj_diff, 3),
+        "has_stride_alternation": has_alternation,
+        "passed": len(failures) == 0,
+        "failures": failures,
+    }
+
+
+def _pack_sheet_rows(
+    scaled_cells: list[list[Tuple[Image.Image, float]]],
+    *,
+    out_png: Path,
+    out_meta: Path | None,
+    target_standing_height: int,
+    anchor_mode: str,
+    pad_x: int,
+    pad_top: int,
+    pad_bottom: int,
+    bleed_px: int,
+) -> Tuple[Image.Image, dict]:
+    rows = len(scaled_cells)
+    row_frames = [len(row) for row in scaled_cells]
+    cols = max(row_frames) if row_frames else 1
+    max_left = 0.0
+    max_right = 0.0
+    max_h = 0
+    for row in scaled_cells:
+        for res, ax in row:
+            nw, nh = res.size
+            max_left = max(max_left, ax)
+            max_right = max(max_right, nw - ax)
+            max_h = max(max_h, nh)
+
+    anchor_offset_x = int(math.ceil(max_left)) + pad_x
+    cell_w = anchor_offset_x + int(math.ceil(max_right)) + pad_x
+    cell_h = max_h + pad_top + pad_bottom
+
+    sheet = Image.new("RGBA", (cell_w * cols, cell_h * rows), (0, 0, 0, 0))
+    for r, row in enumerate(scaled_cells):
+        for c, (frame, ax) in enumerate(row):
+            fw, fh = frame.size
+            dx = c * cell_w + int(round(anchor_offset_x - ax))
+            if anchor_mode == "center":
+                dy = r * cell_h + (cell_h - fh) // 2
+            else:
+                dy = r * cell_h + (cell_h - pad_bottom - fh)
+            sheet.paste(frame, (dx, dy))
+
+    sheet = alpha_bleed(sheet, iterations=bleed_px)
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_png)
+    meta: dict = {
+        "cols": cols,
+        "rows": rows,
+        "cell_width": cell_w,
+        "cell_height": cell_h,
+        "standing_height_ratio": round(float(target_standing_height) / float(cell_h), 6),
+        "bottom_pad_ratio": round(float(pad_bottom) / float(cell_h), 6) if anchor_mode != "center" else 0.0,
+        "anchor_x_ratio": round(float(anchor_offset_x) / float(cell_w), 6),
+        "anchor_mode": anchor_mode,
+        "animations": {"idle": 0, "walk": 1, "attack": 2, "death": 3} if rows >= 4 else {},
+    }
+    if any(count != cols for count in row_frames):
+        meta["row_frames"] = row_frames
+    if out_meta is not None:
+        out_meta.parent.mkdir(parents=True, exist_ok=True)
+        out_meta.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return sheet, meta
+
+
+def _slice_chroma_grid(
+    raw_path: Path,
+    cols: int,
+    rows: int,
+    *,
+    key_low: float = 34.0,
+    key_high: float = 96.0,
+    key_color: str = "green",
+) -> list[Image.Image]:
+    """Chroma-key a grid image, clear strict gutter dividers, and slice row-major tight-cropped frames."""
+    raw = _clear_strict_grid_dividers(Image.open(raw_path).convert("RGB"), cols, rows, key_color=key_color)
+    rgba = chroma_key_and_despill(raw, key_threshold_low=key_low, key_threshold_high=key_high, key_color=key_color)
+    rgba = remove_isolated_corner_watermark(rgba)
+    w, h = rgba.size
+    px = rgba.load()
+
+    row_counts = [sum(1 for x in range(w) if px[x, y][3] > 28) for y in range(h)]
+    y_splits = [0]
+    for r in range(1, rows):
+        y_splits.append(find_valley_split(row_counts, int(round(h * r / rows)), max(4, int(h * 0.08))))
+    y_splits.append(h)
+
+    frames: list[Image.Image] = []
+    for r in range(rows):
+        y0, y1 = y_splits[r], y_splits[r + 1]
+        col_counts = [sum(1 for y in range(y0, y1) if px[x, y][3] > 28) for x in range(w)]
+        x_splits = [0]
+        for c in range(1, cols):
+            x_splits.append(find_valley_split(col_counts, int(round(w * c / cols)), max(4, int(w * 0.07))))
+        x_splits.append(w)
+        for c in range(cols):
+            cell = rgba.crop((x_splits[c], y0, x_splits[c + 1], y1))
+            cell = strip_border_specks(cell)
+            bbox = tight_alpha_bbox(cell, alpha_cutoff=24)
+            if bbox is None:
+                raise RuntimeError(f"Empty frame at row={r} col={c} in {raw_path}")
+            frames.append(cell.crop(bbox))
+    return frames
 
 
 def process_spritesheet(
@@ -410,99 +685,134 @@ def process_spritesheet(
     bleed_px: int = 2,
 ) -> Tuple[Image.Image, dict]:
     """Slice a chroma-keyed sprite sheet along valleys, normalize upright height & anchors, and export metadata."""
-    raw = Image.open(raw_path).convert("RGB")
-    rgba = chroma_key_and_despill(raw, key_threshold_low=key_low, key_threshold_high=key_high, key_color=key_color)
-    rgba = remove_isolated_corner_watermark(rgba)
-    w, h = rgba.size
-    px = rgba.load()
-
-    row_counts = [sum(1 for x in range(w) if px[x, y][3] > 28) for y in range(h)]
-    y_splits = [0]
-    for r in range(1, rows):
-        y_splits.append(find_valley_split(row_counts, int(round(h * r / rows)), int(h * 0.08)))
-    y_splits.append(h)
-
+    flat_frames = _slice_chroma_grid(
+        raw_path, cols, rows, key_low=key_low, key_high=key_high, key_color=key_color
+    )
     upright_rows = max(1, min(2, rows - 1)) if rows > 1 else 1
-    cropped_cells: list[list[Image.Image]] = []
-    upright_heights: list[int] = []
-
-    for r in range(rows):
-        y0, y1 = y_splits[r], y_splits[r + 1]
-        col_counts = [sum(1 for y in range(y0, y1) if px[x, y][3] > 28) for x in range(w)]
-        x_splits = [0]
-        for c in range(1, cols):
-            x_splits.append(find_valley_split(col_counts, int(round(w * c / cols)), int(w * 0.07)))
-        x_splits.append(w)
-
-        row_imgs: list[Image.Image] = []
-        for c in range(cols):
-            cell = rgba.crop((x_splits[c], y0, x_splits[c + 1], y1))
-            cell = strip_border_specks(cell)
-            bbox = tight_alpha_bbox(cell, alpha_cutoff=24)
-            if bbox is None:
-                raise RuntimeError(f"Empty frame at row={r} col={c} in {raw_path}")
-            cropped = cell.crop(bbox)
-            row_imgs.append(cropped)
-            if r < upright_rows:
-                upright_heights.append(cropped.size[1])
-        cropped_cells.append(row_imgs)
-
-    upright_heights.sort()
+    cropped_cells = [flat_frames[r * cols : (r + 1) * cols] for r in range(rows)]
+    upright_heights = sorted(
+        im.size[1] for r in range(upright_rows) for im in cropped_cells[r]
+    )
     h_ref = upright_heights[len(upright_heights) // 2]
     scale = float(target_standing_height) / float(max(1, h_ref))
 
     scaled_cells: list[list[Tuple[Image.Image, float]]] = []
-    max_left = 0.0
-    max_right = 0.0
-    max_h = 0
     for r in range(rows):
         row_scaled: list[Tuple[Image.Image, float]] = []
-        for c in range(cols):
-            im = cropped_cells[r][c]
+        for im in cropped_cells[r]:
             nw = max(1, int(round(im.size[0] * scale)))
             nh = max(1, int(round(im.size[1] * scale)))
             res = im.resize((nw, nh), Image.Resampling.LANCZOS)
             ax = anchor_x_of_frame(res, r, rows, anchor_mode)
-            max_left = max(max_left, ax)
-            max_right = max(max_right, nw - ax)
-            max_h = max(max_h, nh)
             row_scaled.append((res, ax))
         scaled_cells.append(row_scaled)
 
-    anchor_offset_x = int(math.ceil(max_left)) + pad_x
-    cell_w = anchor_offset_x + int(math.ceil(max_right)) + pad_x
-    cell_h = max_h + pad_top + pad_bottom
+    return _pack_sheet_rows(
+        scaled_cells,
+        out_png=out_png,
+        out_meta=out_meta,
+        target_standing_height=target_standing_height,
+        anchor_mode=anchor_mode,
+        pad_x=pad_x,
+        pad_top=pad_top,
+        pad_bottom=pad_bottom,
+        bleed_px=bleed_px,
+    )
 
-    sheet = Image.new("RGBA", (cell_w * cols, cell_h * rows), (0, 0, 0, 0))
+
+def splice_spritesheet_row(
+    base_png: Path,
+    base_meta_path: Path,
+    strip_path: Path,
+    out_png: Path,
+    out_meta: Path | None = None,
+    *,
+    row_index: int = 1,
+    strip_cols: int = 4,
+    strip_rows: int = 2,
+    target_standing_height: int | None = None,
+    anchor_mode: str | None = None,
+    strip_scale_ref: str = "auto",
+    strip_height_mult: float = 1.0,
+    pad_x: int = 8,
+    pad_top: int = 8,
+    pad_bottom: int = 6,
+    key_low: float = 34.0,
+    key_high: float = 96.0,
+    key_color: str = "green",
+    bleed_px: int = 2,
+) -> Tuple[Image.Image, dict]:
+    """Replace one action row in an existing sprite sheet with a sliced single-action multi-frame strip."""
+    base_img = Image.open(base_png).convert("RGBA")
+    base_meta = json.loads(base_meta_path.read_text(encoding="utf-8"))
+    old_cw = int(base_meta["cell_width"])
+    old_ch = int(base_meta["cell_height"])
+    rows = int(base_meta["rows"])
+    if not (0 <= row_index < rows):
+        raise ValueError(f"row_index={row_index} out of bounds for rows={rows}")
+
+    eff_anchor_mode = anchor_mode or str(base_meta.get("anchor_mode", "foot"))
+    eff_standing_h = (
+        int(target_standing_height)
+        if target_standing_height is not None
+        else max(1, int(round(old_ch * float(base_meta.get("standing_height_ratio", 1.0)))))
+    )
+
+    strip_frames = _slice_chroma_grid(
+        strip_path, strip_cols, strip_rows, key_low=key_low, key_high=key_high, key_color=key_color
+    )
+    use_body_ref = strip_scale_ref == "body" or (strip_scale_ref == "auto" and row_index >= 2)
+    bbox_heights = sorted(im.size[1] for im in strip_frames)
+    h_bbox_ref = bbox_heights[len(bbox_heights) // 2]
+    bbox_scale = float(eff_standing_h) / float(max(1, h_bbox_ref))
+
+    if use_body_ref:
+        body_heights = sorted(_estimate_core_body_height(im) for im in strip_frames)
+        h_body_ref = body_heights[len(body_heights) // 2]
+        raw_scale = float(eff_standing_h) / float(max(1, h_body_ref))
+        # Bound deviation from bbox_scale so minor weapon/effect spikes do not distort character scale
+        scale = max(bbox_scale * 0.85, min(bbox_scale * 1.28, raw_scale)) * strip_height_mult
+    else:
+        scale = bbox_scale * strip_height_mult
+
+    new_row_scaled: list[Tuple[Image.Image, float]] = []
+    for im in strip_frames:
+        nw = max(1, int(round(im.size[0] * scale)))
+        nh = max(1, int(round(im.size[1] * scale)))
+        res = im.resize((nw, nh), Image.Resampling.LANCZOS)
+        ax = anchor_x_of_frame(res, row_index, rows, eff_anchor_mode)
+        new_row_scaled.append((res, ax))
+
+    all_rows_scaled: list[list[Tuple[Image.Image, float]]] = []
     for r in range(rows):
-        for c in range(cols):
-            frame, ax = scaled_cells[r][c]
-            fw, fh = frame.size
-            dx = c * cell_w + int(round(anchor_offset_x - ax))
-            if anchor_mode == "center":
-                dy = r * cell_h + (cell_h - fh) // 2
-            else:
-                dy = r * cell_h + (cell_h - pad_bottom - fh)
-            sheet.paste(frame, (dx, dy))
+        if r == row_index:
+            all_rows_scaled.append(new_row_scaled)
+            continue
+        row_list: list[Tuple[Image.Image, float]] = []
+        n_frames = row_frame_count(base_meta, r)
+        for c in range(n_frames):
+            cell = base_img.crop((c * old_cw, r * old_ch, (c + 1) * old_cw, (r + 1) * old_ch))
+            bbox = tight_alpha_bbox(cell, alpha_cutoff=24)
+            if bbox is None:
+                continue
+            cropped = cell.crop(bbox)
+            ax = anchor_x_of_frame(cropped, r, rows, eff_anchor_mode)
+            row_list.append((cropped, ax))
+        if not row_list:
+            raise RuntimeError(f"No non-empty existing frames preserved at row={r} in {base_png}")
+        all_rows_scaled.append(row_list)
 
-    sheet = alpha_bleed(sheet, iterations=bleed_px)
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    sheet.save(out_png)
-    meta = {
-        "cols": cols,
-        "rows": rows,
-        "cell_width": cell_w,
-        "cell_height": cell_h,
-        "standing_height_ratio": round(float(target_standing_height) / float(cell_h), 6),
-        "bottom_pad_ratio": round(float(pad_bottom) / float(cell_h), 6) if anchor_mode != "center" else 0.0,
-        "anchor_x_ratio": round(float(anchor_offset_x) / float(cell_w), 6),
-        "anchor_mode": anchor_mode,
-        "animations": {"idle": 0, "walk": 1, "attack": 2, "death": 3} if rows >= 4 else {},
-    }
-    if out_meta is not None:
-        out_meta.parent.mkdir(parents=True, exist_ok=True)
-        out_meta.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    return sheet, meta
+    return _pack_sheet_rows(
+        all_rows_scaled,
+        out_png=out_png,
+        out_meta=out_meta,
+        target_standing_height=eff_standing_h,
+        anchor_mode=eff_anchor_mode,
+        pad_x=pad_x,
+        pad_top=pad_top,
+        pad_bottom=pad_bottom,
+        bleed_px=bleed_px,
+    )
 
 
 def export_sheet_gif(
@@ -512,7 +822,7 @@ def export_sheet_gif(
     team_rgb: Tuple[int, int, int] = (57, 220, 235),
     row_labels: Iterable[str] = ("IDLE", "WALK", "ATTACK", "DEATH"),
 ) -> None:
-    cols, rows = meta["cols"], meta["rows"]
+    rows = meta["rows"]
     cw, ch = meta["cell_width"], meta["cell_height"]
     tinted = recolor_faction(sheet, team_rgb)
 
@@ -520,23 +830,24 @@ def export_sheet_gif(
     preview_h = ch + 48
     ground_y = preview_h - 14 - meta.get("bottom_pad_ratio", 0.0) * ch
     labels = list(row_labels)
-    durations = [240, 150, 120, 260]
+    durations = [240, 120, 110, 260]
     frames: list[Image.Image] = []
     frame_durations: list[int] = []
     font = ImageFont.load_default()
 
     for r in range(rows):
+        row_cols = row_frame_count(meta, r)
         repeats = 2 if r in (1, 2) else 1
         label = labels[r] if r < len(labels) else f"ROW{r}"
         dur = durations[r] if r < len(durations) else 180
         for _ in range(repeats):
-            for c in range(cols):
+            for c in range(row_cols):
                 bg = Image.new("RGBA", (preview_w, preview_h), (14, 22, 33, 255))
                 draw = ImageDraw.Draw(bg)
                 draw.line([10, int(ground_y), preview_w - 10, int(ground_y)], fill=(*team_rgb, 160), width=2)
                 cell = tinted.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
                 bg.alpha_composite(cell, ((preview_w - cw) // 2, preview_h - 14 - ch))
-                draw.text((12, 8), f"{label} [{c+1}/{cols}]", fill=(220, 240, 255, 255), font=font)
+                draw.text((12, 8), f"{label} [{c+1}/{row_cols}]", fill=(220, 240, 255, 255), font=font)
                 frames.append(bg.convert("RGB"))
                 frame_durations.append(dur)
 
@@ -578,10 +889,11 @@ def build_sheets_overview(
             outline=(45, 70, 92, 255),
             width=2,
         )
+        rf_note = f", row_frames={meta['row_frames']}" if "row_frames" in meta else ""
         draw.text(
             (margin + 14, y_cursor + 10),
             f"{unit_id.upper()} {meta['cols']}x{meta['rows']} SPRITE SHEET "
-            f"({sheet.size[0]}x{sheet.size[1]}, cell {meta['cell_width']}x{meta['cell_height']})",
+            f"({sheet.size[0]}x{sheet.size[1]}, cell {meta['cell_width']}x{meta['cell_height']}{rf_note})",
             fill=(220, 242, 255, 255),
             font=font,
         )
@@ -594,15 +906,16 @@ def build_sheets_overview(
 
         y_rows = y_cursor + 38
         for r in range(meta["rows"]):
+            row_cols = row_frame_count(meta, r)
             ry = y_rows + r * (thumb_h + 12)
             road_y = int(round(ry + thumb_h - pad_b_px))
             label = labels[r] if r < len(labels) else f"ROW{r}"
             draw.text((margin + 14, ry + thumb_h // 2 - 6), label, fill=(160, 190, 210, 255), font=font)
             x_f = margin + 84
             x_e = x_f + tw * meta["cols"] + 36
-            draw.line([x_f, road_y, x_f + tw * meta["cols"], road_y], fill=(*faction_a, 130), width=1)
-            draw.line([x_e, road_y, x_e + tw * meta["cols"], road_y], fill=(*faction_b, 130), width=1)
-            for c in range(meta["cols"]):
+            draw.line([x_f, road_y, x_f + tw * row_cols, road_y], fill=(*faction_a, 130), width=1)
+            draw.line([x_e, road_y, x_e + tw * row_cols, road_y], fill=(*faction_b, 130), width=1)
+            for c in range(row_cols):
                 fc = f_sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)).resize(
                     (tw, thumb_h), Image.Resampling.LANCZOS
                 )
@@ -723,6 +1036,37 @@ def main() -> None:
     p_sheet.add_argument("--key-high", type=float, default=96.0)
     p_sheet.add_argument("--key-color", choices=("green", "magenta"), default="green")
     p_sheet.add_argument("--bleed-px", type=int, default=2)
+    p_sheet.add_argument("--audit-walk-gait", action="store_true")
+
+    p_splice = sub.add_parser("splice-row", help="Replace one row of an existing sprite sheet from a single-action strip.")
+    p_splice.add_argument("--base-sheet", type=Path, required=True)
+    p_splice.add_argument("--base-meta", type=Path, default=None)
+    p_splice.add_argument("--strip", type=Path, required=True)
+    p_splice.add_argument("--output", type=Path, required=True)
+    p_splice.add_argument("--meta", type=Path, default=None)
+    p_splice.add_argument("--row-index", type=int, default=1)
+    p_splice.add_argument("--strip-cols", type=int, default=4)
+    p_splice.add_argument("--strip-rows", type=int, default=2)
+    p_splice.add_argument("--target-height", type=int, default=None)
+    p_splice.add_argument("--anchor-mode", choices=("foot", "center"), default=None)
+    p_splice.add_argument("--strip-scale-ref", choices=("auto", "bbox", "body"), default="auto")
+    p_splice.add_argument("--strip-height-mult", type=float, default=1.0)
+    p_splice.add_argument("--gif-out", type=Path, default=None)
+    p_splice.add_argument("--preview-rgb", default="57,220,235")
+    p_splice.add_argument("--row-labels", default="IDLE,WALK,ATTACK,DEATH")
+    p_splice.add_argument("--key-low", type=float, default=34.0)
+    p_splice.add_argument("--key-high", type=float, default=96.0)
+    p_splice.add_argument("--key-color", choices=("green", "magenta"), default="green")
+    p_splice.add_argument("--bleed-px", type=int, default=2)
+    p_splice.add_argument("--audit-walk-gait", action="store_true")
+
+    p_audit = sub.add_parser("audit-walk", help="Run quantitative bipedal anti-slide gait checks on a sprite sheet row.")
+    p_audit.add_argument("--sheet", type=Path, required=True)
+    p_audit.add_argument("--meta", type=Path, default=None)
+    p_audit.add_argument("--row-index", type=int, default=1)
+    p_audit.add_argument("--max-torso-jitter", type=float, default=3.0)
+    p_audit.add_argument("--min-span-range", type=int, default=25)
+    p_audit.add_argument("--min-adj-diff", type=float, default=0.40)
 
     p_s_ov = sub.add_parser("sheets-overview", help="Render dual-faction overview for processed sprite sheets.")
     p_s_ov.add_argument("--items", nargs="+", required=True, help="id:sheet.png:sheet.json entries")
@@ -762,21 +1106,42 @@ def main() -> None:
             args.bleed_px,
         )
         print(json.dumps({"output": str(args.output), "size": list(im.size)}, indent=2))
-    elif args.command == "spritesheet":
+    elif args.command in ("spritesheet", "splice-row"):
         meta_path = args.meta if args.meta is not None else args.output.with_suffix(".sheet.json")
-        sheet, meta = process_spritesheet(
-            args.input,
-            args.output,
-            meta_path,
-            args.target_height,
-            args.cols,
-            args.rows,
-            args.anchor_mode,
-            key_low=args.key_low,
-            key_high=args.key_high,
-            key_color=args.key_color,
-            bleed_px=args.bleed_px,
-        )
+        if args.command == "spritesheet":
+            sheet, meta = process_spritesheet(
+                args.input,
+                args.output,
+                meta_path,
+                args.target_height,
+                args.cols,
+                args.rows,
+                args.anchor_mode,
+                key_low=args.key_low,
+                key_high=args.key_high,
+                key_color=args.key_color,
+                bleed_px=args.bleed_px,
+            )
+        else:
+            base_meta_path = args.base_meta if args.base_meta is not None else args.base_sheet.with_suffix(".sheet.json")
+            sheet, meta = splice_spritesheet_row(
+                args.base_sheet,
+                base_meta_path,
+                args.strip,
+                args.output,
+                meta_path,
+                row_index=args.row_index,
+                strip_cols=args.strip_cols,
+                strip_rows=args.strip_rows,
+                target_standing_height=args.target_height,
+                anchor_mode=args.anchor_mode,
+                strip_scale_ref=args.strip_scale_ref,
+                strip_height_mult=args.strip_height_mult,
+                key_low=args.key_low,
+                key_high=args.key_high,
+                key_color=args.key_color,
+                bleed_px=args.bleed_px,
+            )
         if args.gif_out is not None:
             export_sheet_gif(
                 sheet,
@@ -785,7 +1150,30 @@ def main() -> None:
                 parse_rgb(args.preview_rgb),
                 [s.strip() for s in args.row_labels.split(",") if s.strip()],
             )
-        print(json.dumps({"output": str(args.output), "meta": str(meta_path), "sheet_size": list(sheet.size), **meta}, indent=2))
+        payload: dict = {"output": str(args.output), "meta": str(meta_path), "sheet_size": list(sheet.size), **meta}
+        gait_ok = True
+        if args.audit_walk_gait:
+            audit_res = measure_walk_gait(sheet, meta, row_idx=1)
+            payload["walk_audit"] = audit_res
+            gait_ok = bool(audit_res["passed"])
+        print(json.dumps(payload, indent=2))
+        if not gait_ok:
+            sys.exit(2)
+    elif args.command == "audit-walk":
+        meta_path = args.meta if args.meta is not None else args.sheet.with_suffix(".sheet.json")
+        sheet = Image.open(args.sheet).convert("RGBA")
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        audit_res = measure_walk_gait(
+            sheet,
+            meta,
+            row_idx=args.row_index,
+            max_torso_jitter=args.max_torso_jitter,
+            min_span_range=args.min_span_range,
+            min_adj_diff=args.min_adj_diff,
+        )
+        print(json.dumps(audit_res, indent=2))
+        if not audit_res["passed"]:
+            sys.exit(2)
     elif args.command == "sheets-overview":
         build_sheets_overview(
             _parse_triples(args.items),
