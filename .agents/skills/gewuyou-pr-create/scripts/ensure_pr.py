@@ -381,6 +381,15 @@ def maybe_write_json(path: str | None, payload: dict[str, Any]) -> None:
     Path(path).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def publish_evidence(description: str, base: Path, *, dry_run: bool) -> tuple[str, dict[str, list[str]]]:
+    """Replace local evidence images: uploaded through the adapter capability, else a text note."""
+    from evidence import EvidenceError, capability, publish
+    try:
+        return publish(description, base, capability(), dry_run)
+    except EvidenceError as error:
+        raise PrCreateError(str(error)) from error
+
+
 def render_text(result: dict[str, Any]) -> str:
     lines = [
         f"Action: {result['action']}",
@@ -390,6 +399,8 @@ def render_text(result: dict[str, Any]) -> str:
     ]
     if result["pr_number"] is not None:
         lines.append(f"PR: #{result['pr_number']} {result['pr_url']}")
+    if result.get("evidence"):
+        lines.append("Evidence: " + "; ".join(f"{key} {', '.join(names)}" for key, names in result["evidence"].items()))
     if result["diagnostics"]:
         lines.append("Diagnostics:")
         lines.extend(f"- {item}" for item in result["diagnostics"])
@@ -453,6 +464,8 @@ def main() -> int:
             raise PrCreateError('Task hold prohibits publication; resolve the recorded human operation')
         if not args.dry_run and task and set(task.get('limits', [])) & {'read-only','implement-only','prepare-only','no-pr'}:
             raise PrCreateError('Recorded task limits prohibit PR or issue writes')
+        description, evidence = publish_evidence(description, Path(args.description_file).resolve().parent,
+                                                 dry_run=args.dry_run)
         # Validate existing managed regions before any optional issue creation.
         merge_body(existing_prs[0]['body'] if existing_prs else '',
                    render_description_block(description),
@@ -561,6 +574,8 @@ def main() -> int:
         )
         if issue_result is not None:
             result['issues'] = issue_result
+        if evidence:
+            result['evidence'] = evidence
         if not args.dry_run and pr is not None:
             from task_state import bind_pr
             try:

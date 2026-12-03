@@ -349,6 +349,22 @@ class CentralAdapterDirectoryTests(unittest.TestCase):
         self.assertEqual(manifests[0], manifests[1])
         self.assertEqual(manifests[1], manifests[2])
 
+    def test_evidence_upload_is_injected_only_when_declared(self):
+        import harness
+        primary, adapter, member, config = self.fixture('evidence')
+        with patch.object(workspace, 'ROOT', primary):
+            selected = workspace.load_workspace('fixture', config_path=config)
+        self.assertNotIn('GEWUYOU_EVIDENCE_UPLOAD', harness.environment(selected, workspace.member_for(selected)))
+        manifest = adapter / 'workspace.toml'
+        manifest.write_text(manifest.read_text(encoding='utf-8') +
+                            '\n[capabilities.evidence-upload]\nmember = "service"\neffect = "publish"\n'
+                            'argv = ["tools/upload", "--json"]\n', encoding='utf-8')
+        with patch.object(workspace, 'ROOT', primary):
+            selected = workspace.load_workspace('fixture', config_path=config)
+        env = harness.environment(selected, workspace.member_for(selected))
+        self.assertEqual(json.loads(env['GEWUYOU_EVIDENCE_UPLOAD']),
+                         {'argv': ['tools/upload', '--json'], 'cwd': str(member)})
+
     def test_collection_ignore_is_root_anchored(self):
         primary, adapter, _, _ = self.fixture('anchored')
         nested = primary / 'docs' / '.harness-adapter' / 'note.txt'

@@ -30,6 +30,12 @@ class NavigationTests(unittest.TestCase):
         self.assertTrue(any('README.md: broken link docs/absent.md' in f for f in findings), findings)
         self.assertTrue(any('docs/nested.md: broken link ../gone.md' in f for f in findings), findings)
 
+    def test_links_inside_fenced_examples_are_not_navigation(self):
+        (self.root / 'docs' / 'guide.md').write_text(
+            '```markdown\n![Before](shot.before.png)\n```\n[Gone](absent.md)\n', encoding='utf-8')
+        self.assertEqual([f for f in validate(self.root) if 'guide.md' in f],
+                         ['docs/guide.md: broken link absent.md; repair the link or restore its authority.'])
+
 
 if __name__ == '__main__':
     unittest.main()

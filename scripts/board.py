@@ -53,7 +53,7 @@ TASK_FLOW = {
 SATISFIED = {'accepted', 'publishing', 'done'}
 ACTIVE = {'ready', 'running', 'review', 'correcting', 'accepted', 'publishing', 'blocked'}
 FIELDS = {
-    'requirement': {'title', 'kind', 'source', 'priority', 'acceptance', 'before', 'after', 'notes'},
+    'requirement': {'title', 'kind', 'source', 'priority', 'acceptance', 'before', 'after', 'comparisons', 'notes'},
     'task': {'objective', 'member', 'owned_scope', 'forbidden_scope', 'depends_on', 'validation', 'worker',
              'lease_id', 'checkout', 'branch', 'commits', 'pr', 'delivery_note', 'blockers', 'next_action'},
     'decision': {'question', 'options', 'blocking', 'recommendation'}}
@@ -177,6 +177,12 @@ def check_fields(kind, values):
     for name in ('owned_scope', 'forbidden_scope', 'depends_on', 'validation', 'commits', 'blockers', 'options', 'blocking'):
         if name in values:
             require(isinstance(values[name], list), f'{name} must be a list')
+    if 'comparisons' in values:
+        require(isinstance(values['comparisons'], list) and all(
+            isinstance(c, dict) and set(c) <= {'label', 'before', 'after', 'focus'}
+            and all(isinstance(c.get(k), str) and c[k].strip() for k in ('label', 'before', 'after'))
+            and isinstance(c.get('focus', ''), str) for c in values['comparisons']),
+            'comparisons items need label, before and after image paths, and an optional focus')
     if 'acceptance' in values:
         require(isinstance(values['acceptance'], list) and all(isinstance(a, dict) and a.get('what') and a.get('how')
                 for a in values['acceptance']), 'acceptance items need what and how')
@@ -341,7 +347,45 @@ def evidence_lines(block):
     return lines
 
 
+STATUS_WORDS = {'intake': '待处理', 'planned': '已计划', 'in_progress': '进行中', 'verifying': '验证中',
+                'delivered': '已交付', 'reported': '已交付', 'blocked': '阻塞', 'cancelled': '已取消'}
+
+
+def image_link(path, directory):
+    """A Markdown image target relative to the report, so local previews resolve it."""
+    try:
+        target = os.path.relpath(Path(path), directory)
+    except ValueError:  # another Windows drive has no relative form
+        target = str(Path(path))
+    target = target.replace(os.sep, '/')
+    return f'<{target}>' if re.search(r'[\s()<>]', target) else target
+
+
+def comparison_lines(comparisons, directory):
+    """Paired before/after captures side by side, one scenario per row (docs/reporting.md)."""
+    if not comparisons:
+        return []
+    lines = ['', '### 前后对比', '', '| 场景 | 之前 | 之后 |', '| --- | --- | --- |']
+    for c in comparisons:
+        label = c['label'].replace('|', '\\|')
+        lines.append(f"| {label} | ![{label} 之前]({image_link(c['before'], directory)}) "
+                     f"| ![{label} 之后]({image_link(c['after'], directory)}) |")
+    focus = [f"- {c['label']}：{c['focus']}" for c in comparisons if c.get('focus')]
+    return lines + (['', '看点：', *focus] if focus else [])
+
+
+def conclusion(item, accepted, unverified):
+    after = item.get('after') or {}
+    word = STATUS_WORDS.get(item['status'], item['status'])
+    if after.get('merge_sha'):
+        word += f"（已合并 {after['merge_sha']}）"
+    total = len(accepted) + len(unverified)
+    text = f'结论：{word} · 验收 {len(accepted)}/{total} 通过'
+    return text + (f'，{len(unverified)} 项未验证或未通过' if unverified else '')
+
+
 def report(board, requirement_id):
+    """Render the requirement in the shared report order: before, change, after, verification, open items."""
     with board.change('report', ref=requirement_id) as data:
         kind, item = find(data, requirement_id)
         require(kind == 'requirement', f'{requirement_id} is not a requirement')
@@ -350,25 +394,36 @@ def report(board, requirement_id):
                      and (requirement_id in d['blocking'] or any(t['id'] in d['blocking'] for t in tasks))]
         accepted = [a for a in item['acceptance'] if a.get('passes') is True]
         unverified = [a for a in item['acceptance'] if a.get('passes') is not True]
-        lines = [f"# {requirement_id} {item['title']}", '',
-                 f"状态：{item['status']} · 类型：{item['kind']} · 优先级：{item['priority']}",
-                 f"原始需求：{item.get('source') or '（未记录）'}", '', '## 之前', *evidence_lines(item.get('before')),
-                 '', '## 现在', *evidence_lines(item.get('after')), '', '## 改动范围']
+        directory = board.directory / 'reports'
+        lines = [f"# {requirement_id} {item['title']}", '', conclusion(item, accepted, unverified),
+                 f"类型：{item['kind']} · 优先级：{item['priority']} · 状态：{item['status']}",
+                 f"原始需求：{item.get('source') or '（未记录）'}",
+                 '', '## 之前', *evidence_lines(item.get('before')), '', '## 改动']
         for t in tasks:
             lines.append(f"- {t['id']} [{t['status']}] {t['objective']} · {t['member']} · "
                          f"{', '.join(t['owned_scope'])}" + (f" · PR {t['pr']}" if t.get('pr') else '')
                          + (f" · commits {', '.join(t['commits'])}" if t.get('commits') else ''))
-        lines += ['', '## 验证（已运行且通过）']
+        if not tasks:
+            lines.append('- （无任务记录）')
+        lines += ['', '## 之后', *evidence_lines(item.get('after')),
+                  *comparison_lines(item.get('comparisons'), directory)]
+        lines += ['', '## 验证', '', '已运行且通过：']
         lines += [f"- {a['id']} {a['what']}：{a.get('evidence') or '（无证据记录）'}" for a in accepted] or ['- （无）']
-        lines += ['', '## 未验证或未通过']
+        lines += ['', '未验证或未通过：']
         lines += [f"- {a['id']} {a['what']}（{a['by']}，passes={a.get('passes')}）" for a in unverified] or ['- （无）']
         risks = [b for t in tasks for b in t.get('blockers') or []]
-        lines += ['', '## 风险与阻塞', *([f'- {r}' for r in risks] or ['- （无记录）']),
-                  '', '## 需要你决定', *([f"- {d['id']} {d['question']}" for d in decisions] or ['- （无）']),
-                  '', '## 下一步', *([f"- {t['id']}: {t['next_action']}" for t in tasks if t.get('next_action')] or ['- （无）']),
-                  '', '状态词：已实现 ≠ 已合并 ≠ 已部署 ≠ 已验收；以上只列台账记录的证据。']
+        steps = [f"- {t['id']}: {t['next_action']}" for t in tasks if t.get('next_action')]
+        remaining = [('风险与阻塞', [f'- {r}' for r in risks]),
+                     ('需要你决定', [f"- {d['id']} {d['question']}" for d in decisions]),
+                     ('下一步', steps)]
+        if any(entries for _, entries in remaining):
+            lines += ['', '## 遗留']
+            for title, entries in remaining:
+                if entries:
+                    lines += ['', f'{title}：', *entries]
+        lines += ['', '状态词：已实现 ≠ 已合并 ≠ 已部署 ≠ 已验收；以上只列台账记录的证据。']
         text = '\n'.join(lines) + '\n'
-        path = board.directory / 'reports' / f'{requirement_id}.md'
+        path = directory / f'{requirement_id}.md'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8', newline='\n')
         item['report'] = {'path': path.as_posix(), 'generated_at': now(), 'revision': data['revision'] + 1}

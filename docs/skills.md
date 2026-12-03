@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | 整理累计改动，准备或执行提交：[提交准备与提交](../.agents/skills/gewuyou-commit/SKILL.md) | 审查任务范围、消费者和验证证据；仅准备会停在暂存与提交之前，不包含推送 | `使用 $gewuyou-commit 仅准备当前任务的提交，不暂存、不提交。` |
 | 把已提交分支发布到远端：[推送任务分支](../.agents/skills/gewuyou-push/SKILL.md) | 核对发布范围、分支与远端版本后推送；成功传输不等于 CI 通过 | `使用 $gewuyou-push 推送当前已提交的任务分支，不强制推送。` |
-| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea/GitHub PR，关联议题及实际验证，自主交付通过事件监控继续处理 CI、合并与收尾，保留用户及项目的明确限制 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
+| 为已推送分支发起审查：[创建或更新 PR](../.agents/skills/gewuyou-pr-create/SKILL.md) | 创建或复用 Gitea/GitHub PR，按[报告规范](reporting.md)写明结论、之前、改动、之后与验证并关联议题；描述中的本地截图默认改为文字说明，适配器声明 `evidence-upload` 后才上传，自主交付通过事件监控继续处理 CI、合并与收尾，保留用户及项目的明确限制 | `使用 $gewuyou-pr-create 为当前已推送分支创建或更新 PR，本次不合并。` |
 | 指定分支或提交的 CI 失败：[流水线排查](../.agents/skills/gewuyou-pipeline-diagnosis/SKILL.md) | 统一排查 Gitea 和 GitHub，给出根因与证据并在授权范围内修复，交付任务通过事件续接修复后的 CI，只读请求保留原范围 | `使用 $gewuyou-pipeline-diagnosis 只读排查当前分支 CI 失败。` |
 
 | 将多个任务按序推进 CI、合并与收尾：[交付队列](../.agents/skills/gewuyou-delivery-queue/SKILL.md) | 明确入队才纳管；一个固定协调会话按小时检查，优先恢复原负责会话；仅原会话找不到或无法恢复且已有重绑定与委派授权时，按准入顺序启动专属子代理持续交付；显式合并评审 hold 允许发布但仍阻止合并和释放，旧 hold 默认阻断；规划任务不阻塞已就绪任务；外部已合并任务可凭真实证明恢复收尾，不解除 hold 或跳过资源证明 | `使用 $gewuyou-delivery-queue 将当前任务加入交付队列 A，保留已有操作限制。` |
@@ -92,7 +92,7 @@ Claude Code 中 worker 看不到自己的用量，报告 `source: runtime-to-lea
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 让本会话作为一个方向的“员工”，你只提需求和查看进度：[会话主管](../.agents/skills/gewuyou-team-lead/SKILL.md) | 建立持久台账，由 worker 实现并在阶段、阻塞、完成及交接报告中附上真实用量观测，主管结合报告时效与任务进展自主选择延续或安全交接，通过完成事件续接审查验收及项目规定的 CI、合并与收尾，恢复后先读台账 | `使用 $gewuyou-team-lead 以主管模式负责“设备管理页体验优化”：修复列表翻页重复，优化筛选栏布局。` |
+| 让本会话作为一个方向的“员工”，你只提需求和查看进度：[会话主管](../.agents/skills/gewuyou-team-lead/SKILL.md) | 建立持久台账，由 worker 实现并在阶段、阻塞、完成及交接报告中附上真实用量观测，主管结合报告时效与任务进展自主选择延续或安全交接，通过完成事件续接审查验收及项目规定的 CI、合并与收尾，恢复后先读台账；需求报告按[报告规范](reporting.md)输出，界面改动的前后截图左右对比 | `使用 $gewuyou-team-lead 以主管模式负责“设备管理页体验优化”：修复列表翻页重复，优化筛选栏布局。` |
 
 问进度时直接说“进度？”：主管按台账回答，需要你决定的事项排在最前。Claude Code 执行过
 `agent_adapters.py setup` 后，状态栏会显示进行中、待审、阻塞、需你决定和已完成的数量。
