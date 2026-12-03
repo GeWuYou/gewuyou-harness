@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 2D美术资产分批替换"
+  short_description: "按风格圣经与清单分批生成、后处理并验收 2D 精灵表、建筑与 UI 贴图"
+  default_prompt: "使用 $gewuyou-art-asset-pipeline 按当前项目的风格圣经与资产清单分批生成、后处理并预览 2D 美术资产，不自动提交或覆盖未授权范围。"
