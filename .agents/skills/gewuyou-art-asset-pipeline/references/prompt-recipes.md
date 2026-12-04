@@ -47,28 +47,28 @@ Keep all prompts product-neutral and fill `{SUBJECT}`, `{SILHOUETTE_NOTES}`, and
   - **Row 3**: `Attack` — weapon pod discharge / psionic hand surge with compact cyan energy burst inside the cell.
   - **Row 4**: `Death` — **preserve exact body anatomy** (if legless/hovering robes, NEVER sprout humanoid legs or boots in collapse frames!): destabilized tilt -> mid-air overload breakup / halo fracture -> powered-down chassis/vestments collapsed flat on the ground.
 
-## Recipe E: Single-Action 8-Frame Bipedal Walk Strip (`splice-row`, `4×2` Grid -> Row 1)
+## Recipe E: Single-Action 6/8-Frame Bipedal Walk Strip (`splice-row`, `8×1` / `6×1` Single Horizontal Strip Preferred -> Row 1)
 
 Use when upgrading or fixing bipedal locomotion without regenerating verified `Idle / Attack / Death` rows:
 - Pass a **single-frame isolated Idle swatch** as visual reference via file inspection ONLY; enforce exact helmet/armor/weapon/pack consistency facing RIGHT (`+X`) on flat uniform `#00FF00` background with zero grid lines, numbers, or shadows.
-- Layout: **4 columns × 2 rows (`4×2`, 8 frames read left-to-right, top-to-bottom)**:
-  - **Row 1 (Right-leg lead half-cycle)**:
-    1. `Contact R`: Right (near) leg forward heel-strike, darker left (far) leg extended back (wide stride).
-    2. `Down R`: Weight settles over front right leg (slightly lower hip/torso), back left foot lifting off.
-    3. `Passing R`: Right leg nearly vertical supporting weight, darker left knee tucked/passing cleanly past right shin (**narrowest leg span**).
-    4. `Up / Push R`: Right leg pushing off behind, darker left shin swinging forward.
-  - **Row 2 (Left-leg lead half-cycle — clearly swapped front/back legs!)**:
-    5. `Contact L`: Darker left (far) leg forward heel-strike, brighter right (near) leg extended back (wide stride).
-    6. `Down L`: Weight settles over front left leg, right foot lifting behind.
-    7. `Passing L`: Left leg nearly vertical supporting weight, brighter right knee tucked/passing cleanly past left shin (**narrowest leg span**).
-    8. `Up / Push L`: Left leg pushing off behind, right shin swinging forward into Frame 1.
-- Splicing & hard gait gate:
+- **Prefer a single horizontal strip (`8×1` or `6×1` on ultrawide `21:9` / `16:9`) over stacked `4×2` rows** whenever possible, because stacked rows strongly bias image generators to duplicate Row 1 into Row 2 instead of executing true left/right leg alternation.
+- **Mandatory Near-vs-Far Leg Value Separation**: Paint the **near (camera-side) leg** in brighter armor steel with crisp knee/shin rim highlights, and paint the **far (background-side) leg** in **~40% darker shadow slate** tucked behind the torso. Never swap near/far luminance frame-by-frame:
+  - **First half-cycle (Frames 1–4)**: Near (bright) leg leads forward at Contact -> weight down -> Passing vertical -> pushes off behind.
+  - **Second half-cycle (Frames 5–8)**: Far (dark) leg leads forward at Contact while near (bright) leg trails behind -> weight down -> Passing -> near (bright) leg swings cleanly forward in front into Frame 1.
+- Splicing, hard gait gate & scrolling-ground preview:
   ```bash
   python3 scripts/process_art_asset.py splice-row \
-    --base-sheet assets/units/{id}.png --strip walk_8_raw.png \
-    --output assets/units/{id}.png --row-index 1 --strip-cols 4 --strip-rows 2 \
+    --base-sheet assets/units/{id}.png --strip walk_strip_raw.png \
+    --output assets/units/{id}.png --row-index 1 --strip-cols 8 --strip-rows 1 \
     --gif-out scratch/{id}_preview.gif --audit-walk-gait
+  python3 scripts/process_art_asset.py preview-walk-scroll \
+    --sheet assets/units/{id}.png --output scratch/{id}_scroll.gif --fps 9 --render-height 64
   ```
+
+## Recipe G: Seamless Tileable Terrain Material & Regional Map Plates
+
+- **Seamless terrain tiles** (`512×512` `1:1`): Top-down orthographic matte surface texture (no perspective horizon, no drop-shadowed props, low-saturation dark value range `16%–36%` so bright faction units remain the highest-contrast layer, edge-to-edge seamless pattern).
+- **Regional strategic map plates** (`16:9` high-res): Dark atmospheric tactical cartography / orthographic satellite relief illustration matching each campaign theatre's biome, keeping mid-low contrast so glowing route splines and node markers read effortlessly on top.
 
 ## Recipe F: Single-Action 6-Frame Melee / Strike Strip (`splice-row`, `3×2` Grid -> Row 2)
 
