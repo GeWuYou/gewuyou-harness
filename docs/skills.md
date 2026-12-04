@@ -102,5 +102,5 @@ Claude Code 中 worker 看不到自己的用量，报告 `source: runtime-to-lea
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 按项目风格圣经与清单分批制作并替换 2D 精灵表、建筑、Boss 与 UI 贴图：[2D 美术资产分批替换](../.agents/skills/gewuyou-art-asset-pipeline/SKILL.md) | 串联风格锚定生图、#00FF00 绿幕色键去溢色、4×4/可变帧率序列切片合行（`splice-row`/`row_frames`）、防滑步步态量化门禁（`audit-walk`）、双阵营概览与动态 GIF 验收，以及惰性加载回退与来源登记；保留只读、不提交和配额保护边界 | `使用 $gewuyou-art-asset-pipeline 按风格圣经与清单生成并验收下一批 2D 单位与建筑贴图，暂不提交。` |
+| 按项目风格圣经与清单分批制作并替换 2D 精灵表、建筑、Boss 与 UI 贴图：[2D 美术资产分批替换](../.agents/skills/gewuyou-art-asset-pipeline/SKILL.md) | 串联风格锚定生图、#00FF00 绿幕色键去溢色、4×4/可变帧率序列切片合行（`splice-row`/`row_frames`）、防滑步/防跳头/防闪腿步态量化门禁（`audit-walk`/`preview-walk-scroll`）、双阵营概览与动态 GIF 验收，以及惰性加载回退与来源登记；保留只读、不提交和配额保护边界 | `使用 $gewuyou-art-asset-pipeline 按风格圣经与清单生成并验收下一批 2D 单位与建筑贴图，暂不提交。` |
 
