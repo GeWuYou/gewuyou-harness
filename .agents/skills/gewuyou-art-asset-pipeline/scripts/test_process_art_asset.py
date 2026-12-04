@@ -279,6 +279,57 @@ class ProcessArtAssetTests(unittest.TestCase):
             self.assertTrue(gif_out.is_file())
             self.assertTrue(ov_out.is_file())
 
+    def test_measure_walk_gait_rejects_head_bob_and_leg_strobing_and_exports_scroll_gif(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cw, ch = 120, 120
+            meta = {"cols": 8, "rows": 4, "cell_width": cw, "cell_height": ch, "row_frames": [4, 8, 4, 4]}
+
+            def build_walk_sheet(head_offsets: list[int], front_bright: list[bool]) -> Image.Image:
+                sheet = Image.new("RGBA", (cw * 8, ch * 4), (0, 0, 0, 0))
+                draw = ImageDraw.Draw(sheet)
+                for c in range(8):
+                    cx = c * cw + cw // 2
+                    top_y = 14 + head_offsets[c]
+                    y_bot = ch + 112
+                    # Torso
+                    draw.rectangle([cx - 8, ch + top_y, cx + 8, ch + 72], fill=(50, 62, 76, 255))
+                    # Legs: wide on 0,4; mid on 1,3,5,7; narrow on 2,6
+                    if c in (2, 6):
+                        draw.rectangle([cx - 5, ch + 72, cx + 5, y_bot], fill=(60, 72, 86, 255))
+                    else:
+                        reach = 30 if c in (0, 4) else 18
+                        f_col = (150, 175, 195, 255) if front_bright[c] else (30, 38, 48, 255)
+                        b_col = (30, 38, 48, 255) if front_bright[c] else (150, 175, 195, 255)
+                        draw.polygon(
+                            [(cx - 3, ch + 72), (cx - reach, y_bot), (cx - reach + 9, y_bot), (cx + 2, ch + 78)],
+                            fill=b_col,
+                        )
+                        draw.polygon(
+                            [(cx + 3, ch + 72), (cx + reach, y_bot), (cx + reach - 9, y_bot), (cx - 2, ch + 78)],
+                            fill=f_col,
+                        )
+                return sheet
+
+            # Valid: gentle 4px head bob, clean 2-step near/far leg polarity swap (flips == 2)
+            clean_sheet = build_walk_sheet([2, 4, 0, 2, 2, 4, 0, 2], [True, True, True, True, False, False, False, False])
+            clean_res = paa.measure_walk_gait(clean_sheet, meta, row_idx=1)
+            self.assertTrue(clean_res["passed"], msg=str(clean_res))
+            self.assertEqual(clean_res["leg_lum_sign_flips"], 2)
+            self.assertLessEqual(clean_res["head_bob_range_px"], 4)
+
+            scroll_gif = root / "walk_scroll.gif"
+            paa.export_walk_scroll_gif(clean_sheet, meta, scroll_gif, fps=9.0, render_height=64)
+            self.assertTrue(scroll_gif.is_file())
+            self.assertGreater(scroll_gif.stat().st_size, 500)
+
+            # Invalid: 18px head jump + strobing leg luminance every frame (flips == 6)
+            bad_sheet = build_walk_sheet([0, 18, 0, 14, 2, 16, 0, 12], [True, False, True, True, False, True, False, True])
+            bad_res = paa.measure_walk_gait(bad_sheet, meta, row_idx=1)
+            self.assertFalse(bad_res["passed"])
+            self.assertTrue(any("head_bob_range_px" in f for f in bad_res["failures"]), msg=str(bad_res))
+            self.assertTrue(any("leg_lum_sign_flips" in f for f in bad_res["failures"]), msg=str(bad_res))
+
 
 if __name__ == "__main__":
     unittest.main()
