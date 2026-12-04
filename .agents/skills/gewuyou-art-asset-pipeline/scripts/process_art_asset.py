@@ -480,8 +480,11 @@ def measure_walk_gait(
     max_torso_jitter: float = 3.0,
     min_span_range: int = 25,
     min_adj_diff: float = 0.40,
+    max_head_bob: float = 10.0,
+    max_leg_lum_flips: int = 2,
+    lum_deadzone: float = 6.0,
 ) -> dict:
-    """Audit a grounded bipedal walk row for torso stability, stride opening/closing, and cyclic alternation."""
+    """Audit a grounded bipedal walk row for torso stability, head bob, stride range, anti-strobe, and alternation."""
     n = row_frame_count(meta, row_idx)
     cw = int(meta["cell_width"])
     ch = int(meta["cell_height"])
@@ -490,20 +493,43 @@ def measure_walk_gait(
     leg_spans: list[int] = []
     frame_legs: list[Tuple[int, Image.Image] | None] = []
     leg_y0s: list[int] = []
+    head_ys: list[int] = []
+    front_minus_back_lum: list[float] = []
     for c in range(n):
-        cell = sheet.crop((c * cw, row_idx * ch, (c + 1) * cw, (row_idx + 1) * ch))
+        cell = sheet.crop((c * cw, row_idx * ch, (c + 1) * cw, (row_idx + 1) * ch)).convert("RGBA")
         alpha = cell.getchannel("A")
         bbox = alpha.getbbox()
         if bbox is None:
             leg_spans.append(0)
             frame_legs.append(None)
+            front_minus_back_lum.append(0.0)
             continue
-        _, y0, _, y1 = bbox
+        x0, y0, x1, y1 = bbox
+        head_ys.append(y0)
         leg_y0 = y0 + int((y1 - y0) * 0.62)
         lb = alpha.crop((0, leg_y0, cw, y1)).getbbox()
         leg_spans.append((lb[2] - lb[0]) if lb else 0)
         frame_legs.append((leg_y0, alpha))
         leg_y0s.append(leg_y0)
+
+        cx = 0.5 * (x0 + x1)
+        px = cell.load()
+        back_lums: list[float] = []
+        front_lums: list[float] = []
+        for y in range(leg_y0, y1):
+            for x in range(cw):
+                r, g, b, a = px[x, y]
+                if a > 40:
+                    lum = 0.299 * r + 0.587 * g + 0.114 * b
+                    if x < cx - 4.0:
+                        back_lums.append(lum)
+                    elif x > cx + 4.0:
+                        front_lums.append(lum)
+        if back_lums and front_lums:
+            diff_lum = (sum(front_lums) / len(front_lums)) - (sum(back_lums) / len(back_lums))
+        else:
+            diff_lum = 0.0
+        front_minus_back_lum.append(round(diff_lum, 1))
 
     y_min = min(leg_y0s) if leg_y0s else ch
     leg_masks: list[list[bool]] = []
@@ -516,6 +542,7 @@ def measure_walk_gait(
         leg_masks.append([y >= frame_leg_y0 and apx[x, y] > 32 for y in range(y_min, ch) for x in range(cw)])
 
     span_range = (max(leg_spans) - min(leg_spans)) if leg_spans else 0
+    head_bob_range = (max(head_ys) - min(head_ys)) if head_ys else 0
     adj_diffs: list[float] = []
     for i in range(n):
         m1 = leg_masks[i]
@@ -525,6 +552,15 @@ def measure_walk_gait(
         adj_diffs.append(1.0 - (float(inter) / float(union) if union else 1.0))
 
     mean_adj_diff = sum(adj_diffs) / float(max(1, len(adj_diffs)))
+
+    # Cyclic luminance polarity flips: genuine 2-step alternation flips at most twice (+ -> - -> +).
+    lum_signs = [1 if v >= lum_deadzone else (-1 if v <= -lum_deadzone else 0) for v in front_minus_back_lum]
+    nonzero_signs = [s for s in lum_signs if s != 0]
+    leg_lum_sign_flips = 0
+    if len(nonzero_signs) >= 2:
+        for i in range(len(nonzero_signs)):
+            if nonzero_signs[i] != nonzero_signs[(i + 1) % len(nonzero_signs)]:
+                leg_lum_sign_flips += 1
 
     # Cyclic wide-stride / narrow-passing alternation: expect at least 2 wide and 2 narrow runs
     has_alternation = False
@@ -545,10 +581,14 @@ def measure_walk_gait(
     failures: list[str] = []
     if torso_jitter_px > max_torso_jitter:
         failures.append(f"torso_jitter_px={torso_jitter_px:.2f} > {max_torso_jitter:.2f}")
+    if head_bob_range > max_head_bob:
+        failures.append(f"head_bob_range_px={head_bob_range} > {max_head_bob:.1f}")
     if span_range < min_span_range:
         failures.append(f"leg_span_range_px={span_range} < {min_span_range}")
     if mean_adj_diff < min_adj_diff:
         failures.append(f"mean_adj_leg_diff={mean_adj_diff:.3f} < {min_adj_diff:.3f}")
+    if leg_lum_sign_flips > max_leg_lum_flips:
+        failures.append(f"leg_lum_sign_flips={leg_lum_sign_flips} > {max_leg_lum_flips} (lum={front_minus_back_lum})")
     if not has_alternation:
         failures.append(f"missing_wide_narrow_stride_alternation(spans={leg_spans})")
 
@@ -556,8 +596,12 @@ def measure_walk_gait(
         "row_index": row_idx,
         "frame_count": n,
         "torso_jitter_px": round(torso_jitter_px, 2),
+        "head_ys_px": head_ys,
+        "head_bob_range_px": head_bob_range,
         "leg_spans_px": leg_spans,
         "leg_span_range_px": span_range,
+        "front_minus_back_lum": front_minus_back_lum,
+        "leg_lum_sign_flips": leg_lum_sign_flips,
         "adj_leg_diffs": [round(d, 3) for d in adj_diffs],
         "mean_adj_leg_diff": round(mean_adj_diff, 3),
         "has_stride_alternation": has_alternation,
@@ -855,6 +899,55 @@ def export_sheet_gif(
     frames[0].save(out_gif, save_all=True, append_images=frames[1:], duration=frame_durations, loop=0)
 
 
+def export_walk_scroll_gif(
+    sheet: Image.Image,
+    meta: dict,
+    out_gif: Path,
+    *,
+    row_idx: int = 1,
+    fps: float = 9.0,
+    render_height: int = 84,
+    scroll_px_per_sec: float = 95.0,
+    team_rgb: Tuple[int, int, int] = (57, 220, 235),
+    cycles: int = 3,
+) -> None:
+    """Render a walk row marching over a scrolling tactical ground grid at realistic FPS and scale."""
+    cw, ch = meta["cell_width"], meta["cell_height"]
+    n = row_frame_count(meta, row_idx)
+    tinted = recolor_faction(sheet, team_rgb)
+    scale = float(render_height) / float(max(1, ch))
+    rw = max(1, int(round(cw * scale)))
+    rh = max(1, int(round(ch * scale)))
+
+    canvas_w = max(240, rw * 2 + 80)
+    canvas_h = rh + 54
+    ground_y = canvas_h - 18 - int(round(meta.get("bottom_pad_ratio", 0.0) * rh))
+    dur_ms = max(20, int(round(1000.0 / max(1.0, fps))))
+    step_scroll = scroll_px_per_sec / max(1.0, fps)
+    font = ImageFont.load_default()
+    frames: list[Image.Image] = []
+
+    total_frames = max(1, n * max(1, cycles))
+    for i in range(total_frames):
+        c = i % n
+        bg = Image.new("RGBA", (canvas_w, canvas_h), (14, 22, 33, 255))
+        draw = ImageDraw.Draw(bg)
+        offset = int(round((i * step_scroll) % 24.0))
+        draw.rectangle([0, ground_y, canvas_w, canvas_h], fill=(22, 30, 42, 255))
+        draw.line([0, ground_y, canvas_w, ground_y], fill=(*team_rgb, 150), width=1)
+        for gx in range(-24 - offset, canvas_w + 24, 24):
+            draw.line([gx, ground_y + 1, gx - 6, canvas_h], fill=(42, 62, 82, 255), width=1)
+        cell = tinted.crop((c * cw, row_idx * ch, (c + 1) * cw, (row_idx + 1) * ch)).resize(
+            (rw, rh), Image.Resampling.LANCZOS
+        )
+        bg.alpha_composite(cell, ((canvas_w - rw) // 2, canvas_h - 18 - rh))
+        draw.text((8, 6), f"WALK {c + 1}/{n} @ {fps:.1f}fps", fill=(210, 235, 250, 255), font=font)
+        frames.append(bg.convert("RGB"))
+
+    out_gif.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(out_gif, save_all=True, append_images=frames[1:], duration=dur_ms, loop=0)
+
+
 def build_sheets_overview(
     entries: list[Tuple[str, Image.Image, dict]],
     out_path: Path,
@@ -1067,6 +1160,20 @@ def main() -> None:
     p_audit.add_argument("--max-torso-jitter", type=float, default=3.0)
     p_audit.add_argument("--min-span-range", type=int, default=25)
     p_audit.add_argument("--min-adj-diff", type=float, default=0.40)
+    p_audit.add_argument("--max-head-bob", type=float, default=10.0)
+    p_audit.add_argument("--max-leg-lum-flips", type=int, default=2)
+
+    p_scroll = sub.add_parser(
+        "preview-walk-scroll", help="Export a scrolling-ground walk preview GIF at realistic FPS and scale."
+    )
+    p_scroll.add_argument("--sheet", type=Path, required=True)
+    p_scroll.add_argument("--meta", type=Path, default=None)
+    p_scroll.add_argument("--output", type=Path, required=True)
+    p_scroll.add_argument("--row-index", type=int, default=1)
+    p_scroll.add_argument("--fps", type=float, default=9.0)
+    p_scroll.add_argument("--render-height", type=int, default=84)
+    p_scroll.add_argument("--scroll-px-per-sec", type=float, default=95.0)
+    p_scroll.add_argument("--preview-rgb", default="57,220,235")
 
     p_s_ov = sub.add_parser("sheets-overview", help="Render dual-faction overview for processed sprite sheets.")
     p_s_ov.add_argument("--items", nargs="+", required=True, help="id:sheet.png:sheet.json entries")
@@ -1170,10 +1277,27 @@ def main() -> None:
             max_torso_jitter=args.max_torso_jitter,
             min_span_range=args.min_span_range,
             min_adj_diff=args.min_adj_diff,
+            max_head_bob=args.max_head_bob,
+            max_leg_lum_flips=args.max_leg_lum_flips,
         )
         print(json.dumps(audit_res, indent=2))
         if not audit_res["passed"]:
             sys.exit(2)
+    elif args.command == "preview-walk-scroll":
+        meta_path = args.meta if args.meta is not None else args.sheet.with_suffix(".sheet.json")
+        sheet = Image.open(args.sheet).convert("RGBA")
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        export_walk_scroll_gif(
+            sheet,
+            meta,
+            args.output,
+            row_idx=args.row_index,
+            fps=args.fps,
+            render_height=args.render_height,
+            scroll_px_per_sec=args.scroll_px_per_sec,
+            team_rgb=parse_rgb(args.preview_rgb),
+        )
+        print(json.dumps({"output": str(args.output)}, indent=2))
     elif args.command == "sheets-overview":
         build_sheets_overview(
             _parse_triples(args.items),
