@@ -13,3 +13,4 @@ __pycache__/
 /.data/
 .claude/worktrees/
 .claude/settings.local.json
+/artifacts/
