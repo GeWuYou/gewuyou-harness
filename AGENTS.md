@@ -102,6 +102,9 @@ edits remain direct.
 
 ## Iteration and commit preparation
 
+Apply the [testing standard](docs/testing.md) when choosing a test layer, handling a failure or
+reporting regression evidence.
+
 - Features, fixes, optimizations and refactors default to implementation and observable feedback; do not
   routinely add/update automated tests or run check plans and gates at the end of each iteration. Report
   what was observed and what remains unverified — a preview is not acceptance.
