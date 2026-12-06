@@ -36,6 +36,7 @@ python3 scripts/check_skill_sources.py --online --json
 许可证与原文入口纳入关注范围，相关参考按已采用内容选择。
 
 每周一 01:00 UTC（北京时间 09:00）和手动触发 GitHub Actions 工作流。JSON 报告写入日志并上传产物。
+若报告状态为 `review-needed`，工作流以退出码 3 标记待审查，仍保留 JSON 产物。
 报告中的来源变化由后续维护任务审查和选择性吸收。候选研究在需要时进行。
 
 | 退出码 | 含义 |
