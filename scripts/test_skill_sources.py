@@ -156,7 +156,7 @@ class SourceTests(unittest.TestCase):
 
     def test_workflow_schedule_and_failure_report_retention(self):
         import yaml
-        path = sources.ROOT / '.gitea/workflows/skill-source-review.yaml'
+        path = sources.ROOT / '.github/workflows/skill-source-review.yaml'
         workflow = yaml.load(path.read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
         self.assertIn('workflow_dispatch', workflow['on'])
         self.assertEqual(workflow['on']['schedule'], [{'cron': '0 1 * * 1'}])
