@@ -17,7 +17,7 @@ from typing import Any
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
-from project import resolve_project
+from workspace import resolve_project
 from hosting import for_repository, add_arguments, configure_arguments, Blocked
 ROOT = resolve_project(os.environ.get("GEWUYOU_PROJECT_ROOT"))
 WORKFLOW_DIRECTORY = None
