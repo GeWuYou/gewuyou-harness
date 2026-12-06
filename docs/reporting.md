@@ -27,8 +27,8 @@ omitting or guessing one.
 3. **改动** — what changed and why, the scope (modules, PR, commits). Not a diff dump.
 4. **之后** — the result on the delivered head, observed with the same probe as
    之前 so the two compare directly.
-5. **验证** — checks that ran and passed, listed separately from what was not
-   verified or failed, each with its reason.
+5. **验证** — follow the [testing standard for delivery evidence](testing.md#delivery-evidence)
+   when reporting changed tests, actual commands and results, and coverage gaps.
 6. **遗留** — risks, decisions needed from the reader and next steps. Omit when empty.
 
 Scale the detail to the change: a small fix can give each section one line in the
