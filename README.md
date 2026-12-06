@@ -56,9 +56,7 @@ Run a member command:
 python3 scripts/harness.py run --workspace <workspace> --member <member> -- <command>
 ```
 
-The older `scripts/project.py --project <checkout> -- <command>` bridge remains
-available for compatibility. The legacy bridge validates an explicit Git root and exports only
-GEWUYOU_PROJECT_ROOT; adapter mappings and managed helpers use the new bridge. Missing or invalid targets fail closed.
+Missing or invalid targets fail closed.
 
 Run a declared capability or an explicitly selected cross-repository sequence:
 
