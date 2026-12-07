@@ -12,7 +12,7 @@
   },
   "local_maintenance": {
     "mode": "maintained-local-fork",
-    "updated_at": "2026-09-14",
+    "updated_at": "2026-12-07",
     "adaptations": [
       "Narrowed discovery and task routing; non-visual logic and type work skip this skill.",
       "Moved detailed searches and design/persistence workflow into references; project examples use Python 3 and Vue.",
@@ -25,65 +25,107 @@
     "source_id": "legacy-project-import"
   },
   "selected_upstream": {
-    "revision": "7f69fed6a2717900085f1bc3b263721f8ba025e2",
-    "reviewed_at": "2026-09-14",
+    "revision": "10228aa6ab781b803a3f3fe9e47c19344376d728",
+    "reviewed_at": "2026-12-07",
     "mode": "selective-merge-not-full-upgrade",
-    "comparison_base": "8a1a6d857332da32252d77365da90c3f6293b47b",
+    "comparison_base": "7f69fed6a2717900085f1bc3b263721f8ba025e2",
     "included": [
       {
-        "upstream": "src/ui-ux-pro-max/scripts/search.py",
-        "local": "scripts/search.py",
-        "change": "Warn on stderr when --stack is ignored by --design-system."
+        "upstream": "src/ui-ux-pro-max/scripts/core.py",
+        "local": "scripts/core.py",
+        "change": "Match exact six-digit HEX queries in palette fields and require version tokens to end before a word or another numeric component."
       },
       {
-        "upstream": "src/ui-ux-pro-max/scripts/validate_data.py",
-        "local": "scripts/validate_data.py",
-        "change": "Normalize CRLF to LF for CSV/JSON catalog snapshot validation."
+        "upstream": "src/ui-ux-pro-max/scripts/design_system.py",
+        "local": "scripts/design_system.py",
+        "change": "Separate explicit light mode from product retrieval, constrain light-mode style and palette, and bound dark query terms. Use palette foreground for low-contrast secondary button text and semantic card tokens in starter CSS."
       },
       {
-        "upstream": "scripts/evaluate-relevance.py",
-        "local": "scripts/evaluate-relevance.py",
-        "change": "Restore evaluator; adapt runtime to standalone scripts path and document fingerprint evidence."
+        "upstream": "src/ui-ux-pro-max/data/ux-guidelines.csv",
+        "local": "data/ux-guidelines.csv",
+        "change": "Adapt upstream rows 120, 131, 132, 133, 137, and 141 as local rows 127-132. Keep local Refactoring UI rows 120-126."
       },
       {
-        "upstream": "scripts/relevance_metrics.py",
-        "local": "scripts/relevance_metrics.py",
-        "change": "Reuse upstream metric math and schema/threshold checks unchanged."
+        "upstream": "src/ui-ux-pro-max/data/data-provenance.json",
+        "local": "data/data-provenance.json",
+        "change": "Record source evidence for the locally adapted form and keyboard rows."
       },
       {
-        "upstream": "src/ui-ux-pro-max/scripts/tests/test_relevance_evaluator.py",
-        "local": "scripts/tests/test_relevance_evaluator.py",
-        "change": "Restore evaluator unit tests."
+        "upstream": "src/ui-ux-pro-max/data/catalog-summary.json",
+        "local": "data/catalog-summary.json",
+        "change": "Refresh the local UX row count using the six selected additions."
       },
       {
-        "upstream": "src/ui-ux-pro-max/scripts/tests/test_design_system_stack.py",
-        "local": "scripts/tests/test_design_system_stack.py",
-        "change": "Use project Vue stack in upstream CLI behavior scenarios."
+        "upstream": ".claude/skills/ui-ux-pro-max/references/quick-reference.md",
+        "local": "references/quick-reference.md",
+        "change": "Adapt the six selected form and keyboard decisions for the local quick reference."
+      },
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/tests/test_core.py",
+        "local": "scripts/tests/test_core.py",
+        "change": "Cover case-insensitive palette-only HEX matching, no match, and result limits."
+      },
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/tests/test_design_system_mode.py",
+        "local": "scripts/tests/test_design_system_mode.py",
+        "change": "Cover dark markers, explicit light product and palette coherence, and dark starter CSS."
+      },
+      {
+        "upstream": "src/ui-ux-pro-max/scripts/tests/test_web_stack_freshness.py",
+        "local": "scripts/tests/test_web_stack_freshness.py",
+        "change": "Cover numeric prefixes within non-version tokens and retain the existing explicit legacy cases."
       }
     ],
     "excluded": [
       {
         "paths": [
-          "SKILL.md",
-          "other bundled skills",
-          "font/icon refresh pipeline"
-        ],
-        "reason": "Preserve the local Vue/Naive UI router and avoid unrelated installation/maintenance infrastructure."
-      },
-      {
-        "paths": [
+          ".claude/skills/ui-ux-pro-max/SKILL.md",
+          "src/ui-ux-pro-max/scripts/search.py",
+          "src/ui-ux-pro-max/scripts/preview.py",
+          "src/ui-ux-pro-max/scripts/core.py",
           "src/ui-ux-pro-max/scripts/design_system.py"
         ],
-        "reason": "Observed difference only whitespace; preserve local file."
+        "reason": "Preserve repository-scoped CLI and automatic style behavior. Defer preview, token export, RTL filtering, unrelated query normalization, display formatting, and automatic dense or internal-tool layouts."
       },
       {
         "paths": [
-          "src/ui-ux-pro-max/scripts/tests/test_catalog_summary_line_endings.py"
+          ".claude/skills/ui-ux-pro-max/references/quick-reference.md",
+          "src/ui-ux-pro-max/data/charts.csv",
+          "src/ui-ux-pro-max/data/colors.csv",
+          "src/ui-ux-pro-max/data/data-provenance.json",
+          "src/ui-ux-pro-max/data/catalog-summary.json",
+          "src/ui-ux-pro-max/data/motion.csv",
+          "src/ui-ux-pro-max/data/products.csv",
+          "src/ui-ux-pro-max/data/styles.csv",
+          "src/ui-ux-pro-max/data/ui-reasoning.csv",
+          "src/ui-ux-pro-max/data/ux-guidelines.csv",
+          "src/ui-ux-pro-max/scripts/validate_data.py",
+          "src/ui-ux-pro-max/scripts/tests/test_data_contracts.py",
+          "src/ui-ux-pro-max/scripts/tests/test_style_taxonomy.py"
         ],
-        "reason": "Upstream test imports repository-only catalog generator; local replacement exercises real validator against LF, CRLF and content drift."
+        "reason": "Defer map and satellite design data, new styles and RTL metadata, ambient motion, and unrelated form rows. The dependent catalogue counts and validators continue to describe the local dataset."
+      },
+      {
+        "paths": [
+          "src/ui-ux-pro-max/data/stacks/nuxt-ui.csv",
+          "src/ui-ux-pro-max/data/stacks/react.csv",
+          "src/ui-ux-pro-max/data/stacks/threejs.csv",
+          "src/ui-ux-pro-max/data/stacks/pyside6-qss.csv",
+          "src/ui-ux-pro-max/scripts/tests/test_native_desktop_stack_freshness.py",
+          "src/ui-ux-pro-max/scripts/tests/test_web_stack_freshness.py"
+        ],
+        "reason": "Defer stack material and version matrix changes until they can be checked against the supported framework generations."
+      },
+      {
+        "paths": [
+          "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-baseline.json",
+          "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-cases.json",
+          "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-thresholds.json"
+        ],
+        "reason": "Preserve local cases, judgments and numeric thresholds. Bind the local runtime fingerprint to the verified local results."
       }
     ],
-    "unchanged_scope": "Retain core upstream data and reference assets except explicit local additions; preserve base revision instead of claiming all files exactly match selected revision."
+    "unchanged_scope": "The source manifest pins the reviewed upstream tree. Local behavior follows the selected changes and existing adaptations."
   },
   "conceptual_sources": [
     {
@@ -117,5 +159,68 @@
     "source_manifest": "../../../skill-sources.json",
     "source_id": "legacy-project-import"
   },
-  "installation_source_id": "legacy-project-import"
+  "installation_source_id": "legacy-project-import",
+  "selection_history": [
+    {
+      "revision": "7f69fed6a2717900085f1bc3b263721f8ba025e2",
+      "reviewed_at": "2026-09-14",
+      "mode": "selective-merge-not-full-upgrade",
+      "comparison_base": "8a1a6d857332da32252d77365da90c3f6293b47b",
+      "included": [
+        {
+          "upstream": "src/ui-ux-pro-max/scripts/search.py",
+          "local": "scripts/search.py",
+          "change": "Warn on stderr when --stack is ignored by --design-system."
+        },
+        {
+          "upstream": "src/ui-ux-pro-max/scripts/validate_data.py",
+          "local": "scripts/validate_data.py",
+          "change": "Normalize CRLF to LF for CSV/JSON catalog snapshot validation."
+        },
+        {
+          "upstream": "scripts/evaluate-relevance.py",
+          "local": "scripts/evaluate-relevance.py",
+          "change": "Restore evaluator; adapt runtime to standalone scripts path and document fingerprint evidence."
+        },
+        {
+          "upstream": "scripts/relevance_metrics.py",
+          "local": "scripts/relevance_metrics.py",
+          "change": "Reuse upstream metric math and schema/threshold checks unchanged."
+        },
+        {
+          "upstream": "src/ui-ux-pro-max/scripts/tests/test_relevance_evaluator.py",
+          "local": "scripts/tests/test_relevance_evaluator.py",
+          "change": "Restore evaluator unit tests."
+        },
+        {
+          "upstream": "src/ui-ux-pro-max/scripts/tests/test_design_system_stack.py",
+          "local": "scripts/tests/test_design_system_stack.py",
+          "change": "Use project Vue stack in upstream CLI behavior scenarios."
+        }
+      ],
+      "excluded": [
+        {
+          "paths": [
+            "SKILL.md",
+            "other bundled skills",
+            "font/icon refresh pipeline"
+          ],
+          "reason": "Preserve the local Vue/Naive UI router and avoid unrelated installation/maintenance infrastructure."
+        },
+        {
+          "paths": [
+            "src/ui-ux-pro-max/scripts/design_system.py"
+          ],
+          "reason": "Observed difference only whitespace; preserve local file."
+        },
+        {
+          "paths": [
+            "src/ui-ux-pro-max/scripts/tests/test_catalog_summary_line_endings.py"
+          ],
+          "reason": "Upstream test imports repository-only catalog generator; local replacement exercises real validator against LF, CRLF and content drift."
+        }
+      ],
+      "unchanged_scope": "Retain core upstream data and reference assets except explicit local additions; preserve base revision instead of claiming all files exactly match selected revision."
+    }
+  ]
 }

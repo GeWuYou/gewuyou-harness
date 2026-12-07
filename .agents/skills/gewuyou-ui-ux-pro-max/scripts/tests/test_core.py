@@ -122,6 +122,20 @@ class TestSearchDomains(unittest.TestCase):
             self.assertRegex(result["error"], r"^Unable to read search data:")
             self.assertNotIn("invalid", result["error"])
 
+    def test_exact_hex_search_uses_palette_fields_and_limits_results(self):
+        rows = [
+            {"Product Type": "#a1b2c3", "Notes": "#a1b2c3", "Primary": "#ffffff"},
+            {"Product Type": "First", "Accent": "#A1B2C3"},
+            {"Product Type": "Second", "Card Foreground": "#a1b2c3"},
+        ]
+        with patch.object(core, "_load_csv_snapshot", return_value=(rows, None)):
+            match = search("  #a1b2C3 ", "color", max_results=1, diagnostics=True)
+            missed = search("#abc123", "color", diagnostics=True)
+        self.assertEqual(match["results"], [rows[1]])
+        self.assertEqual(match["diagnostics"]["reason"], "exact-color")
+        self.assertEqual(missed["results"], [])
+        self.assertTrue(missed["diagnostics"]["abstained"])
+
     def test_ui_is_searchable_in_style_domain(self):
         result = search("ui minimalism", domain="style", max_results=1)
         self.assertGreater(result["count"], 0, "literal 'ui' token must be searchable, not filtered by tokenizer")

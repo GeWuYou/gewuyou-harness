@@ -222,5 +222,22 @@
       1
     ]
   },
-  "limitations": "Curated deterministic cases are not a population estimate. Original benchmark and its known imperfections remain visible; local queries are calibration cases. No approval of proposedFinalTargets is implied."
+  "limitations": "Curated deterministic cases are not a population estimate. Original benchmark and its known imperfections remain visible; local queries are calibration cases. No approval of proposedFinalTargets is implied.",
+  "runtimeRebindings": [
+    {
+      "reviewedAt": "2026-12-07",
+      "localRepositoryBaseline": "6595f7f",
+      "upstreamRevision": "10228aa6ab781b803a3f3fe9e47c19344376d728",
+      "previousRuntimeFingerprint": "7ed9d2e6bf280fc67a2619a2f0801f05b35d4dec2b387157b9ae00000d132ee7",
+      "runtimeFingerprint": "6c444ab9185df064467fac7defcc9137c82a092f16152104115fa5c87a6e1555",
+      "oracleFingerprint": "cc6fb02b2a679e71ff5e958ae40f8b37691efebc2928cfcf39da0583e67ab87f",
+      "scope": "Theme resolution, starter CSS, exact HEX, stack version detection, and six form and keyboard rows.",
+      "comparison": "All 90 cases ran with identical aggregate and split metrics, existing judgments, and numeric thresholds.",
+      "casesWithResultDetailChanges": [
+        "domain-ux-keyboard-focus",
+        "domain-ux-motion-paraphrase",
+        "auto-route-accessibility"
+      ]
+    }
+  ]
 }

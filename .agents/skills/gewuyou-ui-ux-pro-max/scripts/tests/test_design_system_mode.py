@@ -33,6 +33,7 @@ from design_system import (  # noqa: E402
     _select_palette_for_mode,
     _style_is_dark_primary,
     DesignSystemGenerator,
+    format_master_md,
 )  # noqa: I001 - private helpers first, public class last
 
 LIGHT_PALETTE = {"Product Type": "SaaS", "Background": "#F8FAFC", "Foreground": "#020617"}
@@ -84,6 +85,14 @@ class TestModeResolution(unittest.TestCase):
         self.assertTrue(_query_wants_dark("gaming app OLED"))
         self.assertFalse(_query_wants_dark("healthcare clinic booking app"))
         self.assertFalse(_query_wants_dark(""))
+
+    def test_dark_keywords_start_on_word_boundaries(self):
+        for query in ("homeschooled learning", "water-cooled PC", "pooled savings"):
+            with self.subTest(query=query):
+                self.assertFalse(_query_wants_dark(query))
+        for query in ("OLED-friendly gaming", "AMOLED banking", "dark themes"):
+            with self.subTest(query=query):
+                self.assertTrue(_query_wants_dark(query))
 
     def test_either_signal_resolves_dark(self):
         self.assertEqual(_resolve_color_mode("saas dark mode", DUAL_MODE_STYLE), "dark")
@@ -183,6 +192,27 @@ class TestEndToEndCoherence(unittest.TestCase):
     def test_light_query_keeps_a_light_background(self):
         ds = DesignSystemGenerator().generate("healthcare clinic booking app")
         self.assertFalse(_palette_is_dark({"Background": ds["colors"]["background"]}))
+
+
+    def test_explicit_light_preserves_product_identity_and_light_surfaces(self):
+        generator = DesignSystemGenerator()
+        for query in ("operations dashboard", "crypto exchange trading"):
+            with self.subTest(query=query):
+                expected = generator.generate(query)
+                light = generator.generate(f"light mode {query}")
+                self.assertEqual(light["source_identities"]["product"],
+                                 expected["source_identities"]["product"])
+                self.assertFalse(_palette_is_dark({"Background": light["colors"]["background"]}))
+                self.assertNotEqual(light["style"]["light_mode"], "not-recommended")
+
+    def test_dark_starter_css_uses_readable_button_text_and_card_tokens(self):
+        result = DesignSystemGenerator().generate("dark mode operations dashboard")
+        colors = result["colors"]
+        self.assertLess(_contrast_ratio(colors["primary"], colors["background"]), 4.5)
+        self.assertGreaterEqual(_contrast_ratio(colors["foreground"], colors["background"]), 4.5)
+        master = format_master_md(result)
+        self.assertIn(f".btn-secondary {{\n  background: transparent;\n  color: {colors['foreground']};", master)
+        self.assertIn(f".card {{\n  background: {colors['card']};\n  color: {colors['card_foreground']};", master)
 
 
 if __name__ == "__main__":
