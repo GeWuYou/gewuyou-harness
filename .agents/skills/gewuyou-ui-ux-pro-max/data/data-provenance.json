@@ -1343,6 +1343,40 @@
           "ref": "https://github.com/phosphor-icons/react"
         }
       ]
+    },
+    {
+      "entityKind": "dataset-contract",
+      "entityId": "local-form-input-and-focus-guidance",
+      "sourceFile": "ux-guidelines.csv",
+      "sourceKey": {
+        "Scope": "No 127-132; Issue, Platform, Description, Do, Don't, and code-example fields",
+        "Boundary": "Validation timing follows the product and field. Retain only inputs the product can safely keep. The IME row covers custom web shortcuts, and the focus row covers the web modal pattern."
+      },
+      "status": "active",
+      "verifiedAt": "2026-12-07",
+      "sla": "manual-verified",
+      "appliesTo": [
+        "search",
+        "design-guidance"
+      ],
+      "sources": [
+        {
+          "type": "official",
+          "ref": "https://www.w3.org/TR/uievents/#events-composition-key-events"
+        },
+        {
+          "type": "official",
+          "ref": "https://design-system.service.gov.uk/components/error-message/"
+        },
+        {
+          "type": "official",
+          "ref": "https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html"
+        },
+        {
+          "type": "official",
+          "ref": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/"
+        }
+      ]
     }
   ]
 }
