@@ -8,6 +8,7 @@ import csv
 import difflib
 import re
 from pathlib import Path
+from itertools import islice
 from math import log
 from collections import defaultdict
 
@@ -434,6 +435,19 @@ def _search_csv_detailed(filepath, search_cols, output_cols, query, max_results,
         if not data:
             return [], None, {"reason": "empty-data"}
 
+    if routing_domain == "color" and re.fullmatch(r"#[0-9a-fA-F]{6}", query.strip()):
+        hex_value = query.strip().casefold()
+        color_columns = [column for column in output_cols if column not in ("Product Type", "Notes")]
+        matches = (
+            row for row in data
+            if any((row.get(column) or "").strip().casefold() == hex_value for column in color_columns)
+        )
+        results = [_project_row(row, output_cols) for row in islice(matches, max_results)]
+        diagnostic = _exact_match_diagnostic(query, "exact-color" if results else "no-exact-color")
+        if not results:
+            diagnostic.update(abstained=True, token_coverage=0.0)
+        return results, None, diagnostic
+
     bm25 = _get_bm25(filepath, search_cols, data, signature, cache_variant)
     search_query, rewrites = _rewrite_query_for_domain(query, routing_domain, bm25)
     ranked = bm25.score(search_query)
@@ -856,7 +870,7 @@ def _stack_query_requests_legacy(query, stack):
     if current_version is not None and stack_name is not None:
         matches = re.finditer(
             rf"\b(?:{stack_name})\s*(?:sdk|ui)?\s*(?:[@(]\s*)?(?:v(?:ersion)?\s*)?"
-            rf"(\d+)(?:\.(\d+))?\s*\)?",
+            rf"(\d+)(?:\.(\d+))?(?!\w|\.\d)\s*\)?",
             normalized,
         )
         requested_versions = [

@@ -116,6 +116,18 @@ class TestWebStackFreshness(unittest.TestCase):
                     {row["Status"] for row in result["results"]}, {"deprecated"}
                 )
 
+    def test_number_prefixed_terms_do_not_select_legacy_rows(self):
+        cases = {
+            "react": "react 3d canvas effect cleanup",
+            "html-tailwind": "tailwind 2xl breakpoint",
+            "angular": "angular 2fa login form",
+        }
+        for stack, query in cases.items():
+            with self.subTest(stack=stack):
+                result = search_stack(query, stack)
+                self.assertGreater(result["count"], 0)
+                self.assertEqual({row["Status"] for row in result["results"]}, {"active"})
+
     def test_old_major_without_curated_legacy_guidance_abstains(self):
         result = search_stack("Astro 5 content collections", "astro")
         self.assertEqual(result["count"], 0)

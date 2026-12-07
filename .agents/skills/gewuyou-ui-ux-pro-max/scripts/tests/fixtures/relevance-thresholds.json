@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "provisional-baseline-regression-gate",
   "baselineRevision": "97eb2a2",
-  "runtimeFingerprint": "7ed9d2e6bf280fc67a2619a2f0801f05b35d4dec2b387157b9ae00000d132ee7",
+  "runtimeFingerprint": "6c444ab9185df064467fac7defcc9137c82a092f16152104115fa5c87a6e1555",
   "oracleFingerprint": "cc6fb02b2a679e71ff5e958ae40f8b37691efebc2928cfcf39da0583e67ab87f",
   "approvingMaintainer": "Upstream provisional threshold approval is retained in relevance-local-review.json; local automated compatibility review only, not a new human quality-target approval.",
   "units": "All metrics are ratios in [0,1]. Precision treats missing ranks as non-relevant. Negative abstention is measured across the hard-negative by domain/stack cross-product.",
