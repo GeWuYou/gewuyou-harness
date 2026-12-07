@@ -5,9 +5,9 @@
     {
       "id": "ui-ux-pro-max",
       "repository": "nextlevelbuilder/ui-ux-pro-max-skill",
-      "revision": "7f69fed6a2717900085f1bc3b263721f8ba025e2",
+      "revision": "10228aa6ab781b803a3f3fe9e47c19344376d728",
       "candidate_ref": "main",
-      "fetched_at": "2026-09-14",
+      "fetched_at": "2026-12-07",
       "tracked_patterns": [
         ".claude/skills/ui-ux-pro-max/references/**",
         "scripts/evaluate-relevance.py",
@@ -42,22 +42,24 @@
         "LICENSE"
       ],
       "baseline_blobs": {
+        ".claude/skills/ui-ux-pro-max/SKILL.md": "ba697093a63f4831d08e3fa09203592125e17d9b",
         ".claude/skills/ui-ux-pro-max/references/pro-rules.md": "b2ce233287e37ec9ca13476c4014b922e9d5a0e9",
-        ".claude/skills/ui-ux-pro-max/references/quick-reference.md": "7acc7e7540ca6981d878a90aae4455c1638e2385",
+        ".claude/skills/ui-ux-pro-max/references/quick-reference.md": "1f275503013b8ff829506c7de2dcea033667d83a",
+        "LICENSE": "1e71cbf26660f31903807d099fe902c098fc7e4c",
         "scripts/evaluate-relevance.py": "cd5ef7336bba22d41b6afde16b2ce3cd936152b9",
         "scripts/relevance_metrics.py": "11b915beb94792ea9d8af1d12d3dab044d82bfde",
         "src/ui-ux-pro-max/data/app-interface.csv": "95e328c807a23be02c9c32c736d0fa19109c6076",
-        "src/ui-ux-pro-max/data/catalog-summary.json": "0728f8276a575f0144d537ba3e972fca7ea9a115",
-        "src/ui-ux-pro-max/data/charts.csv": "c6f4f875fd5b34379f24dbb541539492366a1058",
-        "src/ui-ux-pro-max/data/colors.csv": "5d2bf7389105f8a824b504b57cc93c00dc1d7e0a",
-        "src/ui-ux-pro-max/data/data-provenance.json": "e41d2e553bdc7e5a8e6d16f5daab565faf372188",
+        "src/ui-ux-pro-max/data/catalog-summary.json": "3ce6510fdc6575335951233bd9387ca2d7c17f3d",
+        "src/ui-ux-pro-max/data/charts.csv": "f1fafd7cf16093a7cf496e0de39ff4982932636b",
+        "src/ui-ux-pro-max/data/colors.csv": "316d3c36d349f6702f4cd071356c14edd14610b9",
+        "src/ui-ux-pro-max/data/data-provenance.json": "906ac0224f1e3f2c40e2570df68c072921dd9626",
         "src/ui-ux-pro-max/data/google-font-licenses.json": "3ac2c34e80665bc902e265c52ab6c27b1654524c",
         "src/ui-ux-pro-max/data/google-fonts.csv": "d7f87e3e0159b1caba083b9954793d9852256aa0",
         "src/ui-ux-pro-max/data/icons.csv": "cfc3f1eccd7e5aee15d8d70f86d8fa17ba737958",
         "src/ui-ux-pro-max/data/landing.csv": "34858160aa2789c49dca274d48bb116d51dd3f0a",
-        "src/ui-ux-pro-max/data/motion.csv": "8e0ca9ceb0e4cd4832aee60ac74713e1e1830de8",
+        "src/ui-ux-pro-max/data/motion.csv": "509176bc24a965e7b04de67dbf9894fbb72e0a7e",
         "src/ui-ux-pro-max/data/phosphor-icons-upstream.json": "ec1d76b8117ccbfdce5df214bf0d993e41a75318",
-        "src/ui-ux-pro-max/data/products.csv": "9f40f1d1f9743c4a81603076dfbfd115bbb55246",
+        "src/ui-ux-pro-max/data/products.csv": "3027460b7fed97c978bd5157cafe945de37a296a",
         "src/ui-ux-pro-max/data/react-performance.csv": "425a8e76c6b3bae40e8c633ffbf7ad6222c9f73a",
         "src/ui-ux-pro-max/data/stacks/angular.csv": "5a1878dbee2b3c55c6468cbb18699b84d1a8c4d2",
         "src/ui-ux-pro-max/data/stacks/astro.csv": "1fd2492420b20a0b311295ab883597fadb8245a6",
@@ -68,27 +70,29 @@
         "src/ui-ux-pro-max/data/stacks/jetpack-compose.csv": "8daa0b8f9a2ca3f0f1711664d9d677cd1c38dd9e",
         "src/ui-ux-pro-max/data/stacks/laravel.csv": "ed11b0fba457e02857f996d1542fb0b8e1271756",
         "src/ui-ux-pro-max/data/stacks/nextjs.csv": "acdaf097dff26ba0d3b22ab4544bf6169c87afd4",
-        "src/ui-ux-pro-max/data/stacks/nuxt-ui.csv": "555501fc8943454af149ec8f50d705c32684c70f",
+        "src/ui-ux-pro-max/data/stacks/nuxt-ui.csv": "f6b8000e106aaf421a61da45134e35c8f03e18c6",
         "src/ui-ux-pro-max/data/stacks/nuxtjs.csv": "ceab9cf3358d2788af0bd7dc14cb3fab769740d0",
+        "src/ui-ux-pro-max/data/stacks/pyside6-qss.csv": "8aec73cff5887e4dde02b7d1c9a49c65edb55f53",
         "src/ui-ux-pro-max/data/stacks/react-native.csv": "a5aea45dc1d0341b11ee42076a86db842d4d2a19",
-        "src/ui-ux-pro-max/data/stacks/react.csv": "320429bea22784fdaaa2765cf8e4404400f58813",
+        "src/ui-ux-pro-max/data/stacks/react.csv": "fe8f001e695a978733449e04e99d7135af0f1bf3",
         "src/ui-ux-pro-max/data/stacks/shadcn.csv": "0e8bedf3084e7a40d6310bcd3011c437efcb1700",
         "src/ui-ux-pro-max/data/stacks/svelte.csv": "51684fe70448e15333cd16207db7da8aea0508e6",
         "src/ui-ux-pro-max/data/stacks/swiftui.csv": "ea9b95e8922e663b2adf27a7346e2c2f44c7a215",
-        "src/ui-ux-pro-max/data/stacks/threejs.csv": "2e2cefe996c7c0622f58442bea4d11c333c4d616",
+        "src/ui-ux-pro-max/data/stacks/threejs.csv": "f62286320038beabbdc5e11e07ca2818d8e959a4",
         "src/ui-ux-pro-max/data/stacks/uno.csv": "9cab32326b4ad3a3cf43451a3c24553a41126cc1",
         "src/ui-ux-pro-max/data/stacks/uwp.csv": "04a84ea092a7657fef11e5daa97982be52dc6f59",
         "src/ui-ux-pro-max/data/stacks/vue.csv": "83997c515775170f22b638635aae0a67a46dfc87",
         "src/ui-ux-pro-max/data/stacks/winui.csv": "107ecead11728a83ec0ea10d815a9d1f43a35792",
         "src/ui-ux-pro-max/data/stacks/wpf.csv": "4e88d6750833a74f85ba487cf2b8f4ff6ebd2f4a",
-        "src/ui-ux-pro-max/data/styles.csv": "d1eb2c216e453005ffa8232ffb94491c183afe3c",
+        "src/ui-ux-pro-max/data/styles.csv": "7ed18d6ef06557b9a6f2285b87b458fd71e4722f",
         "src/ui-ux-pro-max/data/typography.csv": "70d107d107de30150863c965767320ec33ef29ad",
-        "src/ui-ux-pro-max/data/ui-reasoning.csv": "8931d4c809f8e22ddac00ce612ce0c35f34a59b6",
-        "src/ui-ux-pro-max/data/ux-guidelines.csv": "4e7d52b296537a03513b18b2c3f2b946cc802051",
-        "src/ui-ux-pro-max/scripts/core.py": "e7b76486499478518cdfa919c0d2eff62afef65f",
-        "src/ui-ux-pro-max/scripts/design_system.py": "1114088ea5886c7e5b8986fb22aef61acecc83ea",
+        "src/ui-ux-pro-max/data/ui-reasoning.csv": "d29b5be1be8cbbd57e0f379b8f29febf3850c03b",
+        "src/ui-ux-pro-max/data/ux-guidelines.csv": "5c03eb6c1edee94b02aabdffb5c705b583778ad5",
+        "src/ui-ux-pro-max/scripts/core.py": "0d42309961cdd3fb9c34f91bfcc16f40f265c5d8",
+        "src/ui-ux-pro-max/scripts/design_system.py": "0cc16f32d67379d357dbd6c41a476c244b0bf9dd",
+        "src/ui-ux-pro-max/scripts/preview.py": "c36aabdea4ea0589b031baa8480c1eb575af1f97",
         "src/ui-ux-pro-max/scripts/reasoning_contract.py": "63652a666b130c249ea1e2954316f1ac8a5a73d5",
-        "src/ui-ux-pro-max/scripts/search.py": "5038aa875a0d39f24dea803a4c73b38f8f56915f",
+        "src/ui-ux-pro-max/scripts/search.py": "68136831f981fed7aa154ebd05b23c21a2b43647",
         "src/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-api.json": "eacf1bb4559875808247df711376e8cc47c4f7c4",
         "src/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-catalog.json": "4eb89d4d3312b670ef70d44563bf2ffd5cf814bb",
         "src/ui-ux-pro-max/scripts/tests/fixtures/catalogs/google-existing.csv": "83279e0f218e9725b8a14486a558fa10ff134949",
@@ -99,23 +103,21 @@
         "src/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-package.json": "ad9e6ef4b835e65a6c0bd0ad9d11f0517fd718c1",
         "src/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-exports.json": "4a0b4587ce9876acac1904831ea774bbf8c69edf",
         "src/ui-ux-pro-max/scripts/tests/fixtures/catalogs/phosphor-react-package.json": "a0db183da61e63f3a8f9e3fbfba7405144f41c1e",
-        "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-baseline.json": "aff48e127e99795cccf1f361cf253b773b616259",
-        "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-cases.json": "a1fbb87835bda252ba8ae7f15e7090cee580cb42",
-        "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-thresholds.json": "387d7c0a2f250bb0641a7e202502f4efcb01dabb",
+        "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-baseline.json": "0894a44cc154a01d3b2d624a66c30e7ac3e1a3d5",
+        "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-cases.json": "f99dceadb20c550df29dad4a77ec19dc2dba4654",
+        "src/ui-ux-pro-max/scripts/tests/fixtures/relevance-thresholds.json": "4253defc5fe0b5ee1203c5b22e5787c9e4f4c79e",
         "src/ui-ux-pro-max/scripts/tests/test_catalog_summary_line_endings.py": "056c8e5e7d8ba69c87c31c8ad7bcd32ca3d7223c",
-        "src/ui-ux-pro-max/scripts/tests/test_core.py": "b30c0ae54c25f38ec91b37a56cda04426b2510a9",
+        "src/ui-ux-pro-max/scripts/tests/test_core.py": "8e934bc3f167b39cb144298c5b0125c51e76f266",
         "src/ui-ux-pro-max/scripts/tests/test_core_data_quality.py": "6d36c79b1f9f8c68c4b02f86a09c5e5f9ba410fe",
-        "src/ui-ux-pro-max/scripts/tests/test_data_contracts.py": "312dc383b3f6548d7200e928c192673a907b5016",
-        "src/ui-ux-pro-max/scripts/tests/test_design_system_mode.py": "abe615bade2d851d73c04be3d37e39231eb2d6d5",
+        "src/ui-ux-pro-max/scripts/tests/test_data_contracts.py": "efff02b30f2aaf58d68a8270004098796de826e8",
+        "src/ui-ux-pro-max/scripts/tests/test_design_system_mode.py": "52cb20ea559d17bac4596b96fd5cc863efdc93be",
         "src/ui-ux-pro-max/scripts/tests/test_design_system_stack.py": "50f0080300b56f4891014d878edddb781b36d7de",
-        "src/ui-ux-pro-max/scripts/tests/test_native_desktop_stack_freshness.py": "5cad0795ed07131c645efe7212b37f048204fec7",
+        "src/ui-ux-pro-max/scripts/tests/test_native_desktop_stack_freshness.py": "79e07f4f5f9c88025506cb3d7bb5aad01dbbd339",
         "src/ui-ux-pro-max/scripts/tests/test_relevance_evaluator.py": "ed158e2d4e39a342090b29435dee25bcf5c4444f",
-        "src/ui-ux-pro-max/scripts/tests/test_style_taxonomy.py": "09ec131ea6d609e21aaf81327a2e3ffe1ea59d4c",
+        "src/ui-ux-pro-max/scripts/tests/test_style_taxonomy.py": "d04913bb025aa5bbce7da31aa0869cb3550b5c99",
         "src/ui-ux-pro-max/scripts/tests/test_text_layout_resilience.py": "8db3b873f958b93906abb8f4e4d6ef75a344c76e",
-        "src/ui-ux-pro-max/scripts/tests/test_web_stack_freshness.py": "c43eb4488f58ddea4d29828f5639652644ef67ca",
-        "src/ui-ux-pro-max/scripts/validate_data.py": "8b6c7941f6ad3e51cb9d412b11185133e7763001",
-        ".claude/skills/ui-ux-pro-max/SKILL.md": "41f8e2fd7f8c568228d0b55186ebe3f7b4007377",
-        "LICENSE": "1e71cbf26660f31903807d099fe902c098fc7e4c"
+        "src/ui-ux-pro-max/scripts/tests/test_web_stack_freshness.py": "434c89b7c2aab7db6623415b1280486df1a91133",
+        "src/ui-ux-pro-max/scripts/validate_data.py": "52fb33287cc1d47ada6be124afd29281a3d465c0"
       },
       "mappings": [
         {
@@ -568,7 +570,7 @@
       "license_files": [
         ".agents/skills/gewuyou-ui-ux-pro-max/LICENSE.txt"
       ],
-      "reviewed_at": "2026-09-14",
+      "reviewed_at": "2026-12-07",
       "metadata": ".agents/skills/gewuyou-ui-ux-pro-max/metadata.json"
     },
     {
@@ -647,7 +649,7 @@
     {
       "id": "impeccable",
       "repository": "pbakaus/impeccable",
-      "revision": "b4bff1626c344067788c2679f048a20057c7cc5a",
+      "revision": "900b47e87d306230cf36efdabb8324bc9a5eb68a",
       "candidate_ref": "main",
       "relationship": "conceptual-reference",
       "license": "Apache-2.0",
@@ -655,17 +657,17 @@
         "licenses/impeccable/LICENSE",
         "licenses/impeccable/NOTICE.md"
       ],
-      "fetched_at": "2026-11-13",
-      "reviewed_at": "2026-11-13",
+      "fetched_at": "2026-12-07",
+      "reviewed_at": "2026-12-07",
       "tracked_patterns": [
         ".agents/skills/impeccable/SKILL.md",
         "LICENSE",
         "NOTICE.md"
       ],
       "baseline_blobs": {
-        ".agents/skills/impeccable/SKILL.md": "6999f22462360b6bb49a61f8fd7c8aa89fb20b46",
+        ".agents/skills/impeccable/SKILL.md": "082a05163636913a90babf6d3570075bcb0431a7",
         "LICENSE": "bb3f6d23b1f8025514a62a12b51b47d73e3c9aa9",
-        "NOTICE.md": "0468271c904ae334cfaf27da6f8df3d5f419a1f0"
+        "NOTICE.md": "03538a22d990f52223c976eba9d80dc1ff9e422f"
       },
       "mappings": [
         {
@@ -692,7 +694,12 @@
             ".agents/skills/impeccable/SKILL.md"
           ]
         }
-      ]
+      ],
+      "review": {
+        "comparison_base": "b4bff1626c344067788c2679f048a20057c7cc5a",
+        "included": "Retain the pinned upstream NOTICE verbatim. Its added entries describe upstream browser-extension fonts and consent rules.",
+        "excluded": "Keep the existing conceptual guidance on surface purpose, incumbent identity, and rendered review. The launcher, screenshots, context and playbook changes belong to the upstream implementation."
+      }
     }
   ]
 }

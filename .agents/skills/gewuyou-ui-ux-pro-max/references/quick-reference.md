@@ -193,6 +193,12 @@ Load the relevant category when reviewing a UI. This is an editorial checklist: 
 - `contrast-feedback` - Error and success state colors must meet 4.5:1 contrast ratio (WCAG, MD)
 - `timeout-feedback` - Request timeout must show clear feedback with retry option (MD)
 
+- `ime-composition-enter` - Keep IME confirmation separate from custom Enter-to-submit. Preserve the field's newline behavior and provide an explicit submit action.
+- `clear-corrected-errors` - After revalidation succeeds, clear the inline error, its invalid state, and any matching summary entry.
+- `avoid-premature-validation` - Avoid flagging untouched fields before submit. Choose revalidation timing for the field and interaction.
+- `preserve-input-on-error` - Keep safely retainable values and selections on a failed submit. Handle secret inputs under the product's security policy.
+- `allow-authentication-paste` - Support paste and autofill in password and one-time-code fields.
+
 ### 9. Navigation Patterns (HIGH)
 
 - `bottom-nav-limit` - Bottom navigation max 5 items; use labels with icons (Material Design)
@@ -205,6 +211,7 @@ Load the relevant category when reviewing a UI. This is an editorial checklist: 
 - `nav-state-active` - Current location must be visually highlighted (color, weight, indicator) in navigation (HIG, MD)
 - `nav-hierarchy` - Primary nav (tabs/bottom bar) vs secondary nav (drawer/settings) must be clearly separated (MD)
 - `modal-escape` - Modals and sheets must offer a clear close/dismiss affordance; swipe-down to dismiss on mobile (Apple HIG)
+- `modal-return-focus` - After closing a web modal, focus the opener or the next logical control if the opener was removed.
 - `search-accessible` - Search must be easily reachable (top bar or tab); provide recent/suggested queries (MD)
 - `breadcrumb-web` - Web: use breadcrumbs for 3+ level deep hierarchies to aid orientation (MD)
 - `state-preservation` - Navigating back must restore previous scroll position, filter state, and input (HIG, MD)
