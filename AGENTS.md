@@ -18,67 +18,75 @@ encountering a product exception must take a generic parameter or defer to its o
 
 - `python3` in harness commands means the harness Python; where it cannot run Python 3 (for example the
   Windows Store placeholder), use the interpreter `workspace doctor` reports as `HARNESS_PYTHON`.
-- At the first authorized action in each new root chat, run `python3 scripts/harness.py session start
-  --client <client> --session <native-chat-id>` and reuse its receipt for follow-ups, new tasks in the same
-  chat, resume, compaction and delegated agents; a missing native chat id reports startup as unestablished
-  while continuing locally. At each new product task, run `python3 scripts/harness.py workspace start
-  [workspace] --member <member>` before substantive analysis — explicit user targets take precedence — and
-  read the command's synchronized baseline; dirty, unfinished or diverged local state blocks startup with a
-  concrete report and preserved local work, and self-maintenance reuses the chat receipt or explicit
-  `workspace start --harness --repo-dir <checkout>` for a fresh sync. Plan-only or explicitly read-only
-  tasks use `workspace context` instead to report pending synchronization rather than starting or switching
-  checkouts; delegated slices inherit the owning task's synchronized baseline. See [session
+- **Session startup**: At the first authorized action in each new root chat, run
+  `python3 scripts/harness.py session start --client <client> --session <native-chat-id>` and reuse its
+  receipt across follow-ups, new tasks in the same chat, resume, compaction, and delegated agents. If no
+  native chat id is available, report startup as unestablished while continuing locally.
+- **Product and self-maintenance startup**: At each new product task, run
+  `python3 scripts/harness.py workspace start [workspace] --member <member>` before substantive analysis
+  (explicit user targets take precedence) and read the synchronized baseline. Dirty, unfinished, or
+  diverged local state blocks startup with a concrete report so local work stays preserved. Self-maintenance
+  reuses the chat receipt, or runs explicit `workspace start --harness --repo-dir <checkout>` for a fresh
+  sync.
+- **Read-only, plan-only, and delegated contexts**: Plan-only or explicitly read-only tasks use
+  `workspace context` instead, reporting pending synchronization without starting or switching checkouts.
+  Delegated slices inherit the owning task's synchronized baseline. See [session
   startup](docs/task-lifecycle.md#session-startup) and [target and
   runtime](docs/task-lifecycle.md#target-and-runtime).
-- Read the selected adapter README reported by context before starting work; do not infer policy from
-  another task's handoff note. For delivery, waiting and handoff decisions, resolve conflicts in order:
-  current user instructions, then the repository's rules and named authorities, then adapter supplements,
-  then harness defaults.
-- Resolve a workspace through `scripts/harness.py` and the ignored local mapping in `.local/targets.toml`;
-  never infer a repository from the harness location or a sibling directory.
+- Read the selected adapter README reported by context before starting work rather than inferring policy
+  from another task's handoff note. For delivery, waiting, and handoff decisions, resolve conflicts in
+  order: current user instructions, then the repository's rules and named authorities, then adapter
+  supplements, then harness defaults.
+- Resolve a workspace through `scripts/harness.py` and the ignored local mapping in `.local/targets.toml`
+  rather than inferring a repository from the harness location or a sibling directory, so checkout targeting
+  stays deterministic.
 - Before editing a member, read that member's `AGENTS.md` and the nested instructions relevant to the task.
-  Run commands through its declared entrypoint; do not copy member rules, source files, contracts, or
-  architecture documents here.
+  Run commands through its declared entrypoint, and keep member rules, source files, contracts, and
+  architecture documents in the member repository so they do not drift from their authoritative source.
 - Reject missing, ambiguous, or self-referential targets before running tools.
 
 ## Daily work
 
-Ordinary implementation tasks default to autonomous delivery — bounded acceptance, commit preparation,
-commit, push, PR, verified merge and task-resource release — per the user's standing workflow preference;
-explicit read-only, plan-only, prepare-only, no-publication or no-merge limits win, and deployment,
-releases, force pushes and unrelated cleanup stay separate. The same rule order governs CI waiting,
-monitoring, completion ownership and handoff: the responsible session retains ownership through delivery and
-cleanup, prefers native completion events and a task-scoped monitor, and retains the exact PR/head, owner,
-next action and task resources for any designated continuation, per [event-driven
-waiting](docs/task-lifecycle.md#event-driven-waiting). Do not ask people to repeat behavior the agent can
-verify with trustworthy evidence; ask only for an unresolved judgment, required human operation/approval,
-unobservable acceptance condition or scope expansion. Use task worktrees for implementation and preview,
-keeping the primary checkout a stable reference and allocating/recycling them through the harness workflow
-and the selected member's entrypoint while preserving other active tasks (the manager's explicit `--harness`
-mode for self-maintenance); leases, resource proofs and receipts — not client worktree attachments —
-determine task ownership and completion. Choose a [task branch name](.agents/skills/gewuyou-worktree-manager/SKILL.md#new-task-branch-names)
-before acquiring a worktree. See [task lifecycle](docs/task-lifecycle.md) for runtime, browser
-handoff, merge and recoverable release.
+- **Delivery default**: Ordinary implementation tasks default to autonomous delivery — bounded acceptance,
+  commit preparation, commit, push, PR, verified merge, and task-resource release — per the user's standing
+  workflow preference. Explicit read-only, plan-only, prepare-only, no-publication, or no-merge limits take
+  precedence; deployment, releases, force pushes, and unrelated cleanup remain separate.
+- **CI waiting and handoff**: The same rule order governs CI waiting, monitoring, completion ownership, and
+  handoff. The responsible session retains ownership through delivery and cleanup, prefers native completion
+  events and a task-scoped monitor, and preserves the exact PR/head, owner, next action, and task resources
+  for any designated continuation, per [event-driven waiting](docs/task-lifecycle.md#event-driven-waiting).
+- **Evidence before asking**: Verify behavior directly when trustworthy evidence is available. Ask the user
+  only for an unresolved judgment, required human operation or approval, unobservable acceptance condition,
+  or scope expansion.
+- **Task worktrees**: Use task worktrees for implementation and preview so the primary checkout stays a
+  stable reference and other active tasks remain undisturbed. Allocate and recycle them through the harness
+  workflow and the selected member's entrypoint (or the manager's explicit `--harness` mode for
+  self-maintenance). Leases, resource proofs, and receipts — not client worktree attachments — determine
+  task ownership and completion. Choose a [task branch name](.agents/skills/gewuyou-worktree-manager/SKILL.md#new-task-branch-names)
+  before acquiring a worktree. See [task lifecycle](docs/task-lifecycle.md) for runtime, browser handoff,
+  merge, and recoverable release.
 
-Choose the execution approach from the actual change surface and dependencies: use [manager
-mode](.agents/skills/gewuyou-team-lead/SKILL.md) when multiple independently verifiable outcomes or shared
-contracts, write scopes and delivery dependencies make delegation worthwhile; handle small or tightly
-coupled work, including small frontend/backend changes, directly with one agent, using engineering judgment
-rather than file or requirement counts; ordinary parallel requests can use native subagents directly.
-Automatic or explicit selection authorizes native workers within the task's scope; explicit single-agent,
-no-delegation, read-only and plan-only limits take precedence, and reconsider the approach when requirements
-expand. In manager mode, assign every new source change — tests, generated files, lockfiles, integration and
-CI repairs included — to a worker with an exclusive, agreed-before-dispatch scope; workers stage and commit
-only in their own checkout, and the lead reads critical code, reviews, verifies cross-boundary behavior,
-owns conflict-free Git integration, publication and resource lifecycle, and alone writes the board. See the
-team lead's [selection and transition](.agents/skills/gewuyou-team-lead/SKILL.md#selection-and-transition),
-[responsibilities](.agents/skills/gewuyou-team-lead/SKILL.md#responsibilities) and
-[dispatch](.agents/skills/gewuyou-team-lead/SKILL.md#dispatch) sections.
-
-For queued delivery, resume the original responsible conversation first; only when it cannot be found or
-recovered, and the user has authorized responsibility rebinding and delegation, use the delivery queue's
-[missing-owner fallback](docs/delivery-queue.md#missing-owner-fallback). Queue enrollment, an idle owner or
-context length alone does not trigger this fallback.
+- **Execution mode**: Choose the execution approach from the actual change surface and dependencies using
+  engineering judgment rather than file or requirement counts:
+  - Use [manager mode](.agents/skills/gewuyou-team-lead/SKILL.md) when multiple independently verifiable
+    outcomes, shared contracts, write scopes, and delivery dependencies make delegation worthwhile.
+  - Handle small or tightly coupled work (including small frontend/backend changes) directly with one agent;
+    ordinary parallel requests can use native subagents directly.
+  - Automatic or explicit selection authorizes native workers within the task's scope, while explicit
+    single-agent, no-delegation, read-only, and plan-only limits take precedence. Reconsider the approach
+    when requirements expand.
+- **Manager-mode boundaries**: Assign every new source change — tests, generated files, lockfiles,
+  integration, and CI repairs included — to a worker with an exclusive, agreed-before-dispatch scope.
+  Workers stage and commit only in their own checkout. The lead reads critical code, reviews, verifies
+  cross-boundary behavior, owns conflict-free Git integration, publication, and resource lifecycle, and
+  alone writes the board. See the team lead's
+  [selection and transition](.agents/skills/gewuyou-team-lead/SKILL.md#selection-and-transition),
+  [responsibilities](.agents/skills/gewuyou-team-lead/SKILL.md#responsibilities), and
+  [dispatch](.agents/skills/gewuyou-team-lead/SKILL.md#dispatch) sections.
+- **Queued delivery**: Resume the original responsible conversation first. Use the delivery queue's
+  [missing-owner fallback](docs/delivery-queue.md#missing-owner-fallback) only when that conversation cannot
+  be found or recovered and the user has authorized responsibility rebinding and delegation. Queue
+  enrollment, an idle owner, or context length alone does not trigger this fallback.
 
 ## Engineering judgment
 
@@ -141,12 +149,13 @@ read-only, preview, or no-issue-creation constraints. Follow the detailed workfl
 
 ## Core safety
 
-- Keep personal skills repo-scoped; never install them globally or inject them into a member repository.
+- Keep personal skills repo-scoped rather than installing them globally or injecting them into a member
+  repository, so each member stays independently usable.
 - Keep machine paths, credentials, leases, and runtime state under ignored `.local/` or environment
-  variables.
-- Harness hooks and helpers are guardrails, not replacements for repository CI.
-- Preserve user changes and action-specific authorization. Do not commit, push, publish, deploy, or clean a
-  member repository without that operation being authorized for the current scope.
+  variables so personal environment details never leak into tracked history.
+- Treat harness hooks and helpers as local guardrails rather than replacements for repository CI.
+- Preserve user changes and action-specific authorization: commit, push, publish, deploy, or clean a member
+  repository only when that operation is authorized for the current scope.
 
 ## Validation
 
