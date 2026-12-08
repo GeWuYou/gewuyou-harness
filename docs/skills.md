@@ -88,6 +88,7 @@ acquire 同时在 harness `.local/tasks/<lease_id>/` 下创建任务的 `evidenc
 等待子代理或 CI 时优先接收完成事件，无其它工作时可保存台账后让出当前轮次，由平台通过原生通知、排队续接或等待机制接续，收到结果继续验收和交付。
 切换前的主管修改保留归属并接受独立审查，后续修改交给 worker。
 派发使用 skill 中的固定字段（`brief:`、`checkout:` 绝对路径、启动凭据与基线、任务范围和验收），worker 的每条命令都显式指向该检出。
+Worker 使用仓库的合成测试数据，禁止连接共享或线上数据。
 Claude Code 中 worker 看不到自己的用量，报告 `source: runtime-to-lead`，由主管从完成通知记录；任务隔离只用 harness 工作树池，不用 Claude 原生 worktree。
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
