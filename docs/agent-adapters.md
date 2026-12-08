@@ -63,6 +63,8 @@ command, so adapter drift is caught mechanically instead of by review.
 
 Task isolation follows the selected member's supported worktree entrypoint under
 the [task lifecycle's rule order](task-lifecycle.md).
+Codex, Claude Code and Antigravity pass the complete name for the current task to
+`acquire` under the shared [branch naming rules](../.agents/skills/gewuyou-worktree-manager/SKILL.md#new-task-branch-names).
 Keep the session at a stable checkout and supply the selected task checkout to
 commands and workers. Allocation, leases, cleanup and completion belong to the
 harness workflow. Client worktree UI and attachments can display results. They
