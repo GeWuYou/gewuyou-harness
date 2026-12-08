@@ -631,6 +631,16 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
 
         self.assertIn("Released Worktree", released.stdout)
 
+    def test_acquire_rejects_codex_prefix_without_creating_a_task(self) -> None:
+        for branch in ('codex/new-task', 'Codex/new-task'):
+            with self.subTest(branch=branch):
+                result = self.manager('acquire', branch, check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('task type', result.stderr)
+                self.assertFalse((self.repo / '.worktrees').exists())
+                self.assertFalse(worktree_manager.branch_exists(self.repo, branch))
+                self.assertEqual(worktree_manager.load_leases(self.repo), {})
+
     def test_acquire_rejects_duplicate_remote_or_local_branch(self) -> None:
         self.manager("acquire", "feature/runtime-target")
         duplicate = self.manager("acquire", "feature/runtime-target", check=False)

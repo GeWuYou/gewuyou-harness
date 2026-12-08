@@ -16,8 +16,15 @@ Use the deterministic helper for reusable agent worktrees; do not manage the nor
 - A clean, unleased slot on its marker (or detached) is reusable when resetting it loses no local-only commits: its HEAD is reachable from the current pool base or already contained in a remote-tracking branch, such as the previous base after a repository changes its default base branch. Unpublished local commits keep the slot occupied.
 - `acquire` creates the first missing slot lazily; installing this skill or running `status` creates no worktree.
 - Pool growth defaults to eight slots. Existing excess slots remain reusable. Remote audit and delivered-task recovery are explicit maintenance commands; acquire never triggers them. Capacity is local policy, not a product branch.
-- Each acquired task uses one unique legal branch following the member repository's naming policy.
 - Operational lease and lock filenames use the adapter-supplied marker prefix under the Git common directory. Keep the prefix stable for an existing pool; never create a second lock domain. They are local metadata and must not be committed or pushed.
+
+## New task branch names
+
+Pass the full name for the current task to `acquire`. Use the name the user
+explicitly requests, then the repository's naming rules. Where the repository
+has no rule, use a short kebab-case topic with `fix/`, `feature/`, `refactor/`,
+`docs/`, `test/`, or `chore/` according to the change. The same rule applies
+to every client. `acquire` rejects the `codex/` prefix for new tasks.
 
 ## Commands
 
