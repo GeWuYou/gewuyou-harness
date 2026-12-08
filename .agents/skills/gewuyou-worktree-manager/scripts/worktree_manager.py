@@ -593,6 +593,10 @@ def recover_slot(root: Path, slot: Slot, head: str) -> Path:
 
 
 def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) -> None:
+    if branch.lower().startswith("codex/"):
+        raise WorktreeManagerError(
+            "new task branches cannot start with codex/; choose a task type such as fix/ or feature/"
+        )
     # Acquisition owns one local slot. Remote audit and other tasks' recovery are explicit.
     if any(lease['branch']==branch for lease in load_leases(root).values()):
         raise WorktreeManagerError('branch already exists: resume its recorded task checkout')
