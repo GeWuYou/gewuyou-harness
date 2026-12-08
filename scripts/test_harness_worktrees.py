@@ -92,18 +92,20 @@ class HarnessWorktreeTests(unittest.TestCase):
     def test_primary_and_linked_entrypoints_reuse_self_pool_without_product_state(self):
         self.manager('status', '--json')
         self.assertFalse((self.repo / '.worktrees').exists())
-        rejected = self.manager('acquire', 'codex/missing-mode', explicit=False, check=False)
+        rejected = self.manager('acquire', 'fix/missing-mode', explicit=False, check=False)
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn('overlaps the harness', rejected.stderr)
         self.git(self.repo, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
         receipts = []
-        for number in range(2):
-            self.manager('acquire', f'codex/self-{number}', '--goal', 'self-maintenance fixture')
+        for number, branch in enumerate(('fix/self-maintenance', 'feature/self-maintenance')):
+            self.manager('acquire', branch, '--goal', 'self-maintenance fixture')
             self.assertEqual(self.git(self.repo, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD').stdout.strip(), 'origin/main')
             worker = self.repo / '.worktrees/01'
             lease_path = self.repo / '.git/harness-worktree-manager-leases.json'
             lease = json.loads(lease_path.read_text(encoding='utf-8'))['leases']['1']
             self.assertEqual(lease['checkout'], str(worker))
+            self.assertEqual(lease['branch'], branch)
+            self.assertEqual(self.git(worker, 'branch', '--show-current').stdout.strip(), branch)
             self.assertFalse((self.repo / '.git/foreign-worktree-manager-leases.json').exists())
             (worker / 'README.md').write_text(f'change {number}\n', encoding='utf-8')
             self.git(worker, 'add', 'README.md')
@@ -120,7 +122,7 @@ class HarnessWorktreeTests(unittest.TestCase):
 
     def test_concurrent_acquisition_serializes_and_rejects_foreign_harness(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda name: self.manager('acquire', name), ['codex/one', 'codex/two']))
+            results = list(pool.map(lambda name: self.manager('acquire', name), ['fix/one', 'feature/two']))
         self.assertEqual([result.returncode for result in results], [0, 0])
         leases = json.loads((self.repo / '.git/harness-worktree-manager-leases.json').read_text(encoding='utf-8'))['leases']
         self.assertEqual(len({lease['lease_id'] for lease in leases.values()}), 2)
@@ -135,7 +137,7 @@ class HarnessWorktreeTests(unittest.TestCase):
             self.release(self.repo / '.worktrees' / slot)
 
     def test_self_pool_preserves_dirty_held_and_active_tasks(self):
-        self.manager('acquire', 'codex/protected')
+        self.manager('acquire', 'fix/protected')
         worker = self.repo / '.worktrees/01'
         (worker / 'README.md').write_text('pending change\n', encoding='utf-8')
         self.assertNotEqual(self.manager('closeout', '--worktree', str(worker), check=False).returncode, 0)

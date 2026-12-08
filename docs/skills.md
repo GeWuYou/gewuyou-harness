@@ -67,7 +67,7 @@
 
 | 当前任务与 skill | 结果与关键区别 | 中文调用示例 |
 | --- | --- | --- |
-| 查看、获取或收尾编号任务槽：[任务工作树管理](../.agents/skills/gewuyou-worktree-manager/SKILL.md) | 用管理器维护租约和资源生命周期，按项目权威规则确定跟进与交接责任，hold 范围须显式声明并保留直接授权来源，释放须满足现有证明与授权 | `使用 $gewuyou-worktree-manager 只读查看当前工作区任务槽状态。` |
+| 查看、获取或收尾编号任务槽：[任务工作树管理](../.agents/skills/gewuyou-worktree-manager/SKILL.md) | 用任务类型为新分支命名，用管理器维护租约和资源生命周期，按项目权威规则确定跟进与交接责任，hold 范围须显式声明并保留直接授权来源，释放须满足现有证明与授权 | `使用 $gewuyou-worktree-manager 只读查看当前工作区任务槽状态。` |
 | 检查并清理用户指定的编号槽：[清理指定工作树](../.agents/skills/gewuyou-worktree-interactive-cleanup/SKILL.md) | 收集合入、等价补丁和安全证据，展示具体清理批次；只清理明确确认的合入项 | `使用 $gewuyou-worktree-interactive-cleanup 只读分类我指定的槽位，先不清理。` |
 
 工作树管理负责槽位生命周期。本地槽位标记使用 `pool/NN`，状态报告实际基线引用和提交。旧 `main-NN` 标记在安全复用、释放、修复或对齐时逐步迁移。指定清理在此基础上增加历史合入证据分类和批次确认。

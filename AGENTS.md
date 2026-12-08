@@ -56,7 +56,8 @@ unobservable acceptance condition or scope expansion. Use task worktrees for imp
 keeping the primary checkout a stable reference and allocating/recycling them through the harness workflow
 and the selected member's entrypoint while preserving other active tasks (the manager's explicit `--harness`
 mode for self-maintenance); leases, resource proofs and receipts — not client worktree attachments —
-determine task ownership and completion. See [task lifecycle](docs/task-lifecycle.md) for runtime, browser
+determine task ownership and completion. Choose a [task branch name](.agents/skills/gewuyou-worktree-manager/SKILL.md#new-task-branch-names)
+before acquiring a worktree. See [task lifecycle](docs/task-lifecycle.md) for runtime, browser
 handoff, merge and recoverable release.
 
 Choose the execution approach from the actual change surface and dependencies: use [manager
