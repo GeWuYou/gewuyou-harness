@@ -69,7 +69,7 @@ encountering a product exception must take a generic parameter or defer to its o
 - **Execution mode**: Choose the execution approach from the actual change surface and dependencies using
   engineering judgment rather than file or requirement counts:
   - Use [manager mode](.agents/skills/gewuyou-team-lead/SKILL.md) when multiple independently verifiable
-    outcomes, shared contracts, write scopes, and delivery dependencies make delegation worthwhile.
+    outcomes or shared contracts, write scopes, and delivery dependencies make delegation worthwhile.
   - Handle small or tightly coupled work (including small frontend/backend changes) directly with one agent;
     ordinary parallel requests can use native subagents directly.
   - Automatic or explicit selection authorizes native workers within the task's scope, while explicit
