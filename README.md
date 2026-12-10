@@ -48,7 +48,19 @@ the query commands below. Report pending synchronization when task limits preven
 python3 scripts/harness.py workspace list
 python3 scripts/harness.py workspace doctor <workspace>
 python3 scripts/harness.py workspace context <workspace> --member <member>
+python3 scripts/harness.py workspace remove <workspace>          # dry-run preview
+python3 scripts/harness.py workspace remove <workspace> --apply  # unbind + clean harness refs
+python3 scripts/harness.py workspace remove <workspace> --all --apply  # full local removal
 ```
+
+`workspace remove` defaults to dry-run and unbinds only unless explicit flags
+are passed: `--delete-checkouts` destroys declared runtimes and removes local
+member checkouts and pool worktrees after Git/lease safety checks,
+`--delete-adapter` removes the adapter directory according to its storage mode,
+`--clean-local` removes finished `.local/tasks/` and closed `.local/boards/`
+for that workspace, and `--all` combines all three while still enforcing dry-run
+and safety guards. Pass `--default-workspace <other>` to reassign the default,
+otherwise removing the current default clears it.
 
 Run a member command:
 

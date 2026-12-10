@@ -394,3 +394,41 @@ class CentralAdapterDirectoryTests(unittest.TestCase):
         self.assertEqual(workspace.member_for(selected).path, member)
         self.assertFalse((worker / '.harness-adapter').exists())
         self.assertFalse((worker / '.local').exists())
+
+    def test_workspace_list_survives_broken_entry_and_empty_targets_and_unset_default(self):
+        import harness
+        primary, adapter, member, config = self.fixture('resilient')
+        missing_member = primary.parent / 'missing-member'
+        config.write_text(
+            '[workspaces.broken]\n'
+            f'adapter = {json.dumps(adapter.as_posix())}\n'
+            '[workspaces.broken.members.service]\n'
+            f'path = {json.dumps(missing_member.as_posix())}\n\n'
+            '[workspaces.fixture]\n'
+            f'adapter = {json.dumps(adapter.as_posix())}\n'
+            '[workspaces.fixture.members.service]\n'
+            f'path = {json.dumps(member.as_posix())}\n',
+            encoding='utf-8',
+        )
+        with patch.object(workspace, 'ROOT', primary), \
+                patch.dict(os.environ, {'GEWUYOU_TARGETS_FILE': str(config)}):
+            os.environ.pop('GEWUYOU_WORKSPACE', None)
+            with self.assertRaisesRegex(ValueError, 'no workspace selected'):
+                workspace.load_workspace(config_path=config)
+            buf = io.StringIO()
+            with patch.object(harness.sys, 'argv', ['harness.py', 'workspace', 'list']), \
+                    contextlib.redirect_stdout(buf):
+                code = harness.main()
+            self.assertEqual(code, 2)
+            text = buf.getvalue()
+            self.assertIn('"workspace": "broken"', text)
+            self.assertIn('"status": "invalid"', text)
+            self.assertIn('"workspace": "fixture"', text)
+            self.assertIn('"checkout":', text)
+
+        empty_cfg = primary / '.local' / 'empty.toml'
+        empty_cfg.write_text('[workspaces]\n', encoding='utf-8')
+        _, parsed = workspace.local_config(empty_cfg, allow_empty=True)
+        self.assertEqual(parsed['workspaces'], {})
+        with self.assertRaisesRegex(ValueError, 'must define workspaces'):
+            workspace.local_config(empty_cfg)

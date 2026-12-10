@@ -351,17 +351,25 @@ def instruction_context(ws):
                  "publication or deployment authority.")
     }
 
-def local_config(config_path=None):
+def local_config(config_path=None, *, allow_empty=False):
     path=Path(config_path or os.environ.get("GEWUYOU_TARGETS_FILE", LOCAL_CONFIG)).expanduser().resolve()
     data=read_toml(path)
     keys(data, {"default_workspace","workspaces"}, "local targets")
-    if not isinstance(data.get("workspaces"),dict) or not data["workspaces"]:
+    workspaces = data.get("workspaces")
+    if allow_empty:
+        if workspaces is None:
+            data["workspaces"] = {}
+        elif not isinstance(workspaces, dict):
+            raise ValueError("local targets must define workspaces")
+    elif not isinstance(workspaces,dict) or not workspaces:
         raise ValueError("local targets must define workspaces")
     return path,data
 
 def load_workspace(name=None, config_path=None):
     config_path,data=local_config(config_path)
     selected=name or os.environ.get("GEWUYOU_WORKSPACE") or data.get("default_workspace")
+    if selected is None:
+        raise ValueError("no workspace selected; pass a workspace name, set GEWUYOU_WORKSPACE, or set default_workspace")
     identifier(selected)
     raw=data["workspaces"].get(selected)
     keys(raw, {"adapter","members","default_member","worktree"}, "workspace mapping")

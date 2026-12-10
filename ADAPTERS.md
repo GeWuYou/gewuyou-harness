@@ -127,6 +127,15 @@ Bind each workspace explicitly in the ignored primary `.local/targets.toml`.
 adapter = "../.harness-adapter/example"
 ```
 
+To retire a managed workspace, run `python3 scripts/harness.py workspace remove <workspace>`
+(dry-run by default). Unbinding keeps adapter directories intact unless
+`--delete-adapter` (or `--all`) is passed. For a private collection Git
+repository (`.harness-adapter/.git`), deleting an adapter directory leaves an
+unstaged deletion inside `.harness-adapter/` and never auto-commits or pushes;
+for an independent adapter repository, uncommitted or unpushed changes block
+deletion unless `--discard-git-state` is given; external adapters outside
+`.harness-adapter/` also require `--allow-external-adapter`.
+
 Paths resolve relative to that targets file. For harness worktrees, set
 `GEWUYOU_TARGETS_FILE` to the absolute path of the primary checkout's targets
 file. Run harness commands from the stable checkout and pass task checkouts

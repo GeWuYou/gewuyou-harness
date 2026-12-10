@@ -9,7 +9,7 @@ entrypoint; members never call back into this harness.
 | --- | --- | --- |
 | Once-per-chat harness refresh | `scripts/session_start.py` | durable canonical-local receipt and exact check-time SHA |
 | Task-scoped `.local/` space and its clean/reset tiers | `scripts/local_space.py` (`harness.py local`) | dry-run report; release keeps evidence and removes scratch |
-| Workspace identity, task startup and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/harness.py` | synchronized start receipt, context and read-only doctor |
+| Workspace identity, task startup, removal and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/workspace_remove.py`, `scripts/harness.py` | synchronized start receipt, context, dry-run removal plan and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
 | Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |
 | Composition and operational mappings | adapter `workspace.toml` | manifest validation |
@@ -101,6 +101,7 @@ exclusive writers; the existing board `worker` object retains handoff history.
 - [Agent client adapters](docs/agent-adapters.md): Codex/Claude Code discovery, action mapping and platform conventions.
 - [Workflow evaluation](docs/workflow-evaluation.md): representative cases,
   measurements and task handoff.
+- [Evolution roadmap](docs/roadmap.md): non-normative multi-stage direction for future maintenance.
 - [Contributor instructions](AGENTS.md): phase and publication boundaries.
 
 Preserve schema 1, existing command defaults, marker namespaces and leases.

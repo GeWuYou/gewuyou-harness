@@ -110,6 +110,8 @@ def parser():
         if name == "start":
             p.add_argument("--harness", action="store_true")
             p.add_argument("--repo-dir", type=Path)
+    from workspace_remove import add_arguments as add_remove_arguments
+    add_remove_arguments(work)
     session=commands.add_parser("session").add_subparsers(dest="action",required=True)
     p=session.add_parser("start")
     p.add_argument("--client", required=True, type=nonempty_identity)
@@ -146,10 +148,23 @@ def main():
             print(f"Valid adapter: {data['workspace']['id']} (schema 1)")
             return 0
         if args.operation=="workspace" and args.action=="list":
-            _,data=local_config()
+            _,data=local_config(allow_empty=True)
+            invalid = False
             for name in data["workspaces"]:
-                print(json.dumps(context(load_workspace(name)),indent=2))
-            return 0
+                try:
+                    print(json.dumps(context(load_workspace(name)),indent=2))
+                except (ValueError, OSError, subprocess.CalledProcessError) as error:
+                    invalid = True
+                    print(json.dumps({
+                        "workspace": name,
+                        "status": "invalid",
+                        "error": str(error),
+                        "recovery": f"Inspect or remove with `python3 scripts/harness.py workspace remove {name}`",
+                    }, indent=2))
+            return 2 if invalid else 0
+        if args.operation == "workspace" and args.action == "remove":
+            from workspace_remove import run as run_remove
+            return run_remove(args)
         if args.operation == 'workspace' and args.action == 'start' and args.harness:
             if args.workspace or args.member or args.checkout:
                 raise ValueError('Self-maintenance start requires --repo-dir without product selections')

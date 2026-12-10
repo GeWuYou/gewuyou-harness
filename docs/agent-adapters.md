@@ -230,7 +230,9 @@ object. The helper performs observation only.
     workspace; a `harness` board skips the product query because the refresh
     above is its baseline; other sessions get the local default;
   - `permissions.additionalDirectories` for existing adapter and member checkouts
-    from `.local/targets.toml`. Entries are only added; remove stale ones by hand;
+    from `.local/targets.toml`. `setup` adds any missing active workspace
+    directories while preserving user-added entries; `harness.py workspace remove --apply`
+    automatically prunes directories owned exclusively by the removed workspace;
   - a `statusLine` running `board.py statusline` (model, folder and, for a session
     bound to a manager board, `board@product` and running/review/blocked/decision/done counts), unless
     another status line is already configured. It reads Git metadata files instead
@@ -243,7 +245,8 @@ object. The helper performs observation only.
 - Harness updates do not rewrite this ignored file, so it can fall behind the code.
   `agent_adapters.py check --local`, `workspace doctor` (`CLAUDE_SETUP_STALE`) and
   the SessionStart context report a managed hook or status line that differs from
-  current setup, or a hook interpreter that no longer exists. Rerun setup to repair.
+  current setup, missing active workspace directories in `permissions.additionalDirectories`,
+  or a hook interpreter that no longer exists. Rerun setup to repair.
   Injected refresh, context and board text is bounded without leaving cut JSON;
   truncated parts name the command that prints them in full.
 
