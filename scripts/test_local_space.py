@@ -168,6 +168,43 @@ class LocalSpaceTests(unittest.TestCase):
             with self.assertRaises(local_space.LocalSpaceError):
                 local_space.resolve_lease(other)
 
+    def test_closed_empty_and_archived_boards_and_reports_preservation(self):
+        empty_open = self.base / 'boards' / 'empty-open'
+        write(empty_open / 'board.json', json.dumps({'requirements': [], 'tasks': []}))
+        empty_closed = self.base / 'boards' / 'empty-closed'
+        write(empty_closed / 'board.json', json.dumps({'status': 'closed', 'requirements': [], 'tasks': []}))
+        write(empty_closed / 'reports' / 'R1.md', '# report\n')
+        write(empty_closed / 'tmp-scratch' / 'a.log', 'log')
+        archived = self.base / 'boards' / '_archived' / 'old-board'
+        write(archived / 'board.json', json.dumps({'status': 'archived', 'requirements': [], 'tasks': []}))
+        write(archived / 'extra-junk' / 'b.log', 'log')
+
+        self.assertFalse(local_space.board_closed(empty_open))
+        self.assertTrue(local_space.board_closed(empty_closed))
+        self.assertTrue(local_space.board_closed(archived))
+
+        local_space.clean(execute=True, base=self.base)
+        self.assertTrue((empty_closed / 'reports' / 'R1.md').is_file())
+        self.assertFalse((empty_closed / 'tmp-scratch').exists())
+        self.assertFalse((archived / 'extra-junk').exists())
+        self.assertTrue((archived / 'board.json').is_file())
+
+        remove, keep = local_space.plan_reset(self.base)
+        removed_paths = {Path(i['path']) for i in remove}
+        kept_paths = {Path(i['path']) for i in keep}
+        self.assertIn(empty_open, kept_paths)
+        self.assertIn(empty_closed, removed_paths)
+        self.assertIn(archived, removed_paths)
+
+    def test_space_warning_respects_threshold_and_disable(self):
+        write(self.base / 'big-unowned' / 'blob.bin', 'z' * 4096)
+        warn = local_space.space_warning(self.base, threshold_bytes=1024)
+        self.assertIsNotNone(warn)
+        self.assertGreaterEqual(warn['reclaimable_bytes'], 4096)
+        self.assertIn('local reset', warn['message'])
+        self.assertIsNone(local_space.space_warning(self.base, threshold_bytes=10 * 1024 * 1024))
+        self.assertIsNone(local_space.space_warning(self.base, threshold_bytes=0))
+
 
 if __name__ == '__main__':
     unittest.main()

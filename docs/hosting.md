@@ -1,6 +1,6 @@
 # Repository hosting
 
-The harness owns a common hosting interface with built-in Gitea and GitHub
+The harness owns a common hosting interface with built-in Gitea, GitHub and GitLab
 implementations. Workspace adapters select a provider; they do not implement API
 clients. Member repositories still own branch naming, required checks, merge
 methods, engineering rules and release policy.
@@ -16,6 +16,9 @@ merge_method = "merge"
 For GitHub use `provider = "github"`. `github.com` is recognized without a
 declaration; other hosts need explicit selection. GitHub Enterprise uses its
 selected host's conventional `/api/v3` API through `gh`. GitHub uses the selected host (with `api.github.com` for `github.com`).
+For GitLab use `provider = "gitlab"`. `gitlab.com` is recognized without a
+declaration; self-hosted GitLab instances need explicit `provider = "gitlab"` and
+use `/api/v4` through `glab` (supporting nested group/subgroup repository paths).
 Gitea permits an explicit `api_url` mapping for an alternate address of its Git
 server; it is never inferred from Tea's default login. Tea still enforces its
 login host, and merged proof compares the API target with the fetched Git origin. SSH aliases
@@ -40,7 +43,8 @@ The API endpoint, repository, provider and configured origin are pinned in new
 PR bindings and merge proofs. Existing bindings without that metadata are
 verified against the current origin and exact PR source before use.
 
-Gitea uses existing Tea authentication; GitHub uses existing `gh` authentication.
+Gitea uses existing Tea authentication; GitHub uses existing `gh` authentication;
+GitLab uses existing `glab` authentication (`--hostname <host>`).
 Requests specify the selected server and repository. Missing tools, authentication,
 permissions, malformed responses and unsupported operations are blockers, not
 empty inventories or permission to try another platform. JSON write payloads go
@@ -103,9 +107,10 @@ provider's CLI. Provider-specific response shapes must be normalized at this
 boundary. The shared Actions endpoints serve the two built-in providers; another
 platform can override these operations.
 
-`workflow_directory` selects `.gitea/workflows` or `.github/workflows`.
+`workflow_directory` selects `.gitea/workflows`, `.github/workflows` or `.gitlab`
+(with GitLab issue templates under `.gitlab/issue_templates`).
 `workflow_repair` is an optional strategy key. Gitea opts into the existing
-`bash-cache` transformations; GitHub has no built-in repair strategy. Every
+`bash-cache` transformations; GitHub and GitLab have no built-in repair strategy. Every
 strategy requires the member's `ci-report` capability and retains the clean-file,
 exact-HEAD and snapshot guards. An absent capability is unavailable local policy
 evidence and remote diagnosis can still proceed.

@@ -203,6 +203,39 @@ class MergeTests(unittest.TestCase):
                 self.run_merge(True)
         self.assertEqual(self.api.writes,[])
 
+    def test_readiness_calls_provider_readiness_evidence_for_gitlab(self):
+        from hosting import GitLab
+        gl = GitLab(Path('/fixture'), dict(
+            provider='gitlab', host='gitlab.example', repository='owner/repo',
+            api_url='https://gitlab.example/api/v4', origin='https://gitlab.example/owner/repo.git',
+        ))
+        mr = {
+            'iid': 1, 'state': 'opened', 'draft': False, 'has_conflicts': False,
+            'blocking_discussions_resolved': True, 'detailed_merge_status': 'mergeable',
+            'source_project_id': 1, 'target_project_id': 1,
+            'source_branch': 'feature/task', 'target_branch': 'test',
+            'diff_refs': {'head_sha': 'head', 'start_sha': 'base'},
+            'web_url': 'https://gitlab.example/owner/repo/-/merge_requests/1',
+            'author': {'id': 1, 'username': 'dev'},
+        }
+        def req(endpoint, method='GET', payload=None):
+            if '/merge_requests/1/approvals' in endpoint:
+                return {'approved': False, 'approvals_left': 1, 'approved_by': []}
+            if '/merge_requests/1' in endpoint:
+                return copy.deepcopy(mr)
+            if '/repository/branches/' in endpoint:
+                return {'commit': {'id': 'base'}}
+            return {'path_with_namespace': 'owner/repo', 'default_branch': 'test', 'merge_method': 'merge'}
+
+        def pg(endpoint, key=None):
+            if '/commits/head/statuses' in endpoint:
+                return [{'id': 1, 'name': 'acceptance', 'status': 'success'}]
+            return []
+
+        with patch.object(gl, 'request', side_effect=req), patch.object(gl, 'pages', side_effect=pg):
+            with self.assertRaisesRegex(Blocked, 'required approvals'):
+                merge_pr.readiness(Path('/fixture'), gl, 1, 'test', ('acceptance',))
+
 
 if __name__ == '__main__':
     unittest.main()

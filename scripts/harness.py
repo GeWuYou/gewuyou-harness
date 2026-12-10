@@ -112,6 +112,16 @@ def parser():
             p.add_argument("--repo-dir", type=Path)
     from workspace_remove import add_arguments as add_remove_arguments
     add_remove_arguments(work)
+    from workspace_onboarding import add_arguments as add_onboarding_arguments
+    add_onboarding_arguments(work)
+    from workspace_bootstrap import (
+        add_adapter_arguments,
+        add_bootstrap_arguments,
+    )
+    add_bootstrap_arguments(work)
+    add_adapter_arguments(commands)
+    from harness_status import add_arguments as add_status_arguments
+    add_status_arguments(commands)
     session=commands.add_parser("session").add_subparsers(dest="action",required=True)
     p=session.add_parser("start")
     p.add_argument("--client", required=True, type=nonempty_identity)
@@ -140,6 +150,12 @@ def main():
             from session_start import start
             print(json.dumps(start(ROOT, args.client, args.session, retry=args.retry), indent=2))
             return 0
+        if args.operation == 'status':
+            from harness_status import run as run_status
+            return run_status(args)
+        if args.operation == 'adapter':
+            from workspace_bootstrap import run_adapter_status
+            return run_adapter_status(args)
         if args.operation == 'local':
             from local_space import run as run_local
             return run_local(args)
@@ -165,6 +181,15 @@ def main():
         if args.operation == "workspace" and args.action == "remove":
             from workspace_remove import run as run_remove
             return run_remove(args)
+        if args.operation == "workspace" and args.action == "default":
+            from workspace_onboarding import run_default
+            return run_default(args)
+        if args.operation == "workspace" and args.action == "add":
+            from workspace_onboarding import run_add
+            return run_add(args)
+        if args.operation == "workspace" and args.action == "bootstrap":
+            from workspace_bootstrap import run_bootstrap
+            return run_bootstrap(args)
         if args.operation == 'workspace' and args.action == 'start' and args.harness:
             if args.workspace or args.member or args.checkout:
                 raise ValueError('Self-maintenance start requires --repo-dir without product selections')

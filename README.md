@@ -45,13 +45,26 @@ Inspect identity during recovery, planning or an explicitly read-only task with
 the query commands below. Report pending synchronization when task limits prevent it.
 
 ```bash
+python3 scripts/harness.py status [--json] [--no-size]           # read-only global health cockpit
+python3 scripts/harness.py adapter status [--json]               # private .harness-adapter/ health & Git sync
 python3 scripts/harness.py workspace list
+python3 scripts/harness.py workspace default [ws | --clear]      # query, set, or clear default_workspace
+python3 scripts/harness.py workspace add <ws> --repo <path|url>  # scaffold adapter, bind, sync Claude & doctor
+python3 scripts/harness.py workspace bootstrap [--apply]         # restore repos, targets.toml & clients on a machine
 python3 scripts/harness.py workspace doctor <workspace>
 python3 scripts/harness.py workspace context <workspace> --member <member>
 python3 scripts/harness.py workspace remove <workspace>          # dry-run preview
 python3 scripts/harness.py workspace remove <workspace> --apply  # unbind + clean harness refs
 python3 scripts/harness.py workspace remove <workspace> --all --apply  # full local removal
 ```
+
+`workspace add` inspects local checkouts (or clones remote URLs) read-only to detect origin remotes,
+hosting providers, default base branches, and common public entrypoints (`Justfile`, `package.json`,
+`pyproject.toml`, `Makefile`, `Cargo.toml`, `go.mod`, `composer.json`), scaffolds
+`.harness-adapter/<workspace>/`, binds `.local/targets.toml`, updates `.claude/settings.local.json`,
+and runs `workspace doctor` (supports `--dry-run` and multi-repo `--repo member=path`).
+`workspace bootstrap` defaults to dry-run (pass `--apply` to clone missing repos, write bindings,
+and configure clients; pass `--interactive` for guided selection).
 
 `workspace remove` defaults to dry-run and unbinds only unless explicit flags
 are passed: `--delete-checkouts` destroys declared runtimes and removes local
@@ -164,7 +177,10 @@ are ignored. No user-level skill installation is required. Task files in
 `.local/` follow the [local task space](docs/task-lifecycle.md#local-task-space)
 layout: release removes a task's scratch, and `harness.py local reset` previews
 (and with `--apply` performs) a full cleanup that keeps configuration and work in
-progress.
+progress. `session start` and `workspace doctor` emit a non-blocking soft notice
+when reclaimable `.local/` space exceeds `GEWUYOU_LOCAL_WARN_BYTES` (default 2 GiB).
+Manager boards can be closed or archived cleanly with `python3 scripts/board.py close <board>`
+and `python3 scripts/board.py archive <board>` (`--force` cancels open items).
 
 ### Workflow acceptance and measurement
 

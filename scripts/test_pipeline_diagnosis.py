@@ -62,21 +62,23 @@ if a[0] == 'logins': print(json.dumps([{'name':'fixture','url':'https://git.exam
 if a[0] != 'api': raise SystemExit('unexpected non-API call')
 if a[a.index('-X')+1] != 'GET': raise SystemExit('unexpected remote write')
 p=a[-1]
-if 'page=2' in p: value=[]
+if '/pipelines/4/jobs' in p: value=[] if 'page=2' in p else [{'id':9,'name':'test','status':'failed'}]
+elif '/pipelines/4' in p: value={'id':4,'sha':os.environ['FAKE_SHA'],'ref':'main','source':'push','status':'failed','web_url':'https://gitlab.example/team/app/-/pipelines/4'}
+elif '/pipelines' in p: value=[] if 'page=2' in p else [{'id':4,'sha':os.environ['FAKE_SHA'],'ref':'main','source':'push','status':'failed'}]
+elif 'page=2' in p: value={'jobs':[]} if '/jobs' in p else {'workflow_runs':[]}
 elif '/actions/runs/4/jobs' in p: value={'jobs':[{'id':9,'name':'test','conclusion':'failure','steps':[{'name':'test fixture','conclusion':'failure'}]}]}
 elif '/actions/runs/4' in p: value={'id':4,'head_sha':os.environ['FAKE_SHA'],'conclusion':'failure','status':'completed'}
 elif '/actions/runs' in p: value={'workflow_runs':[{'id':4,'head_sha':os.environ['FAKE_SHA']}]}
-else: raise SystemExit('unexpected endpoint')
-if 'page=2' in p: value={'jobs':[]} if '/jobs' in p else {'workflow_runs':[]}
+else: raise SystemExit('unexpected endpoint: ' + p)
 print(json.dumps(value))
 '''.replace('PYTHON', sys.executable)
-        for name in ('gh', 'tea'):
+        for name in ('gh', 'tea', 'glab'):
             path = self.bin / name
             path.write_text(transport)
             path.chmod(0o755)
 
     def invoke(self, provider, extra=()):
-        host = 'github.com' if provider == 'github' else 'git.example'
+        host = 'github.com' if provider == 'github' else ('gitlab.com' if provider == 'gitlab' else 'git.example')
         if self.git('remote'):
             self.git('remote', 'remove', 'origin')
         self.git('remote', 'add', 'origin', f'https://{host}/team/app.git')
@@ -91,14 +93,18 @@ print(json.dumps(value))
 
 class DiagnosisTests(DiagnosisFixture):
     @unittest.skipIf(os.name == 'nt', 'fake CLI fixture needs POSIX shebang execution')
-    def test_missing_ci_policy_does_not_prevent_remote_diagnosis_on_either_platform(self):
-        for provider in ('gitea', 'github'):
+    def test_missing_ci_policy_does_not_prevent_remote_diagnosis_on_all_platforms(self):
+        for provider in ('gitea', 'github', 'gitlab'):
             with self.subTest(provider=provider):
                 report = self.invoke(provider)
                 self.assertEqual(report['local']['status'], 'unavailable')
                 self.assertEqual(report['remote']['status'], 'ok')
                 failure = report['remote']['matching_runs'][0]['failed_jobs'][0]
-                self.assertEqual(failure['failed_steps'][0]['name'], 'test fixture')
+                if provider == 'gitlab':
+                    self.assertEqual(failure['name'], 'test')
+                    self.assertEqual(failure['conclusion'], 'failure')
+                else:
+                    self.assertEqual(failure['failed_steps'][0]['name'], 'test fixture')
                 self.assertEqual(self.git('status', '--porcelain'), '')
 
     def test_no_remote_mode_never_invokes_a_platform_tool(self):

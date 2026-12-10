@@ -20,7 +20,7 @@
   failures, and retire rules that newer models or deterministic tooling make
   unnecessary.
 
-## Stage 1: Complete workspace lifecycle control plane (near-term)
+## Stage 1: Complete workspace lifecycle control plane (implemented)
 
 Close every remaining manual gap in local multi-repository operations so
 onboarding, daily work, triage, and offboarding are symmetric and scriptable:
@@ -34,20 +34,21 @@ onboarding, daily work, triage, and offboarding are symmetric and scriptable:
   hosting provider, default branch, public entrypoints), bind `.local/targets.toml`,
   sync client directory permissions, and run `workspace doctor`.
 - **Global health cockpit (`harness status`)**: One read-only command (with
-  `--json`) summarizing all configured workspaces (valid / missing / dirty /
-  active leases), open manager boards and pending human decisions, open
-  delivery queues, `.harness-adapter/` Git sync status, `.local/` disk usage,
-  and client setup drift.
+  `--json` and `--no-size`) summarizing all configured workspaces (ok / dirty /
+  missing / invalid / active leases), open manager boards and pending human
+  decisions, open delivery queues, `.harness-adapter/` Git sync status, `.local/`
+  disk usage, and client setup drift.
 - **Lifecycle closure & hygiene**:
-  - Add explicit board closure/archival (`board.py close` / `archive`) so
+  - Explicit board closure/archival (`board.py close` / `archive`) so
     empty or abandoned boards do not remain permanently open in `local reset`.
-  - Add a soft disk-usage reminder when reclaimable `.local/` scratch/unowned
-    files cross a configurable threshold.
-  - Provide adapter-collection status and machine bootstrap helpers so a new
-    machine restores repository bindings and client setup cleanly.
-- **Hosting provider parity**: Extend [hosting](hosting.md) with a GitLab
-  provider alongside Gitea and GitHub so merge preflight, PR/MR binding, and CI
-  diagnosis share one boundary.
+  - Soft disk-usage reminder (`GEWUYOU_LOCAL_WARN_BYTES`, default 2 GiB) when
+    reclaimable `.local/` scratch/unowned files cross the threshold.
+  - Adapter-collection status (`adapter status`) and machine bootstrap
+    (`workspace bootstrap`) helpers so a new machine restores repository bindings
+    and client setup cleanly.
+- **Hosting provider parity**: Extended [hosting](hosting.md) with a GitLab
+  provider (`glab`) alongside Gitea and GitHub so merge preflight, PR/MR binding,
+  and CI diagnosis share one boundary.
 
 ## Stage 2: Cross-client shared-state local cockpit (mid-term)
 

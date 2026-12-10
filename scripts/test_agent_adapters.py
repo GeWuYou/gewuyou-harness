@@ -422,6 +422,29 @@ class HookTests(unittest.TestCase):
                 findings = agent_adapters.local_drift(root)
             self.assertTrue(any('missing workspace directories' in item for item in findings), findings)
 
+    def test_rebind_hint_skips_closed_boards_and_session_context_surfaces_space_warning(self):
+        import board
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            boards_dir = root / 'boards'
+            with patch.dict(os.environ, {'GEWUYOU_BOARDS_DIR': str(boards_dir)}):
+                closed = board.Board('done-board')
+                board.init(closed, '已完成')
+                board.bind(closed, 'claude', 's-old')
+                board.close(closed, reason='finished')
+                self.assertIsNone(agent_adapters.rebind_hint({'session_id': 's-new', 'source': 'clear'}, None))
+
+            junk = root / '.local/junk.bin'
+            junk.parent.mkdir(parents=True)
+            junk.write_bytes(b'x' * 4096)
+            completed = subprocess.CompletedProcess([], 0, '{}', '')
+            with patch.dict(os.environ, {'GEWUYOU_LOCAL_WARN_BYTES': '1024'}), \
+                    patch('session_start.start', return_value={'status': 'synchronized', 'updated': False, 'reused': True}), \
+                    patch('board.bound', return_value=None), \
+                    patch.object(agent_adapters.subprocess, 'run', return_value=completed):
+                ctx = agent_adapters.session_context({'session_id': 's-space', 'source': 'startup'}, root)
+            self.assertIn('local space notice:', ctx)
+
 
 if __name__ == '__main__':
     unittest.main()

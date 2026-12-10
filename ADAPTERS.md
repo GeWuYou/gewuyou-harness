@@ -20,7 +20,7 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
   stable operational `marker_prefix` and publication `default_base_branch`.
 - `members.<id>`: one distinct Git checkout per member, with `role`, optional
   `required_files` relative to its root, optional `repository` remote identity and `hosting` table. Hosting declares
-  `provider` (`gitea` or `github`), optional credential-free `api_url` and
+  `provider` (`gitea`, `github` or `gitlab`), optional credential-free `api_url` and
   `merge_method` (`merge`, `squash` or `rebase`). See [hosting](docs/hosting.md).
   Remote identities normalize HTTPS/SSH transport, without contacting the remote.
 - `capabilities.<id>`: required `member`, nonempty string-array `argv`,
@@ -126,6 +126,13 @@ Bind each workspace explicitly in the ignored primary `.local/targets.toml`.
 [workspaces.example]
 adapter = "../.harness-adapter/example"
 ```
+
+To scaffold and bind a new workspace adapter automatically, run
+`python3 scripts/harness.py workspace add <workspace> --repo <path-or-url>`
+(use `--dry-run` to preview). On a fresh machine with `.harness-adapter/` already
+cloned, inspect adapter health with `python3 scripts/harness.py adapter status`
+and restore bindings/checkouts with `python3 scripts/harness.py workspace bootstrap`
+(dry-run by default; pass `--apply` and optionally `--interactive`).
 
 To retire a managed workspace, run `python3 scripts/harness.py workspace remove <workspace>`
 (dry-run by default). Unbinding keeps adapter directories intact unless

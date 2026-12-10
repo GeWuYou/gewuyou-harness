@@ -32,10 +32,12 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG_FILES = {'targets.toml', 'skill-source-bindings.json'}
 CONFIG_SUFFIXES = ('.code-workspace',)
 KEEP_IN_TASK = {'evidence', 'owner.json'}
-KEEP_IN_BOARD = {'board.json', 'board.lock', 'checkpoints', 'evidence'}
+KEEP_IN_BOARD = {'board.json', 'board.lock', 'checkpoints', 'evidence', 'reports'}
 BOARD_DONE = {'reported', 'cancelled'}
 BOARD_TASK_DONE = {'done', 'cancelled'}
+BOARD_CLOSED_STATES = {'closed', 'archived'}
 QUEUE_TERMINAL = {'done', 'removed'}
+DEFAULT_WARN_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB soft warning threshold
 LEASE_ID = re.compile(r'[0-9a-f]{32}')
 SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 DAY = 86400
@@ -125,6 +127,8 @@ def board_closed(directory: Path) -> bool | None:
     data = _read_json(directory / 'board.json')
     if not isinstance(data, dict) or not isinstance(data.get('requirements'), list):
         return None
+    if data.get('status') in BOARD_CLOSED_STATES:
+        return True
     requirements = data['requirements']
     return bool(requirements) and all(r.get('status') in BOARD_DONE for r in requirements) and all(
         t.get('status') in BOARD_TASK_DONE for t in data.get('tasks', []))
@@ -181,6 +185,12 @@ def plan_clean(base: Path, lease_id: str | None = None, session_days: float = 7)
                 items += [{'path': p, 'category': f'{group[:-1]}-scratch', 'owner': directory.name}
                           for p in _children(directory, KEEP_IN_TASK)]
     for directory in _children(base / 'boards', set()):
+        if directory.name == '_archived' and directory.is_dir():
+            for archived in _children(directory, set()):
+                if archived.is_dir() and board_closed(archived):
+                    items += [{'path': p, 'category': 'board-scratch', 'owner': archived.name}
+                              for p in _children(archived, KEEP_IN_BOARD)]
+            continue
         if directory.is_dir() and board_closed(directory):
             items += [{'path': p, 'category': 'board-scratch', 'owner': directory.name}
                       for p in _children(directory, KEEP_IN_BOARD)]
@@ -204,6 +214,14 @@ def plan_reset(base: Path, session_days: float = 7, receipt_days: float = 7) -> 
                 decide(directory, name[:-1], state in ('active', 'unknown'), state)
         elif name == 'boards' and entry.is_dir():
             for directory in _children(entry, set()):
+                if directory.name == '_archived' and directory.is_dir():
+                    archived_children = _children(directory, set())
+                    if not archived_children:
+                        decide(directory, 'board', False, 'archived')
+                    else:
+                        for sub in archived_children:
+                            decide(sub, 'board', False, 'archived')
+                    continue
                 closed = board_closed(directory) if directory.is_dir() else None
                 decide(directory, 'board', closed is False, 'open' if closed is False else
                        'closed' if closed else 'not a board')
@@ -230,20 +248,25 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or (hasattr(os.path, 'isjunction') and os.path.isjunction(path))
 
 
-def size_of(path: Path) -> int:
-    """Bytes of regular files, never following links or junctions."""
+def size_of_bounded(path: Path, deadline: float | None = None) -> tuple[int, bool]:
+    """Bytes of regular files without following links; stops cleanly if monotonic deadline expires."""
     if _is_link(path):
-        return 0
+        return 0, False
     try:
         if path.is_file():
-            return path.stat().st_size
+            return path.stat().st_size, False
     except OSError:
-        return 0
-    total, stack = 0, [str(path)]
+        return 0, False
+    total, stack, seen = 0, [str(path)], 0
     while stack:
+        if deadline is not None and time.monotonic() >= deadline:
+            return total, True
         try:
             with os.scandir(stack.pop()) as entries:
                 for entry in entries:
+                    seen += 1
+                    if deadline is not None and (seen & 127) == 0 and time.monotonic() >= deadline:
+                        return total, True
                     try:
                         if entry.is_symlink() or (hasattr(os.path, 'isjunction') and os.path.isjunction(entry.path)):
                             continue
@@ -255,7 +278,66 @@ def size_of(path: Path) -> int:
                         continue
         except OSError:
             continue
-    return total
+    return total, False
+
+
+def size_of(path: Path) -> int:
+    """Bytes of regular files, never following links or junctions."""
+    return size_of_bounded(path, deadline=None)[0]
+
+
+def warn_threshold_bytes() -> int:
+    raw = os.environ.get('GEWUYOU_LOCAL_WARN_BYTES')
+    if raw is None or not raw.strip():
+        return DEFAULT_WARN_BYTES
+    try:
+        value = int(raw.strip())
+    except ValueError:
+        return DEFAULT_WARN_BYTES
+    return max(0, value)
+
+
+def space_warning(
+    base: Path | None = None,
+    *,
+    threshold_bytes: int | None = None,
+    budget_seconds: float = 1.5,
+) -> dict | None:
+    """Return a non-blocking warning payload when reclaimable `.local/` exceeds threshold."""
+    threshold = warn_threshold_bytes() if threshold_bytes is None else threshold_bytes
+    if threshold <= 0:
+        return None
+    target = Path(base) if base is not None else local_root()
+    if not target.is_dir():
+        return None
+    remove_items, _ = plan_reset(target)
+    if not remove_items:
+        return None
+    deadline = time.monotonic() + budget_seconds if budget_seconds and budget_seconds > 0 else None
+    total = 0
+    partial = False
+    for item in remove_items:
+        size, cut = size_of_bounded(Path(item['path']), deadline=deadline)
+        total += size
+        if cut:
+            partial = True
+            break
+    if total < threshold:
+        return None
+    prefix = 'at least ' if partial else ''
+    return {
+        'reclaimable_bytes': total,
+        'reclaimable_human': human(total),
+        'threshold_bytes': threshold,
+        'threshold_human': human(threshold),
+        'entries': len(remove_items),
+        'partial': partial,
+        'message': (
+            f'.local/ has {prefix}{human(total)} reclaimable ({len(remove_items)} entries, '
+            f'threshold {human(threshold)}). Run `python3 scripts/harness.py local reset` to inspect.'
+        ),
+        'recovery': 'Run `python3 scripts/harness.py local reset` to preview and `--apply` when ready.',
+    }
 
 
 def _long(path: Path) -> str:

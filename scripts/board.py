@@ -11,9 +11,11 @@ worktree, queue or remote state. State lives in the shared harness `.local/board
     board.py update <board> <id> --json OBJECT
     board.py move <board> <id> <status> [--note TEXT]
     board.py decide <board> <decision-id> --answer TEXT
+    board.py close <board> [--reason TEXT] [--force]
+    board.py archive <board> [--reason TEXT] [--force]
     board.py show <board> [--json]      progress summary, decisions first
     board.py report <board> <requirement-id>
-    board.py list | statusline (stdin: client status JSON) | brief --session ID
+    board.py list [--all | --archived | --open-only] | statusline | brief --session ID
 """
 import argparse
 from contextlib import contextmanager
@@ -22,6 +24,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 
 from platform_support import file_lock
@@ -31,6 +34,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 1
 # Board workspace value for harness self-maintenance, matching the `--harness` target kind.
 HARNESS_TARGET = 'harness'
+BOARD_CLOSED_STATES = {'closed', 'archived'}
+REQUIREMENT_TERMINAL = {'reported', 'cancelled'}
+TASK_TERMINAL = {'done', 'cancelled'}
 KINDS = ('bug', 'optimize', 'refactor', 'feature', 'other')
 REQUIREMENT_FLOW = {
     'intake': {'planned', 'blocked', 'cancelled'},
@@ -107,23 +113,42 @@ def identity(value):
     return value
 
 
+def is_closed(data):
+    """True when a board has been explicitly closed or archived (schema 1 absent status means open)."""
+    return (data or {}).get('status') in BOARD_CLOSED_STATES
+
+
 class Board:
     def __init__(self, board_id, directory=None):
         self.id = identity(board_id)
         self.directory = Path(directory or boards_dir()) / self.id
         self.path = self.directory / 'board.json'
+        self.archived_directory = self.directory.parent / '_archived' / self.id
+        self.archived_path = self.archived_directory / 'board.json'
 
-    def read(self):
-        require(self.path.is_file(), f'board {self.id} does not exist; run init first')
-        data = json.loads(self.path.read_text(encoding='utf-8'))
+    def _load(self, path):
+        data = json.loads(path.read_text(encoding='utf-8'))
         require(data.get('schema') == SCHEMA and data.get('id') == self.id, 'unsupported or mismatched board file')
         return data
 
+    def read(self):
+        require(self.path.is_file(), f'board {self.id} does not exist; run init first')
+        return self._load(self.path)
+
+    def read_any(self):
+        if self.path.is_file():
+            return self._load(self.path)
+        if self.archived_path.is_file():
+            return self._load(self.archived_path)
+        raise BoardError(f'board {self.id} does not exist; run init first')
+
     @contextmanager
-    def change(self, action, ref=None, note=None):
+    def change(self, action, ref=None, note=None, *, allow_closed=False):
         self.directory.mkdir(parents=True, exist_ok=True)
         with file_lock(self.directory / 'board.lock'):
             data = self.read()
+            if not allow_closed:
+                require(not is_closed(data), f"board {self.id} is {data.get('status')}; mutations are disallowed")
             yield data
             data['revision'] += 1
             data['updated_at'] = now()
@@ -139,7 +164,7 @@ def init(board, charter, workspace=None, members=(), max_parallel=3):
     with file_lock(board.directory / 'board.lock'):
         require(not board.path.exists(), f'board {board.id} already exists')
         stamp = now()
-        data = {'schema': SCHEMA, 'id': board.id, 'charter': charter.strip(), 'workspace': workspace,
+        data = {'schema': SCHEMA, 'id': board.id, 'status': 'open', 'charter': charter.strip(), 'workspace': workspace,
                 'members': list(members), 'lead': None, 'revision': 0, 'created_at': stamp, 'updated_at': stamp,
                 'policy': {'max_parallel': max_parallel, 'correction_budget': 2},
                 'requirements': [], 'tasks': [], 'decisions': [],
@@ -205,6 +230,8 @@ def scope_conflicts(task, data, directory):
     this_workspace = data.get('workspace')
     for path in sorted(Path(directory).glob('*/board.json')):
         other = json.loads(path.read_text(encoding='utf-8'))
+        if is_closed(other):
+            continue
         other_workspace = other.get('workspace')
         if this_workspace and other_workspace and this_workspace != other_workspace:
             continue
@@ -304,6 +331,91 @@ def decide(board, decision_id, answer):
     return item
 
 
+def _close_data(data, *, reason=None, force=False, allow_already_closed=False):
+    if not allow_already_closed:
+        require(not is_closed(data), f"board {data['id']} is already {data.get('status')}")
+    open_reqs = [r for r in data.get('requirements', []) if r.get('status') not in REQUIREMENT_TERMINAL]
+    open_tasks = [t for t in data.get('tasks', []) if t.get('status') not in TASK_TERMINAL]
+    open_decisions = [d for d in data.get('decisions', []) if d.get('status') == 'open']
+    if (open_reqs or open_tasks or open_decisions) and not force:
+        parts = []
+        if open_reqs:
+            parts.append(f"requirements {[r['id'] for r in open_reqs]}")
+        if open_tasks:
+            parts.append(f"tasks {[t['id'] for t in open_tasks]}")
+        if open_decisions:
+            parts.append(f"decisions {[d['id'] for d in open_decisions]}")
+        raise BoardError(
+            f"board {data['id']} still has open {', '.join(parts)}; finish/cancel them first or pass --force"
+        )
+    stamp = now()
+    cancelled = {'requirements': [], 'tasks': [], 'decisions': []}
+    if force:
+        note_text = f"board closed: {reason.strip()}" if reason and reason.strip() else 'board closed with --force'
+        for r in open_reqs:
+            r['status'] = 'cancelled'
+            cancelled['requirements'].append(r['id'])
+        for t in open_tasks:
+            t['status'] = 'cancelled'
+            cancelled['tasks'].append(t['id'])
+        for d in open_decisions:
+            d.update(status='cancelled', resolved_at=stamp, answer=note_text)
+            cancelled['decisions'].append(d['id'])
+    data['status'] = 'closed'
+    data.setdefault('closed_at', stamp)
+    if reason and reason.strip():
+        data['close_reason'] = reason.strip()
+    return cancelled
+
+
+def close(board, reason=None, force=False):
+    """Mark a board explicitly closed so abandoned or completed boards do not stay open."""
+    with board.change('close', note=reason.strip() if reason and reason.strip() else None, allow_closed=True) as data:
+        cancelled = _close_data(data, reason=reason, force=force, allow_already_closed=False)
+    return {
+        'id': board.id,
+        'status': 'closed',
+        'closed_at': data['closed_at'],
+        **({'close_reason': data['close_reason']} if data.get('close_reason') else {}),
+        'cancelled': cancelled,
+    }
+
+
+def archive(board, reason=None, force=False):
+    """Close (if needed), strip non-kept scratch, and move the board into `_archived/<id>`."""
+    import local_space
+
+    require(board.path.is_file(), f'board {board.id} does not exist in active boards')
+    require(not board.archived_directory.exists(), f'archived board {board.id} already exists at {board.archived_directory}')
+    clean_reason = reason.strip() if reason and reason.strip() else None
+    with board.change('archive', note=clean_reason, allow_closed=True) as data:
+        require(data.get('status') != 'archived', f'board {board.id} is already archived')
+        cancelled = _close_data(data, reason=clean_reason, force=force, allow_already_closed=True)
+        stamp = now()
+        data['status'] = 'archived'
+        data['archived_at'] = stamp
+        if clean_reason:
+            data['archive_reason'] = clean_reason
+
+    removed_scratch = []
+    for child in sorted(board.directory.iterdir()):
+        if child.name not in local_space.KEEP_IN_BOARD:
+            local_space.remove(child)
+            removed_scratch.append(child.name)
+
+    board.archived_directory.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(board.directory), str(board.archived_directory))
+    return {
+        'id': board.id,
+        'status': 'archived',
+        'archived_at': data['archived_at'],
+        'archived_path': str(board.archived_directory),
+        **({'archive_reason': data['archive_reason']} if data.get('archive_reason') else {}),
+        'cancelled': cancelled,
+        'removed_scratch': removed_scratch,
+    }
+
+
 def counts(data):
     tasks = [t['status'] for t in data['tasks']]
     return {'running': sum(s in ('running', 'correcting') for s in tasks), 'review': tasks.count('review'),
@@ -313,7 +425,8 @@ def counts(data):
 
 def show(data):
     c = counts(data)
-    lines = [f"主管台账 {data['id']} · {data['charter']}" + (f" · 产品 {data['workspace']}" if data.get('workspace') else ''),
+    status_tag = f" [{data['status']}]" if is_closed(data) else ''
+    lines = [f"主管台账 {data['id']}{status_tag} · {data['charter']}" + (f" · 产品 {data['workspace']}" if data.get('workspace') else ''),
              f"任务 {c['tasks']}：进行中 {c['running']} · 待审 {c['review']} · 阻塞 {c['blocked']} · 完成 {c['done']}"
              f" · 需要你决定 {c['decisions']}（rev {data['revision']}，{data['updated_at']}）"]
     open_decisions = [d for d in data['decisions'] if d['status'] == 'open']
@@ -434,13 +547,16 @@ def report(board, requirement_id):
     return text
 
 
-def all_boards(directory=None):
+def all_boards(directory=None, *, include_archived=False):
     directory = Path(directory or boards_dir())
-    return [json.loads(p.read_text(encoding='utf-8')) for p in sorted(directory.glob('*/board.json'))]
+    items = [json.loads(p.read_text(encoding='utf-8')) for p in sorted(directory.glob('*/board.json'))]
+    if include_archived and (directory / '_archived').is_dir():
+        items += [json.loads(p.read_text(encoding='utf-8')) for p in sorted((directory / '_archived').glob('*/board.json'))]
+    return items
 
 
 def bound(session, directory=None):
-    matches = [b for b in all_boards(directory) if (b.get('lead') or {}).get('session_id') == session]
+    matches = [b for b in all_boards(directory) if not is_closed(b) and (b.get('lead') or {}).get('session_id') == session]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -499,9 +615,15 @@ def main(argv=None):
     p = sub.add_parser('move'); p.add_argument('board'); p.add_argument('id'); p.add_argument('status')
     p.add_argument('--note')
     p = sub.add_parser('decide'); p.add_argument('board'); p.add_argument('id'); p.add_argument('--answer', required=True)
+    p = sub.add_parser('close'); p.add_argument('board'); p.add_argument('--reason'); p.add_argument('--force', action='store_true')
+    p = sub.add_parser('archive'); p.add_argument('board'); p.add_argument('--reason'); p.add_argument('--force', action='store_true')
     p = sub.add_parser('show'); p.add_argument('board'); p.add_argument('--json', action='store_true')
     p = sub.add_parser('report'); p.add_argument('board'); p.add_argument('id')
-    sub.add_parser('list'); sub.add_parser('statusline')
+    p = sub.add_parser('list')
+    p.add_argument('--all', action='store_true', help='include archived boards')
+    p.add_argument('--archived', action='store_true', help='list archived boards only')
+    p.add_argument('--open-only', action='store_true', help='list open boards only')
+    sub.add_parser('statusline')
     p = sub.add_parser('brief'); p.add_argument('--session', required=True)
     args = parser.parse_args(argv)
     try:
@@ -517,10 +639,16 @@ def main(argv=None):
             print(brief(args.session) or '')
             return 0
         if args.action == 'list':
-            for data in all_boards():
+            items = all_boards(include_archived=args.all or args.archived)
+            if args.archived:
+                items = [b for b in items if b.get('status') == 'archived']
+            elif args.open_only:
+                items = [b for b in items if not is_closed(b)]
+            for data in items:
                 c = counts(data)
                 lead = data.get('lead') or {}
-                print(f"{data['id']}: {data['charter']} | lead {lead.get('vendor', '-')}:{lead.get('session_id', '-')} | "
+                tag = f" [{data['status']}]" if is_closed(data) else ''
+                print(f"{data['id']}{tag}: {data['charter']} | lead {lead.get('vendor', '-')}:{lead.get('session_id', '-')} | "
                       f"▶{c['running']} 审{c['review']} ⛔{c['blocked']} ⚠{c['decisions']} ✓{c['done']}/{c['tasks']}")
             return 0
         board = Board(args.board)
@@ -542,11 +670,15 @@ def main(argv=None):
             result = move(board, args.id, args.status, args.note)
         elif args.action == 'decide':
             result = decide(board, args.id, args.answer)
+        elif args.action == 'close':
+            result = close(board, args.reason, args.force)
+        elif args.action == 'archive':
+            result = archive(board, args.reason, args.force)
         elif args.action == 'report':
             print(report(board, args.id), end='')
             return 0
         else:
-            data = board.read()
+            data = board.read_any()
             print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else show(data))
             return 0
         print(json.dumps(result, indent=2, ensure_ascii=False))

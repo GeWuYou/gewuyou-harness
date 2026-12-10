@@ -94,3 +94,22 @@ class DiagnosticTests(fixtures.AdapterFixture):
         self.assertIn('dirty', compact['members'][0])
         self.assertEqual(len(original['members']), 2)
         self.assertNotIn('dirty', original['members'][0])
+
+    def test_doctor_emits_nonblocking_local_space_warning_when_over_threshold(self):
+        import os
+        from unittest.mock import patch
+        local_dir = self.root / 'local-space'
+        (local_dir / 'junk').mkdir(parents=True)
+        (local_dir / 'junk/blob.bin').write_bytes(b'x' * 4096)
+        with patch.dict(os.environ, {'GEWUYOU_LOCAL_DIR': str(local_dir), 'GEWUYOU_LOCAL_WARN_BYTES': '1024'}):
+            result = self.run_main('workspace', 'doctor')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data['status'], 'ready')
+        space = [f for f in data['findings'] if f['code'] == 'LOCAL_SPACE_HIGH']
+        self.assertEqual(len(space), 1)
+        self.assertEqual(space[0]['status'], 'warn')
+
+        with patch.dict(os.environ, {'GEWUYOU_LOCAL_DIR': str(local_dir), 'GEWUYOU_LOCAL_WARN_BYTES': '99999999'}):
+            clean = json.loads(self.run_main('workspace', 'doctor').stdout)
+        self.assertFalse(any(f['code'] == 'LOCAL_SPACE_HIGH' for f in clean['findings']))

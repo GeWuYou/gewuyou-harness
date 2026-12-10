@@ -328,5 +328,58 @@ class PreflightTests(unittest.TestCase):
         self.assertFalse(journal.exists())
         self.assertTrue(all(json.loads(line)[json.loads(line).index('-X') + 1] == 'GET'
                             for line in calls.read_text().splitlines() if json.loads(line)[0] == 'api'))
+
+    def test_gitlab_issue_templates_label_names_and_assignment_ids(self):
+        from hosting import GitLab
+        api = GitLab(self.root, dict(
+            provider='gitlab', host='gitlab.example', repository='org/app',
+            api_url='https://gitlab.example/api/v4', origin='https://gitlab.example/org/app.git',
+        ))
+        tmpl = self.root / '.gitlab/issue_templates/bug.md'
+        tmpl.parent.mkdir(parents=True, exist_ok=True)
+        tmpl.write_text('---\ntitle: "[Bug]"\nlabels: bug, triage\n---\nDetails\n', encoding='utf-8')
+        found = pub.templates(self.root, api)
+        self.assertIn('.gitlab/issue_templates/bug.md', found)
+
+        writes = []
+        created = []
+        def fake_request(endpoint, method='GET', payload=None):
+            if method == 'POST' and endpoint.endswith('/issues'):
+                writes.append((method, payload))
+                issue = {'iid': 12, 'title': payload['title'], 'description': payload['description'],
+                         'web_url': 'https://gitlab.example/org/app/-/issues/12', 'state': 'opened', 'assignees': []}
+                created.append(issue)
+                return issue
+            if method == 'PUT' and endpoint.endswith('/issues/12'):
+                writes.append((method, payload))
+                return {**created[0], 'assignees': [{'id': 77, 'username': 'alice'}]}
+            if endpoint.endswith('/issues/12'):
+                return created[0]
+            return []
+
+        def fake_pages(endpoint, key=None):
+            if '/labels' in endpoint:
+                return [{'id': 1, 'name': 'bug'}, {'id': 2, 'name': 'triage'}]
+            if '/members/all' in endpoint:
+                return [{'id': 77, 'username': 'alice', 'public_email': 'alice@example.invalid'}]
+            if '/issues' in endpoint:
+                return list(created)
+            return []
+
+        plan = {
+            'repository': 'org/app', 'head': 'abc', 'base_sha': 'def',
+            'issues': [{'key': 'fix-1', 'resolution': 'full', 'template': '.gitlab/issue_templates/bug.md',
+                        'title': '[Bug] Crash', 'body': 'Repro facts'}],
+        }
+        journal = Path(self.temp.name) / 'gl-journal.json'
+        with patch.object(pub, 'preflight', return_value={'repository': 'org/app', 'head': 'abc', 'base_sha': 'def'}), \
+                patch.object(pub, 'command', side_effect=['alice@example.invalid', 'Alice']), \
+                patch.object(api, 'request', side_effect=fake_request), \
+                patch.object(api, 'pages', side_effect=fake_pages):
+            result = pub.reconcile(self.root, api, plan, False, journal)
+        self.assertEqual(result['issues'][0]['action'], 'created')
+        self.assertEqual(result['issues'][0]['assignment'], 'assigned')
+        self.assertEqual(writes[0][1]['labels'], 'bug,triage')
+        self.assertEqual(writes[1][1]['assignee_ids'], [77])
 if __name__ == '__main__':
     unittest.main()
