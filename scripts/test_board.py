@@ -142,6 +142,24 @@ class OwnershipTests(BoardFixture):
                                                     'owned_scope': ['src/devices/']})
         self.assertEqual(separate, [])
 
+    def test_overlapping_scope_does_not_conflict_across_distinct_workspaces(self):
+        self.task(scope=('src/app.ts',))
+        other_ws = Board('other-product', self.directory)
+        boards.init(other_ws, '另一产品', workspace='other-lab')
+        boards.add_item(other_ws, 'requirement', {'title': '需求'})
+        _, cross_conflicts = boards.add_task(other_ws, 'R1', {
+            'objective': '改同名文件', 'member': 'web', 'owned_scope': ['src/app.ts'],
+        })
+        self.assertEqual(cross_conflicts, [])
+
+        same_ws = Board('same-product', self.directory)
+        boards.init(same_ws, '同产品另一方向', workspace='lab')
+        boards.add_item(same_ws, 'requirement', {'title': '需求'})
+        _, same_conflicts = boards.add_task(same_ws, 'R1', {
+            'objective': '改同产品文件', 'member': 'web', 'owned_scope': ['src/app.ts'],
+        })
+        self.assertEqual(same_conflicts, ['ui-quality:R1.T1'])
+
 
 class ViewTests(BoardFixture):
     def test_show_puts_open_decisions_first(self):

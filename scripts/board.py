@@ -200,10 +200,14 @@ def overlaps(left, right):
 
 
 def scope_conflicts(task, data, directory):
-    """Active tasks in any board that own an overlapping scope of the same member."""
+    """Active tasks in any board of the same workspace that own an overlapping scope of the same member."""
     conflicts = []
+    this_workspace = data.get('workspace')
     for path in sorted(Path(directory).glob('*/board.json')):
         other = json.loads(path.read_text(encoding='utf-8'))
+        other_workspace = other.get('workspace')
+        if this_workspace and other_workspace and this_workspace != other_workspace:
+            continue
         for item in other['tasks']:
             if item['id'] == task['id'] and other['id'] == data['id']:
                 continue

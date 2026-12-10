@@ -401,6 +401,27 @@ class HookTests(unittest.TestCase):
         self.assertIn('from local default selection', other)
         self.assertIn('"workspace": "alpha"', other)
 
+    def test_prune_claude_directories_and_missing_dir_drift(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(agent_adapters, 'local_directories', return_value=['/ws-a', '/ws-b']):
+                agent_adapters.setup(root, 'claude')
+            settings = root / '.claude/settings.local.json'
+            data = json.loads(settings.read_text(encoding='utf-8'))
+            data['permissions']['additionalDirectories'].append('/kept')
+            settings.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+
+            # Prune /ws-a while keeping /kept and shared /ws-b
+            removed = agent_adapters.prune_claude_directories(root, ['/ws-a', '/ws-b'], keep_paths=['/ws-b'])
+            self.assertEqual(removed, ['/ws-a'])
+            updated = json.loads(settings.read_text(encoding='utf-8'))['permissions']['additionalDirectories']
+            self.assertEqual(updated, ['/ws-b', '/kept'])
+
+            # local_drift flags newly added active workspace dirs not yet in settings.local.json
+            with patch.object(agent_adapters, 'local_directories', return_value=['/ws-b', '/ws-c']):
+                findings = agent_adapters.local_drift(root)
+            self.assertTrue(any('missing workspace directories' in item for item in findings), findings)
+
 
 if __name__ == '__main__':
     unittest.main()

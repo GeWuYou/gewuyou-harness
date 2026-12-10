@@ -142,7 +142,7 @@ def local_directories():
     """Existing adapter and member checkouts from the ignored local mapping."""
     from workspace import local_config
     try:
-        config, data = local_config()
+        config, data = local_config(allow_empty=True)
     except ValueError:
         return []
     paths = set()
@@ -210,12 +210,60 @@ def command_interpreter(command):
     return (match[1] or match[2]) if match else None
 
 
+def _norm_dir(value):
+    return Path(value).expanduser().resolve(strict=False).as_posix()
+
+
+def prune_claude_directories(root, remove_paths, keep_paths=()):
+    """Remove only explicitly retired workspace directories from `.claude/settings.local.json`."""
+    from platform_support import replace_file
+    import tempfile
+
+    path = Path(root) / '.claude/settings.local.json'
+    if not path.is_file():
+        return []
+    try:
+        existing = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(existing, dict):
+        return []
+    permissions = existing.get('permissions')
+    if not isinstance(permissions, dict) or not isinstance(permissions.get('additionalDirectories'), list):
+        return []
+    keep_norm = {_norm_dir(p) for p in keep_paths if p}
+    remove_norm = {_norm_dir(p) for p in remove_paths if p} - keep_norm
+    if not remove_norm:
+        return []
+    kept, removed = [], []
+    for entry in permissions['additionalDirectories']:
+        if isinstance(entry, str) and _norm_dir(entry) in remove_norm:
+            removed.append(entry)
+        else:
+            kept.append(entry)
+    if not removed:
+        return []
+    permissions['additionalDirectories'] = kept
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as stream:
+            json.dump(existing, stream, indent=2, ensure_ascii=False)
+            stream.write('\n')
+            stream.flush()
+            os.fsync(stream.fileno())
+        replace_file(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return removed
+
+
 def local_drift(root):
     """Ways the machine-local Claude settings differ from what setup writes now.
 
     The interpreter already chosen for the hook is kept, so checking with another
-    Python reports no drift; that interpreter must still exist. Additional
-    directories are additive and not compared.
+    Python reports no drift; that interpreter must still exist. Custom extra
+    directories are kept, while configured active workspace directories that are
+    missing from `permissions.additionalDirectories` are reported.
     """
     path = root / '.claude/settings.local.json'
     if not path.is_file():
@@ -235,6 +283,10 @@ def local_drift(root):
         findings.append('SessionStart hook differs from current setup (matcher, timeout or script path)')
     if existing.get('statusLine') != expected.get('statusLine'):
         findings.append('status line differs from current setup')
+    existing_dirs = set((existing.get('permissions') or {}).get('additionalDirectories') or [])
+    missing_dirs = sorted(set(local_directories()) - existing_dirs)
+    if missing_dirs:
+        findings.append(f'missing workspace directories in permissions.additionalDirectories ({len(missing_dirs)})')
     return findings
 
 
