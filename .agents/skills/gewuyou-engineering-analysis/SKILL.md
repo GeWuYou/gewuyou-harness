@@ -91,15 +91,3 @@ A plan-only request ends with a plan. An implementation request continues within
 the existing authorization without adding an approval checkpoint. Preserve explicit
 read-only, preparation and publication limits. Follow the repository's iteration
 and commit-preparation rules for test timing; this skill introduces no extra gate.
-
-## Design references
-
-These explain the skill's design; reading them is not a prerequisite for each task.
-
-Pinned external influences, adapted principles and retained licenses are recorded
-in [metadata](metadata.json) and the [source manifest](../../../skill-sources.json).
-Local task scope, specialist ownership and validation timing govern their use.
-
-- [Harness Engineering](https://openai.com/index/harness-engineering/): concise entrypoints, inspectable knowledge and feedback around invariants.
-- [Build skills](https://learn.chatgpt.com/docs/build-skills): reusable workflows loaded on demand.
-- [Evaluate skills](https://developers.openai.com/blog/eval-skills): judge captured behavior and outcomes, including efficiency, rather than preferred wording.

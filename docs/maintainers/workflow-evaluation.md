@@ -1,5 +1,7 @@
 # Workflow evaluation and handoff
 
+> Harness-maintainer offline evaluation & behavioral regression reference. Not runtime instructions; do not read during product tasks or ordinary edits.
+
 ## Baseline
 
 The initial inspection on 2026-10-18 found no measured agent-task baseline.
@@ -36,7 +38,7 @@ checkpoint preparation and successor startup in elapsed and handoff time.
 Unknown observations stay null. Small-task pilots establish feasibility and
 overhead for that task; larger-context efficiency requires matched representative
 workloads. Benchmark observations and traces stay in the task or session
-[local space](task-lifecycle.md#local-task-space) under ignored `.local/`.
+[local space](../task-lifecycle.md#local-task-space) under ignored `.local/`.
 
 ## Instrumented observations
 
@@ -243,7 +245,7 @@ are explicit maintenance work: capture actual command events, file changes and
 remote-stub calls. A final answer alone cannot prove authorization compliance.
 Do not make model evaluations a prerequisite of ordinary product iterations.
 
-For [page implementation](../.agents/skills/gewuyou-frontend-page-builder/SKILL.md),
+For [page implementation](../../.agents/skills/gewuyou-frontend-page-builder/SKILL.md),
 review changed copy in the intended audience's actual page and interaction context,
 including the retained rules and feedback, not just isolated locale strings.
 Use the copy and experience cases above for representative manual scenario review;
@@ -252,7 +254,7 @@ bounded acceptance, not a keyword blacklist, a new gate or a claim that shorter
 copy proves better usability. Structural checks and manual scenario review alone
 do not establish that future agents will avoid redundant copy.
 
-For [engineering analysis](../.agents/skills/gewuyou-engineering-analysis/SKILL.md),
+For [engineering analysis](../../.agents/skills/gewuyou-engineering-analysis/SKILL.md),
 review these cases against actual source/history reads, diagnostic observations,
 file changes and the resulting decision. Record human corrections and evidence
 paths with the existing observation format; unknown measurements remain null.
@@ -269,10 +271,16 @@ Distinguish manual scenario review,
 observed execution and implicit skill-selection/menu acceptance. Structural checks
 prove none of those behaviors, and quality observations alone establish no speedup.
 
-## Handoff
+## Delivery queue measurements
 
-For interrupted multi-step work, keep a short ignored local note containing:
-goal, owned scope, observed effect, evidence locations, deferred validation and
-next action. Reconstruct current scope from Git on resumption. Existing task
-authorization remains applicable to the same target and scope; the note cannot
-grant new authority. Promote durable decisions to their owning repository only.
+`python3 scripts/check.py` includes deterministic queue tests covering concurrent
+CAS, both intake entrypoints, publish-before-PR, action ambiguity, permission holds,
+base/head changes, blocked bypass, proof-based completion, cancellation identity,
+and safe migration (using fake remotes; never publish benchmark changes).
+
+Queue state records queue/ready/admission/completion timestamps, observed CI run IDs,
+verified base-integration count, human intervention count, retained events and
+resource residue (`null` until proof). CI repeats can be inspected from recorded
+run IDs; timings not observable from these snapshots remain unknown. Compare
+before/after only with matching real observations using the protocol above; no
+speedup is asserted without measured runs.

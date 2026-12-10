@@ -5,7 +5,7 @@ import re
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-AUTHORING = 'docs/skill-authoring.md'
+AUTHORING = 'docs/maintainers/skill-authoring.md'
 INVOCATION = re.compile(r'\$(gewuyou-[a-z0-9-]+)')
 
 

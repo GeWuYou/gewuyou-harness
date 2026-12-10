@@ -1,5 +1,7 @@
 # Repository hosting
 
+> Runtime hosting reference — load on demand for provider config, merge style and CI evidence boundaries.
+
 The harness owns a common hosting interface with built-in Gitea, GitHub and GitLab
 implementations. Workspace adapters select a provider; they do not implement API
 clients. Member repositories still own branch naming, required checks, merge
@@ -119,8 +121,3 @@ evidence and remote diagnosis can still proceed.
 job while retaining run and failure evidence. Diagnosis never implicitly reruns,
 dispatches or deploys workflows. Repository-owned source fixes and validation
 remain with the member.
-
-To add a provider, implement and register its adapter, declare the workflow
-location and any supported repair strategy, and exercise the shared contract
-tests. Add a repair strategy only when the new platform needs distinct local
-transformations. Update the supported-provider documentation with the adapter.

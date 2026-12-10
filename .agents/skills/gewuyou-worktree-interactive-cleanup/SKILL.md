@@ -5,7 +5,7 @@ description: Classify and safely clean selected numbered selected workspace work
 
 # Worktree Interactive Cleanup
 
-Use the `gewuyou-worktree-manager` skill as lifecycle authority; this skill adds evidence gathering and confirmation for cleanup of user-named `.worktrees/XX` slots. It is based on source revision `66164821c454c37e31626967c0bfb680c8d10777`.
+Use the `gewuyou-worktree-manager` skill as lifecycle authority; this skill adds evidence gathering and confirmation for cleanup of user-named `.worktrees/XX` slots.
 
 
 ## Inspect And Classify

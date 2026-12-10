@@ -1,5 +1,7 @@
 # Agent client adapters
 
+> Runtime client mapping — load on demand for client tool names, wake-up transports and worker usage reporting.
+
 The harness keeps one vendor-neutral source of rules and skills. Each agent client
 gets a thin adapter that makes those sources discoverable and maps abstract actions
 to the client's own tools. Adapters never copy rules or skill bodies, and they do
@@ -263,36 +265,9 @@ this receipt; each new product task retains its separate `workspace start`
 requirement. Plan-only/read-only agent actions query context and report pending
 refresh. Workers inherit their owning chat's receipt.
 
-## Adding a client
+## Harness Python on Windows
 
-1. Map each row of the action table to the client's mechanism, or state that the
-   client has none and which documented fallback applies.
-2. If the client cannot read `.agents/skills`, add a renderer to `RENDERERS` in
-   `scripts/agent_adapters.py` that writes discovery metadata and a pointer to the
-   canonical body. Do not change canonical skills for one client.
-3. Add machine-local setup only for paths and hooks that cannot be tracked.
-4. Add a column above and tests in `scripts/test_agent_adapters.py`.
-
-## Platform conventions
-
-`scripts/platform_support.py` hides operating-system differences for Linux, WSL,
-macOS and native Windows:
-
-- Locks: `file_lock(path, shared=False, blocking=True)`; contention without
-  blocking raises `BlockingIOError`.
-- Atomic writes: `replace_file` retries while a Windows reader holds the target.
-- Text: entry scripts call `utf8_entry()`, which re-runs once with `-X utf8` when
-  the locale is not UTF-8. Member command environments are not changed.
-  Harness-owned Python children use `PYTHON` (`sys.executable -X utf8`).
-- Files written into a repository use UTF-8 and LF line endings.
-- `python3` means the harness Python. When `python3_usable()` is false (for example
-  the Windows Store placeholder), `workspace doctor` reports `HARNESS_PYTHON` with
-  the working interpreter.
-
-## References
-
-- [Agent Skills specification](https://agentskills.io/specification): portable `SKILL.md` format and progressive disclosure.
-- [Claude Code skills](https://code.claude.com/docs/en/skills): `.claude/skills` discovery and frontmatter such as `disable-model-invocation`.
-- [Claude Code memory](https://code.claude.com/docs/en/memory): `CLAUDE.md` imports.
-- [Claude Code hooks](https://code.claude.com/docs/en/hooks): SessionStart input and `additionalContext` output.
-- [OpenAI skill documentation](https://learn.chatgpt.com/docs/build-skills): skill metadata and `agents/openai.yaml` interface configuration.
+`python3` in harness commands means the harness Python. When `python3` cannot run
+Python 3 (for example the Windows Store placeholder), `workspace doctor` reports
+`HARNESS_PYTHON` with the working interpreter to substitute. Harness entry scripts
+run in UTF-8 mode and write repository files using UTF-8 with LF line endings.

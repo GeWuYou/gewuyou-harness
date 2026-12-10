@@ -47,8 +47,3 @@ concern read the relevant [quick-reference](references/quick-reference.md) secti
 [Pro rules](references/pro-rules.md) includes native/mobile guidance that needs
 translation to the target platform and repository. Validation timing and acceptance
 come from that repository.
-
-The [metadata](metadata.json) and [license](LICENSE.txt) preserve upstream history
-and local adaptations. Follow [source maintenance](../../../docs/skill-sources.md)
-for updates. Data changes use the existing relevance evaluator and unit tests,
-including the seven Refactoring UI queries. Preserve their judgments and thresholds.

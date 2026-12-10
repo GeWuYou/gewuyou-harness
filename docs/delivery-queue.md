@@ -1,5 +1,7 @@
 # Local delivery queues
 
+> Runtime protocol — load only when `$gewuyou-delivery-queue` is explicitly invoked.
+
 This optional harness capability separates fast local implementation from scarce
 integration/CI capacity. It is opt-in and local (Linux, WSL, macOS or native Windows) with Gitea and GitHub providers. It does not
 shorten an individual CI job, replace a repository's checks, or authorize deployment.
@@ -311,25 +313,3 @@ and recreate the draft import rather than force activation. Preserve the old fil
 for audit; never roll back actual merged work on a migration failure.
 
 This implementation does not automatically migrate a live queue during delivery.
-
-## Validation and measurements
-
-`python3 scripts/check.py` includes deterministic queue tests. These cover concurrent
-CAS, both intake entrypoints, publish-before-PR, action ambiguity, permission holds,
-base/head changes, blocked bypass, proof-based completion, cancellation identity,
-and safe migration. They use fake remotes and never publish benchmark changes.
-
-State records queue/ready/admission/completion timestamps, observed CI run IDs,
-verified base-integration count, human intervention count, retained events and
-resource residue (`null` until proof). CI repeats can be inspected from recorded
-run IDs; timings not observable from these snapshots remain unknown. Compare
-before/after only with matching real observations via the existing
-[workflow evaluation](workflow-evaluation.md); no speedup is asserted by this change.
-
-## Design references
-
-The design follows [OpenAI harness engineering](https://openai.com/index/harness-engineering/)
-for legible state and enforceable feedback, [merge queue admission](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
-for fresh-base validation, and [idempotent request identities](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
-for uncertain external effects. These are design references, not substitutes for
-this repository's authority or a claim of native Gitea merge-queue support.

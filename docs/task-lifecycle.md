@@ -1,5 +1,7 @@
 # Autonomous task lifecycle
 
+> Runtime reference — load relevant sections on demand during task execution.
+
 Ordinary implementation requests include bounded acceptance, scoped preparation,
 commit, push, PR, verified merge and release of the task's resources. Explicit
 task limits override this standing preference; deployment and force push are not
@@ -350,3 +352,12 @@ and `evidence`. Recovery keeps the original source in
 `refs/task-archives/<namespace>/<lease-id>` and a receipt. Patch equivalence alone
 does not prove complete business coverage. Cancellation requires explicit task
 authorization, never age-based expiry.
+
+### Interrupted task handoff
+
+For interrupted multi-step work, keep a short ignored local note under the task's
+[local space](#local-task-space) containing: goal, owned scope, observed effect,
+evidence locations, deferred validation and next action. Reconstruct current scope
+from Git on resumption. Existing task authorization remains applicable to the same
+target and scope; the note cannot grant new authority. Promote durable decisions to
+their owning repository only.

@@ -61,6 +61,7 @@ class DiagnosticTests(fixtures.AdapterFixture):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     data = json.loads(result.stdout)
                     self.assertEqual(data['adapter_guidance'], {'path': str(readme), 'exists': True})
+                    self.assertIn('docs/maintainers/*', data['rule'])
                     member = next(m for m in data['members'] if m['name'] == 'alpha')
                     self.assertEqual(member['instructions'], str(instructions))
                     self.assertEqual(instructions.read_text(encoding='utf-8'), 'Delivery follows delivery.md.')

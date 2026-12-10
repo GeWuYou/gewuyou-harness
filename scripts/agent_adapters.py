@@ -396,7 +396,8 @@ def session_context(payload, root=ROOT):
     if self_maintenance:
         # Harness self-maintenance has no product workspace; its baseline is the refresh above.
         lines.append(f"- workspace context skipped: board `{lead['id']}` maintains the harness itself; "
-                     'the harness refresh above is its baseline.')
+                     'the harness refresh above is its baseline. Follow AGENTS.md (Harness self-maintenance) '
+                     'and treat docs/maintainers/roadmap.md as non-normative.')
     else:
         lines.append(product_context(lead, root))
     lines.append('- Startup rules are in AGENTS.md (Workspace boundary): a new product task runs '

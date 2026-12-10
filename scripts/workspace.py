@@ -347,7 +347,9 @@ def instruction_context(ws):
                  "supplements, then harness defaults. Resolve conflicts in that order and follow "
                  "the project's role assignments through its required completion and cleanup. "
                  "Before editing, read applicable repository AGENTS.md files including nested "
-                 "instructions. Mapping does not grant "
+                 "instructions. During product tasks, do not read harness maintenance, "
+                 "architecture, roadmap, or evaluation docs (README.md, docs/skills.md, "
+                 "docs/maintainers/*). Mapping does not grant "
                  "publication or deployment authority.")
     }
 

@@ -1,18 +1,23 @@
 # Gewuyou harness
 
-Use [the architecture map](ARCHITECTURE.md) for ownership, [workflow
-evaluation](docs/workflow-evaluation.md) for maintenance evidence and [agent
-adapters](docs/agent-adapters.md) for client-specific tool mappings.
+## Reading boundary
 
-When adding, adopting, renaming or changing a skill, follow [skill authoring](docs/skill-authoring.md) and
-update the [task-oriented skill guide](docs/skills.md) with its interface or behavior changes.
+- **Product tasks (default)**: Follow this file (skip `## Harness self-maintenance`), the selected adapter
+  `README.md`, and the member repository's `AGENTS.md` (including nested instructions). Load
+  `.agents/skills/*/SKILL.md` and runtime references (`docs/task-lifecycle.md`, `docs/reporting.md`,
+  `docs/testing.md`, `docs/agent-adapters.md`, `docs/delivery-queue.md`, `docs/hosting.md`) only when
+  needed. **Do not read** harness maintenance, architecture, adapter-schema, roadmap, evaluation, human
+  catalog, or provenance files (`README.md`, `docs/skills.md`, `docs/maintainers/*`, `SOURCE.json`,
+  `skill-sources.json`) during a product task unless the user explicitly asks about harness or adapter
+  setup.
+- **Harness self-maintenance**: When the task modifies `gewuyou-harness` itself or a workspace adapter,
+  follow `## Harness self-maintenance` below. Treat current source code, tests, and normative docs as
+  truth; never treat `docs/maintainers/roadmap.md` or design rationale as current requirements or
+  implemented capabilities unless explicitly requested.
 
-This repository contains personal workflow code. A selected product workspace adapter describes which
-independent repositories belong together; those repositories remain the authority for source, contracts,
-engineering rules, tests, CI, and release behavior. The harness must stay product-neutral. No
-project-name-driven branches are allowed. Adapter data covers composition, relations, capability mappings
-and cross-repository workflows; single-repository rules remain in that repository. Generic capabilities
-encountering a product exception must take a generic parameter or defer to its owning repository.
+A selected product workspace adapter describes which independent repositories belong together; those
+repositories remain the authority for source, contracts, engineering rules, tests, CI, and release
+behavior. Use [agent adapters](docs/agent-adapters.md) only when mapping client-specific tools.
 
 ## Workspace boundary
 
@@ -149,19 +154,38 @@ read-only, preview, or no-issue-creation constraints. Follow the detailed workfl
 
 ## Core safety
 
-- Keep personal skills repo-scoped rather than installing them globally or injecting them into a member
-  repository, so each member stays independently usable.
-- Keep machine paths, credentials, leases, and runtime state under ignored `.local/` or environment
-  variables so personal environment details never leak into tracked history.
 - Treat harness hooks and helpers as local guardrails rather than replacements for repository CI.
 - Preserve user changes and action-specific authorization: commit, push, publish, deploy, or clean a member
   repository only when that operation is authorized for the current scope.
 
 ## Validation
 
-At commit preparation or explicit validation, run `python3 scripts/check.py` for harness changes and the
-manifest checks for changed adapters. Validate changed skills with skill-creator's `quick_validate.py` and
-review representative task behavior; structural validation is not behavioral or performance evidence. Run
-the member repository's scoped validation through its declared entrypoints. Report missing prerequisites and
-failed checks without presenting them as a pass. A member must remain independently usable when the harness
-or adapter is absent.
+Run the member repository's scoped validation through its declared entrypoints. Report missing
+prerequisites and failed checks without presenting them as a pass.
+
+## Harness self-maintenance
+
+Applies only when modifying this harness repository or a workspace adapter; skip this section during
+product tasks.
+
+- Keep the harness core product-neutral: no project-name-driven branches. Adapter data covers composition,
+  relations, capability mappings, and cross-repository workflows; single-repository rules remain in that
+  repository. Generic capabilities encountering a product exception must take a generic parameter or defer
+  to their owning repository.
+- Keep personal skills repo-scoped under `.agents/skills/` rather than installing them globally or injecting
+  them into a member repository, so each member stays independently usable.
+- Keep machine paths, credentials, leases, and runtime state under ignored `.local/` or environment
+  variables so personal environment details never leak into tracked history.
+- Load maintainer references only for the surface being changed:
+  - [Architecture map](docs/maintainers/architecture.md): harness module ownership and core invariants.
+  - [Adapter schema 1](docs/maintainers/adapters.md): creating, editing, or validating workspace adapters.
+  - [Skill authoring](docs/maintainers/skill-authoring.md) and [human skill guide](docs/skills.md): adding,
+    adopting, renaming, or changing a skill.
+  - [Workflow evaluation](docs/maintainers/workflow-evaluation.md): explicit offline benchmarks or trace
+    grading (never routine iterations).
+- `docs/maintainers/roadmap.md` is non-normative future direction; do not read or treat it as active
+  requirements unless explicitly requested.
+- Validation at commit preparation or explicit validation: run `python3 scripts/check.py` for harness
+  changes and the manifest checks for changed adapters. Validate changed skills with skill-creator's
+  `quick_validate.py` and review representative task behavior; structural validation is not behavioral or
+  performance evidence. A member must remain independently usable when the harness or adapter is absent.
