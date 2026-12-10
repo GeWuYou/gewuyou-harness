@@ -78,6 +78,13 @@ def start(root, client, session, retry=False):
                 if report['updated']:
                     report['notice'] += ' Read the refreshed AGENTS.md and canonical files of skills already in use.'
             try:
+                import local_space
+                warn = local_space.space_warning(primary / '.local')
+                if warn:
+                    report['local_space_warning'] = warn['message']
+            except Exception:
+                pass
+            try:
                 atomic_json(receipt, report)
             except OSError as error:
                 report['receipt_error'] = str(error)

@@ -37,6 +37,19 @@ def claude_setup_finding(root=None):
     return finding('CLAUDE_SETUP_CURRENT', 'claude', 'ok', path.as_posix())
 
 
+def local_space_finding(root=None):
+    """Soft `.local/` disk-usage warning; informational, never blocks the workspace."""
+    try:
+        import local_space
+        base = local_space.local_root(Path(root)) if root is not None else local_space.local_root()
+        warn = local_space.space_warning(base)
+    except Exception:
+        return None
+    if not warn:
+        return None
+    return finding('LOCAL_SPACE_HIGH', '.local', 'warn', warn['message'], warn['recovery'])
+
+
 def diagnose(ws, selected=None):
     findings = [finding('WORKSPACE_VALID', ws.name, 'ok',
                         'Local mapping, repository identities and manifest are valid.')]
@@ -74,6 +87,9 @@ def diagnose(ws, selected=None):
                                 f'`python3` does not run Python 3 here; this harness runs with {sys.executable}.',
                                 f'Use "{sys.executable}" wherever harness documentation says python3.'))
     findings.append(claude_setup_finding())
+    space = local_space_finding()
+    if space:
+        findings.append(space)
     findings.append(finding('RUNTIME_NOT_PROBED', ws.name, 'not_probed',
                             'Dependencies, services, authentication and capability behavior were not executed.',
                             'Use the member-owned diagnostic entrypoint when needed.'))

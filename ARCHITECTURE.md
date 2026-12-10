@@ -8,8 +8,8 @@ entrypoint; members never call back into this harness.
 | Boundary | Authority | Feedback |
 | --- | --- | --- |
 | Once-per-chat harness refresh | `scripts/session_start.py` | durable canonical-local receipt and exact check-time SHA |
-| Task-scoped `.local/` space and its clean/reset tiers | `scripts/local_space.py` (`harness.py local`) | dry-run report; release keeps evidence and removes scratch |
-| Workspace identity, task startup, removal and command routing | `scripts/workspace.py`, `scripts/task_start.py`, `scripts/workspace_remove.py`, `scripts/harness.py` | synchronized start receipt, context, dry-run removal plan and read-only doctor |
+| Task-scoped `.local/` space, soft disk warning and clean/reset tiers | `scripts/local_space.py` (`harness.py local`) | dry-run report; release keeps evidence and removes scratch; soft warning above threshold |
+| Workspace identity, onboarding, defaults, bootstrap, removal and global cockpit | `scripts/workspace.py`, `scripts/targets_toml.py`, `scripts/task_start.py`, `scripts/workspace_onboarding.py`, `scripts/workspace_bootstrap.py`, `scripts/workspace_remove.py`, `scripts/harness_status.py`, `scripts/harness.py` | synchronized start receipt, context, dry-run removal/bootstrap plans, adapter status, global status and read-only doctor |
 | Personal workflow decisions | repo-scoped `.agents/skills` | observed actions and scoped helper results |
 | Agent client discovery and tool mapping | `scripts/agent_adapters.py`, [agent adapters](docs/agent-adapters.md) | adapter drift check |
 | Composition and operational mappings | adapter `workspace.toml` | manifest validation |
@@ -35,7 +35,7 @@ Files a helper writes into a repository use UTF-8 and LF line endings.
 ## Repository hosting
 
 [`scripts/hosting.py`](scripts/hosting.py) resolves hosting identity and exposes
-Gitea/GitHub operations to publication, merge, task lifecycle, queue and CI diagnosis.
+Gitea/GitHub/GitLab operations to publication, merge, task lifecycle, queue and CI diagnosis.
 Provider implementations own endpoint, pagination and payload differences; callers
 own authorization, delivery policy and resource lifecycle. See [hosting](docs/hosting.md).
 Worktree acquisition performs Git fetch and local allocation only.
@@ -75,8 +75,8 @@ direction. [`scripts/board.py`](scripts/board.py) stores its board in
 the shared `.local/boards/`: requirements with acceptance and before/after
 evidence, tasks with exclusive scopes, dependencies and worker references, open
 decisions and an event log. It validates state transitions, the parallel limit and
-the correction budget, and renders the progress summary, report, status line and
-session brief. It references leases, branches and PRs; the worktree manager,
+the correction budget, supports explicit closure and archival (`board.py close` / `archive`),
+and renders the progress summary, report, status line and session brief. It references leases, branches and PRs; the worktree manager,
 publication and merge helpers stay authoritative for them. Only the lead writes it.
 Workers own every new source change, including integration and CI repairs.
 The lead owns technical judgment, independent review, acceptance, conflict-free

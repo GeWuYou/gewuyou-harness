@@ -315,7 +315,7 @@ def clip(text, limit, hint):
 
 
 REFRESH_FIELDS = ('status', 'updated', 'reused', 'checked_at', 'reason', 'notice',
-                  'instructions', 'receipt', 'before', 'after', 'receipt_error')
+                  'instructions', 'receipt', 'before', 'after', 'receipt_error', 'local_space_warning')
 
 
 def refresh_context(payload, root):
@@ -343,9 +343,11 @@ def rebind_hint(payload, lead):
     if lead or payload.get('source') != 'clear':
         return None
     try:
-        from board import all_boards, counts
+        from board import all_boards, counts, is_closed
 
         def open_claude_lead(data):
+            if is_closed(data):
+                return False
             c = counts(data)
             return ((data.get('lead') or {}).get('vendor') == 'claude' and data['lead'].get('session_id')
                     and (c['done'] < c['tasks'] or c['decisions'] or not c['tasks']))
@@ -407,6 +409,14 @@ def session_context(payload, root=ROOT):
     if stale:
         lines.append(f"- local Claude setup is stale: {'; '.join(stale)}. Ask the user to rerun "
                      f'`{SETUP_HINT}` from this checkout.')
+    if 'local_space_warning' not in lines[3]:
+        try:
+            import local_space
+            warn = local_space.space_warning(Path(root) / '.local')
+            if warn:
+                lines.append(f"- local space notice: {warn['message']}")
+        except Exception:
+            pass
     hint = rebind_hint(payload, lead)
     if hint:
         lines.append(hint)

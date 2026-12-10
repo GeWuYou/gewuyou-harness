@@ -101,7 +101,7 @@ def readiness(root, api, number, base, expected_contexts=(), namespace=None):
     bad = [s['context'] for s in latest.values() if s.get('status') != 'success']
     if missing or bad:
         raise Blocked(f'CI incomplete: missing={missing}; non-success={bad}')
-    if api.provider == 'github':
+    if hasattr(api, 'readiness_evidence'):
         api.readiness_evidence(number, pr['head']['sha'])
     reviews = api.reviews(number)
     relevant = [r for r in reviews if not r.get('dismissed')]
@@ -113,7 +113,7 @@ def readiness(root, api, number, base, expected_contexts=(), namespace=None):
     approvals = {r['user']['id'] for r in relevant if r.get('state') == 'APPROVED'
                  and r.get('official') and not r.get('stale') and r.get('commit_id') == pr['head']['sha']
                  and r['user']['id'] != pr['user']['id']}
-    if api.provider != 'github' and len(approvals) < required:
+    if not hasattr(api, 'readiness_evidence') and len(approvals) < required:
         raise Blocked('Required current official approvals are missing')
     method = api.merge_method(repo)
     return {'schema': 1, 'status': 'ready', 'number': number, 'head': pr['head']['sha'],

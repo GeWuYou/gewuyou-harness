@@ -375,6 +375,16 @@ class SessionStartTests(unittest.TestCase):
             self.invoke('--client', 'codex', '--session', '')
         self.assertEqual(caught.exception.code, 2)
 
+    def test_local_space_warning_included_only_when_over_threshold(self):
+        junk = self.primary / '.local' / 'unowned-cache' / 'blob.bin'
+        junk.parent.mkdir(parents=True, exist_ok=True)
+        junk.write_bytes(b'x' * 4096)
+        with patch.dict(os.environ, {'GEWUYOU_LOCAL_WARN_BYTES': '1024'}):
+            report = start(self.primary, 'codex', 'space-chat')
+        self.assertIn('local_space_warning', report)
+        self.assertIn('local reset', report['local_space_warning'])
+        self.assertEqual(json.loads(Path(report['receipt']).read_text()), report)
+
 
 if __name__ == '__main__':
     unittest.main()

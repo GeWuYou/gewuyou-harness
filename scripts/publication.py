@@ -137,6 +137,8 @@ def resolve_assignee(root, api):
         # GitHub assignee listings omit email; fetch only listed assignable users.
         if getattr(api, 'provider', '') == 'github':
             people = [api.user(p['login']) for p in people]
+        elif getattr(api, 'provider', '') == 'gitlab':
+            people = [p if p.get('email') else api.user(p['login']) for p in people]
         if any(not isinstance(p, dict) or not isinstance(p.get('login'), str) or not p['login']
                for p in people):
             raise Blocked('Invalid assignable-user identity')
@@ -177,7 +179,8 @@ def reconcile(root, api, plan, dry_run, result_path=None):
         if not item.get('title', '').strip() or not item.get('body', '').strip():
             raise Blocked('New issues require a factual title and body')
         required_labels = validate_template(item, available)
-        mapping = {label['name']: label['name'] if getattr(api, 'provider', '') == 'github' else label['id'] for label in labels}
+        use_name = getattr(api, 'label_field', 'id') == 'name'
+        mapping = {label['name']: label['name'] if use_name else label['id'] for label in labels}
         if any(label not in mapping for label in required_labels):
             raise Blocked('A template label is missing remotely; resolve repository metadata first')
         payloads[item['key']] = {'title': item['title'], 'body': item['body'],

@@ -243,6 +243,66 @@ class ViewTests(BoardFixture):
         listed = subprocess.run([sys.executable, script, 'list'], capture_output=True, encoding='utf-8', env=env)
         self.assertIn('ui-quality: 前端体验优化', listed.stdout)
 
+    def test_close_and_archive_lifecycle_and_guards(self):
+        # Empty board closes cleanly without --force.
+        empty = Board('empty-dir', self.directory)
+        boards.init(empty, '空方向', 'lab', ['web'])
+        closed_empty = boards.close(empty, reason='abandoned')
+        self.assertEqual(closed_empty['status'], 'closed')
+        self.assertEqual(closed_empty['close_reason'], 'abandoned')
+        with self.assertRaisesRegex(BoardError, 'mutations are disallowed'):
+            boards.add_item(empty, 'requirement', {'title': '新增'})
+
+        # Active board with open requirement/task/decision blocks close without --force.
+        item, _ = self.task()
+        boards.bind(self.board, 'claude', 's-close')
+        boards.add_item(self.board, 'decision', {'question': '待决定'})
+        with self.assertRaisesRegex(BoardError, '--force'):
+            boards.close(self.board)
+
+        # --force cancels open items & decisions, unbinds statusline/brief, and stops scope conflicts.
+        res = boards.close(self.board, reason='superseded', force=True)
+        self.assertEqual(res['cancelled'], {'requirements': ['R1'], 'tasks': [item['id']], 'decisions': ['D1']})
+        self.assertIsNone(boards.bound('s-close', self.directory))
+        self.assertIsNone(boards.brief('s-close', self.directory))
+        self.assertIn('[closed]', boards.show(self.board.read()))
+
+        other = Board('next-dir', self.directory)
+        boards.init(other, '后续方向', 'lab', ['web'])
+        boards.add_item(other, 'requirement', {'title': '新需求'})
+        _, conflicts = boards.add_task(other, 'R1', {'objective': '同文件', 'member': 'web', 'owned_scope': ['src/devices/']})
+        self.assertEqual(conflicts, [])
+
+        # Archive strips scratch, keeps reports/evidence/board.json, moves to _archived/<id>, stays readable by show.
+        (self.board.directory / 'scratch-tmp').mkdir()
+        (self.board.directory / 'scratch-tmp/tmp.bin').write_text('tmp', encoding='utf-8')
+        (self.board.directory / 'reports').mkdir()
+        (self.board.directory / 'reports/R1.md').write_text('# report\n', encoding='utf-8')
+        archived = boards.archive(self.board, reason='done')
+        self.assertEqual(archived['status'], 'archived')
+        self.assertIn('scratch-tmp', archived['removed_scratch'])
+        arch_dir = Path(archived['archived_path'])
+        self.assertFalse(self.board.directory.exists())
+        self.assertTrue((arch_dir / 'board.json').is_file())
+        self.assertTrue((arch_dir / 'reports/R1.md').is_file())
+        self.assertFalse((arch_dir / 'scratch-tmp').exists())
+        self.assertEqual(self.board.read_any()['status'], 'archived')
+
+        # CLI list filters (--open-only, --archived, --all) and show reads archived board.
+        env = {**os.environ, 'GEWUYOU_BOARDS_DIR': str(self.directory)}
+        script = str(Path(boards.__file__))
+        default_list = subprocess.run([sys.executable, script, 'list'], capture_output=True, encoding='utf-8', env=env).stdout
+        self.assertNotIn('ui-quality', default_list)
+        self.assertIn('empty-dir [closed]', default_list)
+        archived_list = subprocess.run([sys.executable, script, 'list', '--archived'], capture_output=True, encoding='utf-8', env=env).stdout
+        self.assertIn('ui-quality [archived]', archived_list)
+        open_list = subprocess.run([sys.executable, script, 'list', '--open-only'], capture_output=True, encoding='utf-8', env=env).stdout
+        self.assertIn('next-dir', open_list)
+        self.assertNotIn('empty-dir', open_list)
+        shown = subprocess.run([sys.executable, script, 'show', 'ui-quality'], capture_output=True, encoding='utf-8', env=env)
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn('[archived]', shown.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

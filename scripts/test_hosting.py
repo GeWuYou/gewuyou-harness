@@ -57,8 +57,26 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaises(hosting.Blocked):
             self.config('https://github.com/team/app', provider='gitea')
 
+    def test_gitlab_detection_subgroups_and_gitea_github_subgroup_rejection(self):
+        c = self.config('https://gitlab.com/org/sub/app.git')
+        self.assertEqual((c['provider'], c['repository'], c['api_url']),
+                         ('gitlab', 'org/sub/app', 'https://gitlab.com/api/v4'))
+        self_hosted = self.config('git@gitlab.example:org/sub/app.git', provider='gitlab')
+        self.assertEqual((self_hosted['provider'], self_hosted['repository'], self_hosted['api_url']),
+                         ('gitlab', 'org/sub/app', 'https://gitlab.example/api/v4'))
+        with self.assertRaises(hosting.Unsupported):
+            self.config('https://gitlab.example/org/app.git', provider='gitlab', api_url='https://gitlab.example/api/v1')
+        for bad_provider in ('github', 'gitea'):
+            with self.subTest(provider=bad_provider), self.assertRaisesRegex(hosting.Blocked, 'path is invalid'):
+                self.config('https://git.example/org/sub/app.git', provider=bad_provider)
+
 
 def api_for(kind):
+    if kind == 'gitlab':
+        return hosting.GitLab(Path('/fixture'), dict(
+            provider='gitlab', host='gitlab.example', repository='org/sub/app',
+            api_url='https://gitlab.example/api/v4', origin='https://gitlab.example/org/sub/app.git',
+        ))
     cls = hosting.Gitea if kind == 'gitea' else hosting.GitHub
     return cls(Path('/fixture'), dict(provider=kind, host='github.com' if kind=='github' else 'git.example',
         repository='team/app', api_url='https://api.github.com' if kind=='github' else 'https://git.example/api/v1',
@@ -216,38 +234,114 @@ class ProviderContractTests(unittest.TestCase):
             with self.assertRaisesRegex(hosting.Blocked,'could not be verified'): api.auto_merge(1,'head','merge')
 
     def test_both_merge_transports_bind_exact_source(self):
-        for kind in ('gitea','github'):
+        for kind in ('gitea','github','gitlab'):
             api = api_for(kind)
-            with patch.object(api,'request',return_value={}) as write:
+            with self.subTest(kind=kind), patch.object(api,'request',return_value={}) as write:
                 api.merge_pull(1,'exact-head','merge')
                 self.assertEqual(write.call_args.args[1], 'POST' if kind=='gitea' else 'PUT')
                 payload = write.call_args.args[2]
                 self.assertEqual(payload['head_commit_id' if kind=='gitea' else 'sha'], 'exact-head')
                 self.assertNotIn('admin',payload)
 
+    def test_gitlab_transport_mr_normalization_fork_guard_and_auto_merge(self):
+        api = api_for('gitlab')
+        with patch.object(hosting, 'command', return_value=json.dumps({'iid': 7, 'state': 'opened', 'source_project_id': 1, 'target_project_id': 1})) as run:
+            created = api.create_pull({'title': 'literal $() ` body', 'body': 'desc\nline', 'head': 'feat/x', 'base': 'main'})
+            argv = run.call_args.args[0]
+            self.assertEqual(argv[:4], ['glab', 'api', '--hostname', 'gitlab.example'])
+            self.assertFalse(argv[-1].startswith('/'))
+            self.assertIn('org%2Fsub%2Fapp', argv[-1])
+            self.assertEqual(json.loads(run.call_args.kwargs['input'])['description'], 'desc\nline')
+            self.assertEqual(created['number'], 7)
+
+        # Fork MR is rejected by same-repo matching in pulls().
+        fork_mr = {'iid': 9, 'state': 'opened', 'source_branch': 'feat/x', 'target_branch': 'main',
+                   'source_project_id': 99, 'target_project_id': 1}
+        same_mr = {'iid': 10, 'state': 'opened', 'source_branch': 'feat/x', 'target_branch': 'main',
+                   'source_project_id': 1, 'target_project_id': 1, 'diff_refs': {'head_sha': 'abc', 'start_sha': 'base'}}
+        with patch.object(api, 'pages', return_value=[fork_mr, same_mr]):
+            matched = api.pulls('feat/x')
+        self.assertEqual([m['number'] for m in matched], [10])
+        self.assertEqual(matched[0]['base']['sha'], 'base')
+
+        # GitLab auto_merge pins exact head and reconciles once.
+        open_mr = {**same_mr, 'auto_merge_enabled': False}
+        enabled_mr = {**same_mr, 'auto_merge_enabled': True}
+        with patch.object(api, 'request', side_effect=[open_mr, hosting.Blocked('lost write'), enabled_mr]) as req:
+            self.assertEqual(api.auto_merge(10, 'abc', 'squash'), 'enabled')
+            self.assertEqual(req.call_count, 3)
+            merge_payload = req.call_args_list[1].args[2]
+            self.assertEqual(merge_payload['sha'], 'abc')
+            self.assertTrue(merge_payload['squash'])
+            self.assertFalse(merge_payload['should_remove_source_branch'])
+
+    def test_gitlab_readiness_evidence_blocks_on_conflicts_discussions_or_missing_approvals(self):
+        api = api_for('gitlab')
+        base_mr = {
+            'iid': 3, 'state': 'opened', 'draft': False, 'has_conflicts': False,
+            'blocking_discussions_resolved': True, 'detailed_merge_status': 'mergeable',
+            'source_project_id': 1, 'target_project_id': 1, 'source_branch': 'feat/x', 'target_branch': 'main',
+            'diff_refs': {'head_sha': 'head', 'start_sha': 'base'},
+        }
+        for label, mr_patch, approvals in [
+            ('discussions', {'blocking_discussions_resolved': False}, {'approved': True, 'approvals_left': 0}),
+            ('status', {'detailed_merge_status': 'not_approved'}, {'approved': True, 'approvals_left': 0}),
+            ('approvals_left', {}, {'approved': False, 'approvals_left': 1}),
+        ]:
+            with self.subTest(label=label), patch.object(api, 'request', side_effect=[{**base_mr, **mr_patch}, approvals]):
+                with self.assertRaises(hosting.Blocked):
+                    api.readiness_evidence(3, 'head')
+
+        with patch.object(api, 'request', side_effect=[base_mr, {'approved': True, 'approvals_left': 0}]):
+            evidence = api.readiness_evidence(3, 'head')
+            self.assertEqual(evidence['mr']['number'], 3)
+
 
 class DeliveryContractTests(unittest.TestCase):
-    def test_both_platforms_use_the_same_guarded_merge_and_proof_flow(self):
-        for provider in ('gitea','github'):
+    def test_all_platforms_use_the_same_guarded_merge_and_proof_flow(self):
+        for provider in ('gitea', 'github', 'gitlab'):
             with self.subTest(provider=provider):
                 api = api_for(provider)
+                repo_slug = api.repository
                 pr = {'number':1,'state':'open','merged':False,'draft':False,'mergeable':True,
-                      'head':{'ref':'feature/task','sha':'head','repo':{'full_name':'team/app'}},
-                      'base':{'ref':'main','sha':'base','repo':{'full_name':'team/app'}},
-                      'html_url':'https://example.invalid/team/app/pulls/1','user':{'id':1}}
+                      'head':{'ref':'feature/task','sha':'head','repo':{'full_name':repo_slug}},
+                      'base':{'ref':'main','sha':'base','repo':{'full_name':repo_slug}},
+                      'html_url':f'https://example.invalid/{repo_slug}/pulls/1','user':{'id':1}}
+                gitlab_mr = {
+                    'iid': 1, 'state': 'opened', 'draft': False, 'has_conflicts': False,
+                    'blocking_discussions_resolved': True, 'detailed_merge_status': 'mergeable',
+                    'source_project_id': 1, 'target_project_id': 1,
+                    'source_branch': 'feature/task', 'target_branch': 'main',
+                    'diff_refs': {'head_sha': 'head', 'start_sha': 'base'},
+                    'web_url': f'https://example.invalid/{repo_slug}/-/merge_requests/1',
+                    'author': {'id': 1, 'username': 'dev'},
+                }
                 writes = []
                 def request(endpoint,method='GET',payload=None):
                     if method != 'GET':
                         writes.append((method,payload))
                         pr.update(state='closed',merged=True,merge_commit_sha='merged')
+                        gitlab_mr.update(state='merged', merge_commit_sha='merged')
                         return {}
+                    if provider == 'gitlab':
+                        if '/merge_requests/1/approvals' in endpoint:
+                            return {'approved': True, 'approvals_left': 0, 'approved_by': []}
+                        if '/merge_requests/1' in endpoint:
+                            return deepcopy(gitlab_mr)
+                        if '/repository/branches/' in endpoint:
+                            return {'commit': {'id': 'base'}}
+                        return {'path_with_namespace': repo_slug, 'default_branch': 'main', 'merge_method': 'merge', 'squash_option': 'default_off'}
                     if '/pulls/' in endpoint: return deepcopy(pr)
                     if '/branches/' in endpoint: return {'commit':{'sha':'base'},'protected':False}
                     if endpoint.endswith('/branch_protections'): return []
                     # Use the native response field for each hosting platform.
                     permission = 'allow_merge_commit' if provider=='github' else 'allow_merge_commits'
-                    return {'full_name':'team/app','default_branch':'main',permission:True}
+                    return {'full_name':repo_slug,'default_branch':'main',permission:True}
                 def pages(endpoint,key=None):
+                    if provider == 'gitlab':
+                        if '/commits/head/statuses' in endpoint:
+                            return [{'id': 1, 'name': 'required', 'status': 'success'}]
+                        return []
                     if '/statuses/' in endpoint:
                         return [{'id':1,'context':'required','status':'success'}]
                     if endpoint.endswith('/statuses'):

@@ -48,7 +48,8 @@ def remote_identity(remote):
         except (OSError, subprocess.SubprocessError):
             pass
         path = path.rstrip('/').removesuffix('.git')
-        if len(path.split('/')) != 2 or any(p in {'', '.', '..'} for p in path.split('/')) or any(c.isspace() or c in '?#' for c in path):
+        parts = path.split('/')
+        if len(parts) < 2 or any(p in {'', '.', '..'} for p in parts) or any(c.isspace() or c in '?#' for c in path):
             raise Blocked('Origin repository path is invalid')
         return host.casefold(), path
     parsed = urlsplit(remote)
@@ -59,7 +60,8 @@ def remote_identity(remote):
     if parsed.port and parsed.scheme != 'ssh':
         host += ':' + str(parsed.port)
     path = parsed.path.strip('/').removesuffix('.git')
-    if len(path.split('/')) != 2 or any(p in {'', '.', '..'} for p in path.split('/')) or any(c.isspace() for c in path):
+    parts = path.split('/')
+    if len(parts) < 2 or any(p in {'', '.', '..'} for p in parts) or any(c.isspace() for c in path):
         raise Blocked('Origin repository path is invalid')
     return host, path
 
@@ -88,6 +90,8 @@ def configuration(root, provider=None, api_url=None, merge_method=None, settings
     if detected and kind != detected:
         raise Blocked('Declared hosting provider conflicts with the origin server')
     adapter = PROVIDERS[kind]
+    if not adapter.allow_subgroups and len(repository.split('/')) != 2:
+        raise Blocked('Origin repository path is invalid')
     api = config.get('api_url')
     if api is not None and not isinstance(api, str):
         raise Blocked('hosting.api_url must be a credential-free HTTP API base')
@@ -129,6 +133,8 @@ class Hosting:
     page_size_parameter = 'limit'
     workflow_directory = None
     workflow_repair = None
+    allow_subgroups = False
+    label_field = 'id'
 
     def __init__(self, root, config):
         self.root = root
@@ -369,6 +375,7 @@ class GitHub(Hosting):
     public_hosts = ('github.com',)
     page_size_parameter = 'per_page'
     workflow_directory = '.github/workflows'
+    label_field = 'name'
 
     @staticmethod
     def default_api_url(remote, host):
@@ -543,5 +550,409 @@ class GitHub(Hosting):
                         '--repo', self.config['host'] + '/' + self.repository], self.root)
 
 
+def _gitlab_ci_state(status):
+    mapping = {
+        'success': ('completed', 'success'),
+        'failed': ('completed', 'failure'),
+        'canceled': ('completed', 'cancelled'),
+        'skipped': ('completed', 'skipped'),
+        'manual': ('completed', 'action_required'),
+    }
+    if status in mapping:
+        return mapping[status]
+    if status in {'running', 'pending', 'created', 'waiting_for_resource', 'preparing', 'scheduled'}:
+        return ('in_progress', None)
+    return ('completed', status)
+
+
+class GitLab(Hosting):
+    provider = 'gitlab'
+    public_hosts = ('gitlab.com',)
+    page_size_parameter = 'per_page'
+    workflow_directory = '.gitlab'
+    allow_subgroups = True
+    label_field = 'name'
+
+    @staticmethod
+    def default_api_url(remote, host):
+        if remote and remote.startswith(('http://', 'https://')):
+            parsed = urlsplit(remote)
+            return parsed.scheme + '://' + parsed.netloc + '/api/v4'
+        return 'https://' + host + '/api/v4'
+
+    @staticmethod
+    def validate_api_url(api, host, *, explicit):
+        parsed = urlsplit(api)
+        if parsed.path.rstrip('/') != '/api/v4':
+            raise Unsupported('GitLab API base must end with /api/v4')
+        if not explicit and parsed.netloc.casefold() != host:
+            raise Blocked('Hosting API server does not match origin; resolve the server mapping first')
+
+    def __init__(self, root, config=None):
+        super().__init__(root, config or configuration(root, provider='gitlab'))
+        self.project_id = quote(self.repository, safe='')
+        self.prefix = '/projects/' + self.project_id
+        self.glab_host = urlsplit(self.config['api_url']).netloc
+
+    def template_directory(self, root):
+        return Path(root) / '.gitlab/issue_templates'
+
+    def request(self, endpoint, method='GET', payload=None):
+        if not endpoint.startswith('/') or endpoint.startswith('//'):
+            raise Blocked('Invalid hosting endpoint')
+        argv = ['glab', 'api', '--hostname', self.glab_host, '-X', method]
+        if payload is not None:
+            argv += ['--input', '-']
+        output = command([*argv, endpoint.lstrip('/')], self.root,
+                         input=json.dumps(payload) if payload is not None else None)
+        try:
+            return json.loads(output) if output else None
+        except ValueError as error:
+            raise Blocked('Hosting returned invalid JSON') from error
+
+    def repository_info(self):
+        value = self.request(self.prefix)
+        if not isinstance(value, dict) or not value.get('default_branch'):
+            raise Blocked('Remote repository metadata is incomplete')
+        full_name = value.get('path_with_namespace')
+        if not full_name or full_name.casefold() != self.repository.casefold():
+            raise Blocked('Remote repository identity does not match origin')
+        gitlab_method = value.get('merge_method')
+        squash_opt = value.get('squash_option')
+        allow_merge = (gitlab_method in (None, 'merge') and squash_opt != 'always')
+        allow_rebase = (gitlab_method in {'rebase_merge', 'ff'} and squash_opt != 'always')
+        allow_squash = squash_opt in {'always', 'default_on', 'default_off'}
+        default_style = (
+            'squash' if squash_opt in {'always', 'default_on'}
+            else 'rebase' if gitlab_method in {'rebase_merge', 'ff'}
+            else 'merge'
+        )
+        return {
+            **value,
+            'full_name': full_name,
+            'html_url': value.get('web_url') or '',
+            'allow_merge_commits': allow_merge,
+            'allow_rebase': allow_rebase,
+            'allow_squash_merge': allow_squash,
+            'default_merge_style': default_style,
+            'allow_auto_merge': True,
+        }
+
+    def _normalize_mr(self, mr):
+        if not isinstance(mr, dict) or type(mr.get('iid')) is not int:
+            raise Blocked('Invalid PR identity response')
+        raw_state = mr.get('state')
+        merged = raw_state == 'merged'
+        state = 'open' if raw_state == 'opened' else 'closed'
+        src_pid = mr.get('source_project_id')
+        tgt_pid = mr.get('target_project_id')
+        if src_pid is not None and tgt_pid is not None and src_pid == tgt_pid:
+            head_repo = {'full_name': self.repository}
+            base_repo = {'full_name': self.repository}
+        else:
+            head_repo = {'full_name': f'fork:{src_pid}'} if src_pid is not None else {}
+            base_repo = {'full_name': self.repository} if tgt_pid is not None else {}
+        diff_refs = mr.get('diff_refs') if isinstance(mr.get('diff_refs'), dict) else {}
+        head_sha = diff_refs.get('head_sha') or mr.get('sha')
+        base_sha = diff_refs.get('start_sha') or diff_refs.get('base_sha')
+        merge_commit_sha = mr.get('merge_commit_sha') or mr.get('squash_commit_sha') or (head_sha if merged else None)
+        detailed = mr.get('detailed_merge_status')
+        blocking_ok = mr.get('blocking_discussions_resolved', True) is not False
+        if detailed is not None:
+            mergeable = detailed == 'mergeable' and not mr.get('has_conflicts') and blocking_ok
+        elif mr.get('merge_status') is not None:
+            mergeable = mr.get('merge_status') == 'can_be_merged' and not mr.get('has_conflicts') and blocking_ok
+        else:
+            mergeable = False
+        author = mr.get('author') if isinstance(mr.get('author'), dict) else {}
+        return {
+            'number': mr['iid'],
+            'title': mr.get('title') or '',
+            'body': mr.get('description') or '',
+            'html_url': mr.get('web_url') or '',
+            'state': state,
+            'merged': merged,
+            'draft': bool(mr.get('draft') or mr.get('work_in_progress')),
+            'mergeable': mergeable,
+            'merge_commit_sha': merge_commit_sha,
+            'head': {'ref': mr.get('source_branch'), 'sha': head_sha, 'repo': head_repo},
+            'base': {'ref': mr.get('target_branch'), 'sha': base_sha, 'repo': base_repo},
+            'user': {'id': author.get('id'), 'login': author.get('username')},
+            'requested_reviewers': [],
+            'requested_reviewers_teams': [],
+            'gitlab_raw_state': raw_state,
+            'gitlab_detailed_merge_status': detailed,
+            'gitlab_blocking_discussions_resolved': mr.get('blocking_discussions_resolved'),
+            'gitlab_has_conflicts': mr.get('has_conflicts'),
+            'gitlab_auto_merge_enabled': bool(mr.get('auto_merge_enabled') or mr.get('merge_when_pipeline_succeeds')),
+        }
+
+    def get_pull(self, number):
+        value = self.request(f'{self.prefix}/merge_requests/{number}')
+        if not isinstance(value, dict) or value.get('iid') != number:
+            raise Blocked('Invalid PR identity response')
+        return self._normalize_mr(value)
+
+    def list_pulls(self, branches=None):
+        if branches is not None and not branches:
+            return []
+        mrs = self.pages(self.prefix + '/merge_requests?state=all')
+        return [self.get_pull(mr['iid']) for mr in mrs
+                if branches is None or mr.get('source_branch') in branches]
+
+    def pulls(self, branch):
+        mrs = self.pages(self.prefix + '/merge_requests?state=opened&source_branch=' + quote(branch, safe=''))
+        normalized = []
+        for mr in mrs:
+            item = self._normalize_mr(mr)
+            if not item['head'].get('ref') or not (item['head'].get('repo') or {}).get('full_name'):
+                raise Blocked('An open PR source identity is unavailable; inspect the remote before publication')
+            if (item['head']['ref'] == branch
+                    and item['head']['repo']['full_name'].casefold() == self.repository.casefold()):
+                normalized.append(item)
+        return normalized
+
+    def create_pull(self, payload):
+        body = {
+            'title': payload['title'],
+            'description': payload.get('body', ''),
+            'source_branch': payload['head'],
+            'target_branch': payload['base'],
+        }
+        return self._normalize_mr(self.request(self.prefix + '/merge_requests', 'POST', body))
+
+    def update_pull(self, number, payload):
+        body = {}
+        if 'title' in payload:
+            body['title'] = payload['title']
+        if 'body' in payload:
+            body['description'] = payload['body']
+        if 'base' in payload:
+            body['target_branch'] = payload['base']
+        return self._normalize_mr(self.request(f'{self.prefix}/merge_requests/{number}', 'PUT', body))
+
+    def _normalize_issue(self, item):
+        if not isinstance(item, dict) or type(item.get('iid')) is not int:
+            raise Blocked('Invalid issue identity response')
+        assignees = []
+        for person in item.get('assignees') or []:
+            if isinstance(person, dict) and person.get('username'):
+                assignees.append({'id': person.get('id'), 'login': person['username']})
+        return {
+            'number': item['iid'],
+            'title': item.get('title') or '',
+            'body': item.get('description') or '',
+            'html_url': item.get('web_url') or '',
+            'state': 'open' if item.get('state') == 'opened' else item.get('state'),
+            'assignees': assignees,
+        }
+
+    def issues(self):
+        return [self._normalize_issue(i) for i in self.pages(self.prefix + '/issues?state=all')]
+
+    def get_issue(self, number):
+        return self._normalize_issue(self.request(f'{self.prefix}/issues/{number}'))
+
+    def labels(self):
+        return self.pages(self.prefix + '/labels')
+
+    def create_issue(self, payload):
+        body = {'title': payload['title'], 'description': payload.get('body', '')}
+        if payload.get('labels'):
+            body['labels'] = ','.join(str(v) for v in payload['labels'])
+        return self._normalize_issue(self.request(self.prefix + '/issues', 'POST', body))
+
+    def assignees(self):
+        people = []
+        for member in self.pages(self.prefix + '/members/all'):
+            if member.get('username'):
+                people.append({
+                    'id': member.get('id'),
+                    'login': member['username'],
+                    'email': member.get('public_email') or member.get('email'),
+                })
+        return people
+
+    def user(self, login):
+        results = self.request('/users?username=' + quote(login, safe=''))
+        if not isinstance(results, list):
+            raise Blocked('Invalid user lookup response')
+        matches = [u for u in results if isinstance(u, dict) and str(u.get('username', '')).casefold() == login.casefold()]
+        if len(matches) != 1:
+            raise Blocked('GitLab user identity could not be resolved uniquely')
+        user = matches[0]
+        return {'id': user.get('id'), 'login': user['username'],
+                'email': user.get('public_email') or user.get('email')}
+
+    def assign_issue(self, number, assignees):
+        roster = {p['login'].casefold(): p.get('id') for p in self.assignees() if p.get('login') and p.get('id')}
+        ids = []
+        for login in assignees:
+            uid = roster.get(login.casefold())
+            if uid is None:
+                uid = self.user(login).get('id')
+            if type(uid) is not int:
+                raise Blocked(f'Cannot resolve GitLab user id for {login}')
+            ids.append(uid)
+        return self._normalize_issue(self.request(f'{self.prefix}/issues/{number}', 'PUT', {'assignee_ids': ids}))
+
+    def branch_head(self, base):
+        value = self.request(self.prefix + '/repository/branches/' + quote(base, safe=''))
+        return value['commit']['id']
+
+    def protections(self, base):
+        values = self.pages(self.prefix + '/protected_branches')
+        repo = self.repository_info()
+        require_pipeline = bool(repo.get('only_allow_merge_if_pipeline_succeeds'))
+        return [
+            {
+                'rule_name': p.get('name', ''),
+                'enable_status_check': require_pipeline,
+                'status_check_contexts': [],
+                'required_approvals': 0,
+                'protected': True,
+            }
+            for p in values if fnmatch.fnmatchcase(base, p.get('name', ''))
+        ]
+
+    def checks(self, sha):
+        latest = {}
+        for item in sorted(self.pages(f'{self.prefix}/repository/commits/{sha}/statuses'),
+                           key=lambda s: s['id'], reverse=True):
+            latest.setdefault(item['name'], item)
+        values = []
+        for name, item in latest.items():
+            raw = item.get('status')
+            if raw == 'success':
+                state = 'success'
+            elif raw in {'pending', 'running', 'created', 'waiting_for_resource', 'preparing', 'scheduled'}:
+                state = 'pending'
+            else:
+                state = 'failure'
+            values.append({
+                'id': item['id'],
+                'context': name,
+                'status': state,
+                'kind': 'status',
+                'app_id': None,
+                'target_url': item.get('target_url'),
+            })
+        return values
+
+    def reviews(self, number):
+        approvals = self.request(f'{self.prefix}/merge_requests/{number}/approvals')
+        if not isinstance(approvals, dict):
+            raise Blocked('GitLab MR approval state is unavailable')
+        items = []
+        for entry in approvals.get('approved_by') or []:
+            user = entry.get('user') if isinstance(entry, dict) else None
+            if isinstance(user, dict) and user.get('id') is not None:
+                items.append({
+                    'user': {'id': user['id'], 'login': user.get('username')},
+                    'state': 'APPROVED',
+                    'official': True,
+                    'stale': False,
+                })
+        return items
+
+    def readiness_evidence(self, number, head):
+        pr = self.get_pull(number)
+        if pr['head']['sha'] != head or pr['state'] != 'open' or pr['draft']:
+            raise Blocked('GitLab MR head changed, is draft, or is not open')
+        if pr.get('gitlab_has_conflicts') or pr.get('gitlab_blocking_discussions_resolved') is False:
+            raise Blocked('GitLab MR has conflicts or unresolved blocking discussions')
+        detailed = pr.get('gitlab_detailed_merge_status')
+        if detailed is not None and detailed != 'mergeable':
+            raise Blocked(f'GitLab MR is not mergeable ({detailed})')
+        approvals = self.request(f'{self.prefix}/merge_requests/{number}/approvals')
+        if not isinstance(approvals, dict):
+            raise Blocked('GitLab MR approval state is unavailable')
+        if approvals.get('approved') is False or (approvals.get('approvals_left') or 0) > 0:
+            raise Blocked('GitLab MR required approvals remain outstanding')
+        return {'mr': pr, 'approvals': approvals}
+
+    def merge_pull(self, number, head, method, *, automatic=False):
+        if automatic:
+            return self.auto_merge(number, head, method)
+        if method not in {'merge', 'squash', 'rebase'}:
+            raise Unsupported('Unsupported GitLab merge method')
+        return self.request(f'{self.prefix}/merge_requests/{number}/merge', 'PUT', {
+            'sha': head,
+            'squash': method == 'squash',
+            'should_remove_source_branch': False,
+        })
+
+    def auto_merge(self, number, head, method):
+        if method not in {'merge', 'squash', 'rebase'}:
+            raise Unsupported('Unsupported GitLab merge method')
+        current = self.get_pull(number)
+        if current['head']['sha'] != head or current['state'] != 'open':
+            raise Blocked('Automatic merge source changed or closed')
+        try:
+            self.request(f'{self.prefix}/merge_requests/{number}/merge', 'PUT', {
+                'sha': head,
+                'squash': method == 'squash',
+                'should_remove_source_branch': False,
+                'auto_merge': True,
+                'merge_when_pipeline_succeeds': True,
+            })
+        except Blocked:
+            pass  # Reconcile once after an uncertain write; never repeat the write.
+        pr = self.get_pull(number)
+        if pr['head']['sha'] != head:
+            raise Blocked('Automatic merge head changed; retain the PR and return')
+        if pr.get('merged'):
+            return 'merged'
+        if pr['state'] == 'open' and pr.get('gitlab_auto_merge_enabled'):
+            return 'enabled'
+        raise Blocked('Automatic merge setup could not be verified; retain the PR and return')
+
+    def _normalize_run(self, pipeline):
+        if not isinstance(pipeline, dict) or not pipeline.get('id') or not pipeline.get('sha'):
+            raise Blocked('Workflow run identity is incomplete or mismatched')
+        status, conclusion = _gitlab_ci_state(pipeline.get('status'))
+        return {
+            'id': pipeline['id'],
+            'head_sha': pipeline['sha'],
+            'head_branch': pipeline.get('ref'),
+            'event': pipeline.get('source'),
+            'status': status,
+            'conclusion': conclusion,
+            'html_url': pipeline.get('web_url'),
+        }
+
+    def runs(self, sha=None):
+        query = f'?sha={quote(sha, safe="")}' if sha else ''
+        pipelines = self.pages(self.prefix + '/pipelines' + query)
+        normalized = [self._normalize_run(p) for p in pipelines]
+        return [r for r in normalized if not sha or r['head_sha'] == sha]
+
+    def get_run(self, number):
+        pipeline = self.request(f'{self.prefix}/pipelines/{number}')
+        if not isinstance(pipeline, dict) or pipeline.get('id') != number or not pipeline.get('sha'):
+            raise Blocked('Workflow run identity is incomplete or mismatched')
+        return self._normalize_run(pipeline)
+
+    def jobs(self, number):
+        items = self.pages(f'{self.prefix}/pipelines/{number}/jobs')
+        normalized = []
+        for job in items:
+            if not isinstance(job, dict) or not job.get('id'):
+                raise Blocked('Workflow job inventory is incomplete')
+            status, conclusion = _gitlab_ci_state(job.get('status'))
+            normalized.append({
+                'id': job['id'],
+                'name': job.get('name'),
+                'status': status,
+                'conclusion': conclusion,
+                'steps': [],
+            })
+        return normalized
+
+    def job_log(self, run, job):
+        return command(['glab', 'api', '--hostname', self.glab_host, '-X', 'GET',
+                        f'projects/{self.project_id}/jobs/{job}/trace'], self.root)
+
+
 # Register built-in adapters once. CLI discovery and workspace validation use this map.
-PROVIDERS = {'gitea': Gitea, 'github': GitHub}
+PROVIDERS = {'gitea': Gitea, 'github': GitHub, 'gitlab': GitLab}
