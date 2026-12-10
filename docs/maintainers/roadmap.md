@@ -1,8 +1,11 @@
 # Evolution roadmap
 
-> This document records non-normative direction for future maintenance of this
-> personal harness. It does not add runtime rules, alter adapter schema 1, or
-> override `AGENTS.md` and repository-owned policies.
+> **NON-NORMATIVE — DO NOT AUTO-READ.** This document records future maintenance
+> direction for this personal harness. Stage 2 and Stage 3 describe unimplemented
+> ideas, not existing CLI features or active requirements. Do not read or implement
+> items from this file unless the user explicitly asks to plan or build them. It
+> does not add runtime rules, alter adapter schema 1, or override `AGENTS.md` and
+> repository-owned policies.
 
 ## Guiding principles
 
@@ -46,7 +49,7 @@ onboarding, daily work, triage, and offboarding are symmetric and scriptable:
   - Adapter-collection status (`adapter status`) and machine bootstrap
     (`workspace bootstrap`) helpers so a new machine restores repository bindings
     and client setup cleanly.
-- **Hosting provider parity**: Extended [hosting](hosting.md) with a GitLab
+- **Hosting provider parity**: Extended [hosting](../hosting.md) with a GitLab
   provider (`glab`) alongside Gitea and GitHub so merge preflight, PR/MR binding,
   and CI diagnosis share one boundary.
 

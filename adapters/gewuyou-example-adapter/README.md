@@ -5,7 +5,7 @@ no product rules, project names, framework assumptions, or source code. Copy the
 two files into the primary checkout's `.harness-adapter/<workspace>/` and replace
 the workspace id, member names and roles with the actual system topology. Choose
 a private collection repository, independent adapter repository or local directory
-using the harness's ADAPTERS.md storage and maintenance guide.
+using the harness's `docs/maintainers/adapters.md` storage and maintenance guide.
 
 The adapter describes what repositories make up one workspace and how the
 harness should address them. Each member repository remains the authority for

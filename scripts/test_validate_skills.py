@@ -42,7 +42,7 @@ class SkillDiscoveryTests(unittest.TestCase):
     def assert_finding(self, text):
         findings = validate(self.root)
         self.assertTrue(any(text in finding for finding in findings), findings)
-        self.assertTrue(all('docs/skill-authoring.md' in finding for finding in findings))
+        self.assertTrue(all('docs/maintainers/skill-authoring.md' in finding for finding in findings))
 
     def test_new_skills_are_discovered_without_a_fixed_inventory(self):
         self.add_skill('gewuyou-another')

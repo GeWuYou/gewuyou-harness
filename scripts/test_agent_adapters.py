@@ -365,6 +365,7 @@ class HookTests(unittest.TestCase):
                 context = agent_adapters.session_context({'session_id': 's-h', 'source': 'compact'})
         self.assertFalse(any('workspace' in call.args[0] for call in run.call_args_list if call.args))
         self.assertIn('workspace context skipped: board `harness-docs` maintains the harness itself', context)
+        self.assertIn('docs/maintainers/roadmap.md as non-normative', context)
         self.assertIn('Harness self-maintenance board', context)
         self.assertNotIn('--workspace harness', context)
         self.assertNotIn('workspace context unavailable', context)

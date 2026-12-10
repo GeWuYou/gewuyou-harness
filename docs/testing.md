@@ -1,5 +1,7 @@
 # Testing standard
 
+> Runtime testing standard — load when selecting test layers, handling failures or reporting delivery evidence.
+
 Contributors and agents use the member repository's engineering rules, entrypoints,
 fixtures and acceptance criteria. Each member's testing guide should identify the risk,
 test location, narrowest command, prerequisites and observable pass condition. Follow

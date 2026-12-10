@@ -29,8 +29,7 @@ case is useful when inference itself is a public contract and existing coverage
 misses the failure. Reuse existing tooling and validate malformed runtime inputs
 when the affected boundary accepts them.
 
-Historical provenance and the unresolved original external source are recorded in
-[metadata](metadata.json). Language references are the official
+Language references are the official
 [TypeScript inference handbook](https://www.typescriptlang.org/docs/handbook/type-inference.html)
 and [satisfies documentation](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html).
 Dependency additions and API redesign require the active task's scope.

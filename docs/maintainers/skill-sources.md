@@ -1,8 +1,10 @@
 # Skill 来源与上游维护
 
-来源清单 [skill-sources.json](../skill-sources.json) 负责已采用来源的固定版本、关注范围、
-本地映射和许可。任务选择仍以 [技能速查表](skills.md) 为准。
-[SOURCE.json](../SOURCE.json) 保留原始迁移历史，各 skill 的 metadata 保存具体适配和来源缺口。
+> Harness 维护者规范：仅在审计或更新外部上游 skill 来源时阅读；日常产品任务无需读取。
+
+来源清单 [skill-sources.json](../../skill-sources.json) 负责已采用来源的固定版本、关注范围、
+本地映射和许可。任务选择仍以 [技能速查表](../skills.md) 为准。
+[SOURCE.json](../../SOURCE.json) 保留原始迁移历史，各 skill 的 metadata 保存具体适配和来源缺口。
 
 ## 记录与升级
 
@@ -49,3 +51,7 @@ python3 scripts/check_skill_sources.py --online --json
 报告保持基线和语义记录完整。404 表示端点无法核验；成功读取完整树后发现路径消失才报告删除。
 联网时可从环境变量 `GITHUB_TOKEN` 获取 API 认证，报告仅包含状态和变化信息。
 定时工作流在默认分支生效，交付记录需区分手动运行证据和首次实际调度证据。
+
+## UI/UX 数据维护校验
+
+更新 `gewuyou-ui-ux-pro-max` 数据集或脚本时，必须运行其相关性评估器（`evaluate-relevance.py`）和单元测试（已包含在 `scripts/check.py` 中），包括 7 条 Refactoring UI 回归查询，并保留既有判定与阈值；上游版本与本地适配记录保存在该 skill 的 `metadata.json` 与 `LICENSE.txt` 中。

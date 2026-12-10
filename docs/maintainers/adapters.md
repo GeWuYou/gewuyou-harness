@@ -1,5 +1,7 @@
 # Adapter schema 1
 
+> Adapter schema 1 & storage guide. Read only when creating, editing, or troubleshooting a workspace adapter; skip during ordinary product tasks.
+
 An adapter is data describing repository composition, relationships, capability
 mappings and cross-repository workflows. Member repositories own their source,
 AGENTS.md, skills, design and engineering rules. Neither core nor adapter copies
@@ -10,7 +12,7 @@ must become a generic parameter or stay in its owning repository.
 
 Optional `worktree.runtime` references `status` and `destroy` capability names,
 both owned by the same member at its root. Status uses effect `check`, destroy
-uses `service`. See [task lifecycle](docs/task-lifecycle.md) for the JSON identity
+uses `service`. See [task lifecycle](../task-lifecycle.md) for the JSON identity
 and guarded cleanup protocol. Existing schema 1 adapters without it remain valid.
 `--checkout` selects a registered member worktree without altering local mappings.
 
@@ -21,7 +23,7 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
 - `members.<id>`: one distinct Git checkout per member, with `role`, optional
   `required_files` relative to its root, optional `repository` remote identity and `hosting` table. Hosting declares
   `provider` (`gitea`, `github` or `gitlab`), optional credential-free `api_url` and
-  `merge_method` (`merge`, `squash` or `rebase`). See [hosting](docs/hosting.md).
+  `merge_method` (`merge`, `squash` or `rebase`). See [hosting](../hosting.md).
   Remote identities normalize HTTPS/SSH transport, without contacting the remote.
 - `capabilities.<id>`: required `member`, nonempty string-array `argv`,
   `effect` (`check`, `generate`, `service`, `publish`, `deploy`), optional
@@ -47,7 +49,7 @@ projects need not declare or implement it.
 The optional `evidence-upload` capability (effect `publish`) enables screenshots in
 PR descriptions. The PR helper appends one absolute image path and expects stdout
 `{"url": "https://…"}`; a nonzero exit or another reply blocks the PR write.
-Without it, local images become text notes. See [reporting](docs/reporting.md).
+Without it, local images become text notes. See [reporting](../reporting.md).
 
 ## Local binding and context
 

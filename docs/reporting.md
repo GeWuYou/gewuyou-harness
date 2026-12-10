@@ -1,5 +1,7 @@
 # Reporting
 
+> Runtime reporting standard — load when writing task reports, board reports or PR descriptions.
+
 One report shape for every project: a task's final report in the conversation,
 the team lead's board report (`board.py report`) and a PR description. A worker's
 report to its lead keeps its fixed field block; the lead turns it into this shape.
@@ -74,11 +76,12 @@ map the three core questions into its sections instead of adding duplicates.
 A remote description never carries local paths: readers cannot open them and they
 reveal the local machine. The PR helper rewrites every local image before writing:
 
-- When the adapter declares an `evidence-upload` capability (see
-  [ADAPTERS.md](../ADAPTERS.md#manifest)), each image is published through that
-  project-owned command and its link replaced by the returned URL. Results are
-  cached per file content in `uploads.json` beside the images, so retries do not
-  upload twice. A dry run lists planned uploads without running the command.
+- When the adapter declares an `evidence-upload` capability (`effect: publish`;
+  appends one absolute image path and expects stdout `{"url": "https://…"}`),
+  each image is published through that project-owned command and its link replaced
+  by the returned URL. Results are cached per file content in `uploads.json`
+  beside the images, so retries do not upload twice. A dry run lists planned
+  uploads without running the command.
 - Otherwise each image becomes a text note naming its file, and the table keeps its
   shape. Upload is off by default.
 

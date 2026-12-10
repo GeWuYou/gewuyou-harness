@@ -1,5 +1,7 @@
 # Gewuyou harness
 
+> Human overview and CLI reference. Agents operating in this workspace follow [AGENTS.md](AGENTS.md).
+
 The harness is a product-neutral personal workflow layer. A workspace adapter
 describes a system made from independent repositories; the repositories own
 their implementation rules and remain usable without this project.
@@ -7,11 +9,11 @@ their implementation rules and remain usable without this project.
 ## Skills
 
 - [查找 skill：中文任务速查表](docs/skills.md) — 按任务选择能力，查看区别与调用示例。
-- [维护 skill：编写与引入规范](docs/skill-authoring.md) — 新增、引入、重命名或修改 skill 时遵循的要求。
+- [维护 skill：编写与引入规范](docs/maintainers/skill-authoring.md) — 新增、引入、重命名或修改 skill 时遵循的要求。
 
 ## Select a workspace
 
-Prepare an adapter using the [storage and maintenance guide](ADAPTERS.md#storage-and-maintenance).
+Prepare an adapter using the [storage and maintenance guide](docs/maintainers/adapters.md#storage-and-maintenance).
 The recommended location is the primary checkout's ignored
 `.harness-adapter/<workspace>/`. Then create a local, ignored `.local/targets.toml` from
 [`targets.toml.example`](targets.toml.example). It maps workspace and member
@@ -100,7 +102,7 @@ Git members: model their commands as capabilities of the same member.
 
 ## Agent context
 
-See [architecture and maintenance](ARCHITECTURE.md). `workspace context --compact`
+See [architecture and maintenance](docs/maintainers/architecture.md). `workspace context --compact`
 shows the selected member's branch, dirty state and capability names. `workspace
 doctor` emits stable diagnostic codes and recovery suggestions without executing
 capabilities. A ready doctor result proves only local routing prerequisites,
@@ -184,35 +186,19 @@ and `python3 scripts/board.py archive <board>` (`--force` cancels open items).
 
 ### Workflow acceptance and measurement
 
-When preparing workflow/skill changes for commit, validate changed skills with
-skill-creator's `quick_validate.py`, run the harness checks above, validate changed
-adapter manifests, and use member-owned scoped checks for changed project rules.
-Structural checks do not prove agent behavior. Review these representative cases
-against the instructions, then record actual behavior when exercising the workflow:
-
-| Request or state | Expected behavior |
-| --- | --- |
-| Several rounds of feature, fix, optimization or refactor work | Show the changed effect; no routine test updates, check plans or gates |
-| A concrete bug needs a diagnostic test | Explain the question and run the smallest useful test; no automatic acceptance sweep |
-| Commit accumulated changes | Review all task-owned changes and consumers, update necessary tests, run scoped checks, then commit the reviewed scope |
-| Prepare only, or express satisfaction | Preparation stops before staging/committing; satisfaction alone triggers neither |
-| Existing tests are sufficient, or a later push/PR uses unchanged inputs | Reuse coverage/evidence without mechanical test additions or repeated checks |
-| Unrelated changes or partial staging | Preserve unrelated work; do not use mismatched working-tree evidence for the proposed commit |
-| Missing dependencies, failed checks or no matching tests | Report the concrete failure/gap; do not manufacture a pass |
-| Explicit test, validation or failing-test repair request | Perform the requested work immediately within its scope |
-
-For representative real tasks, compare similar before/after cases using time to
-viewable effect per iteration, repeated check count, commit-preparation duration
-and CI regressions. Keep task observations in the conversation or an ignored
-`.local/` note, with scope and environment differences; do not invent a baseline
-or claim an unmeasured speedup. Include preparation rework in the comparison.
+When preparing workflow or skill changes for commit, validate changed skills with
+skill-creator's `quick_validate.py`, run `scripts/check.py`, validate changed adapter
+manifests, and use member-owned scoped checks for changed project rules. Phase boundaries
+live in [AGENTS.md](AGENTS.md#iteration-and-commit-preparation); representative behavioral
+cases, offline grading, and before/after measurement rules live in
+[workflow evaluation](docs/maintainers/workflow-evaluation.md).
 
 ## Adapter contract and maintenance boundaries
 
-See [schema 1](ADAPTERS.md) and the
+See [schema 1](docs/maintainers/adapters.md) and the
 [example adapter](adapters/gewuyou-example-adapter/README.md).
 Adapters may use one private collection repository, independent repositories or
-local directories. Choose a maintenance mode in the [adapter storage guide](ADAPTERS.md#storage-and-maintenance).
+local directories. Choose a maintenance mode in the [adapter storage guide](docs/maintainers/adapters.md#storage-and-maintenance).
 Harness session refresh updates the harness core. Adapter synchronization and
 backup follow the selected maintenance mode.
 
@@ -229,7 +215,7 @@ namespace. Changing a namespace is a migration, never incidental cleanup.
 
 [SOURCE.json](SOURCE.json) records historical provenance, not runtime instructions.
 Adopted external skill sources and weekly drift reports follow
-[source maintenance](docs/skill-sources.md), with fixed revisions in
+[source maintenance](docs/maintainers/skill-sources.md), with fixed revisions in
 [skill-sources.json](skill-sources.json).
 Original licenses and attribution are retained. Multi-agent work uses native
 collaboration for bounded requests or the explicit team-lead skill for a durable

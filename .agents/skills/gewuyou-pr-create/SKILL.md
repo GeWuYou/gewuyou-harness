@@ -5,7 +5,7 @@ description: Create or reconcile the current selected workspace Gitea or GitHub 
 
 # PR Create
 
-Use this skill for requested PR operations or the user's standing autonomous delivery workflow. Explicit task limits win. The selected repository's `AGENTS.md` remains authoritative. This adaptation is based on source revision `66164821c454c37e31626967c0bfb680c8d10777`.
+Use this skill for requested PR operations or the user's standing autonomous delivery workflow. Explicit task limits win. The selected repository's `AGENTS.md` remains authoritative.
 
 
 Apply the [current review requirements](../../../docs/task-lifecycle.md#review-requirements)

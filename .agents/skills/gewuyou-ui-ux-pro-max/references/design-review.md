@@ -14,8 +14,6 @@ before proposing a new direction. Repository components, tokens and user instruc
 determine implementation. Keep the review bounded to the affected surface.
 
 Adapted from Paul Bakaus's Impeccable surface-purpose and incumbent-identity guidance.
-The exact revision and file are recorded under `impeccable` in the
-[source manifest](../../../../skill-sources.json).
 Retained notices are in [Apache-2.0](../../../../licenses/impeccable/LICENSE)
 and [NOTICE](../../../../licenses/impeccable/NOTICE.md).
 The local adaptation uses existing repository context and validation procedures.

@@ -1,7 +1,9 @@
 # Skill 编写与维护规范
 
+> Harness 维护者规范：仅在新增、引入、重命名或修改本仓库 skill 时阅读；日常产品任务无需读取。
+
 本规范适用于本仓库 skill 的新增、自建、外部引入、重命名和行为变更。
-选择能力请看[任务速查表](skills.md)；执行细节由各 skill 的 `SKILL.md` 拥有。
+选择能力请看[任务速查表](../skills.md)；执行细节由各 skill 的 `SKILL.md` 拥有。
 
 ## 先确定职责
 
@@ -23,7 +25,7 @@
 | `SKILL.md` 的 `description` | agent 发现与选用 | 简短说明能力及触发条件；仅在能防止误选时添加排除条件 |
 | `SKILL.md` 正文及引用 | agent 执行规则 | 正文保留必要流程与边界，条件性细节按需链接；不复制仓库规则或通用手册 |
 | `agents/openai.yaml` | 菜单与调用配置 | 每个 skill 必须提供，展示文案以此为准 |
-| [任务速查表](skills.md) | 人的选择线索 | 每项包含场景、结果、关键区别、中文示例和原始 skill 链接，不复制执行流程 |
+| [任务速查表](../skills.md) | 人的选择线索 | 每项包含场景、结果、关键区别、中文示例和原始 skill 链接，不复制执行流程 |
 
 现有英文标识、描述和执行规则无需为 UI 汉化而翻译。未来描述使用能准确区分能力的语言，
 不维护重复的中英双份规则。菜单文案采用中文，保留必要的技术名词。
@@ -66,7 +68,7 @@ interface:
 速查条目使用直接指向 `../.agents/skills/<name>/SKILL.md` 的相对 Markdown 链接，
 调用示例使用完整英文标识。重命名时同时检查提示中的旧调用名和其他 skill 的引用。
 不要增加第二套技能清单、生成器或导航 skill 作为维护前置条件。唯一例外是
-[客户端适配](agent-adapters.md)的确定性投影：`.claude/skills/` 与 `.claude/agents/` 只含由规范 skill 及简报生成的发现元数据和指向，
+[客户端适配](../agent-adapters.md)的确定性投影：`.claude/skills/` 与 `.claude/agents/` 只含由规范 skill 及简报生成的发现元数据和指向，
 不复制正文；新增、删除、重命名或修改 `description`、调用策略后运行
 `python3 scripts/agent_adapters.py sync`，`check.py` 会报告漂移。客户端专有字段不写入规范 frontmatter。
 
