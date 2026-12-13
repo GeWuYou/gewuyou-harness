@@ -104,6 +104,12 @@ necessity or consequential design tradeoffs, use [engineering
 analysis](.agents/skills/gewuyou-engineering-analysis/SKILL.md) when deeper analysis is useful; routine
 edits remain direct.
 
+- **Preserve reusable guidance as you work.** Consider whether the task establishes or changes a
+  constraint, design decision or regression safeguard that future contributors need. When it does, update
+  the owning repository's authoritative guidance in the same authorized change without waiting for a
+  separate request. Explain why the rule matters and how to verify it. Prefer updating an existing source
+  and linking to it. Skip task logs, speculative rules and duplicate summaries. Keep product rules in the
+  member repository and respect read-only, plan-only and narrower task boundaries.
 - Product content serves the current user task. Do not add slogans, repeated introductions, AI
   self-description or implementer-facing explanations without task value; preserve necessary labels,
   business rules, states, errors, consent and action consequences. When an interface is unclear, identify
