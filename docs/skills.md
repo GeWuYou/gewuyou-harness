@@ -81,4 +81,5 @@
 | --- | --- | --- |
 | 按项目风格圣经与清单分批制作并替换 2D 精灵表、建筑、Boss 与 UI 贴图：[2D 美术资产分批替换](../.agents/skills/gewuyou-art-asset-pipeline/SKILL.md) | 串联风格锚定生图、#00FF00 绿幕色键去溢色、4×4/可变帧率序列切片合行（`splice-row`/`row_frames`）、防滑步/防跳头/防闪腿步态量化门禁（`audit-walk`/`preview-walk-scroll`）、双阵营概览与动态 GIF 验收，以及惰性加载回退与来源登记；保留只读、不提交和配额保护边界 | `使用 $gewuyou-art-asset-pipeline 按风格圣经与清单生成并验收下一批 2D 单位与建筑贴图，暂不提交。` |
 | 用可编辑分层配方、CC0 录音与程序化 DSP/Modal 合成批量产出游戏音效：[混合音频与程序化音效管线](../.agents/skills/gewuyou-audio-asset-pipeline/SKILL.md) | 统一分层配方渲染多变体 WAV、分级 RMS/爆音/循环接缝/视觉击点声学门禁、单文件 HTML 试听评审页、`audio_manifest.json` 导出与 SHA-256 来源台账；不依赖黑盒音频生成模型，保留只读与授权边界 | `使用 $gewuyou-audio-asset-pipeline 为当前项目生成、审计并导出分层音效与试听页，暂不提交。` |
+| 迭代程序化 2D 矢量/精灵与 GPU 特效、打击感及着色器：[2D 矢量与 GPU 特效工作台](../.agents/skills/gewuyou-vfx-workbench/SKILL.md) | 串联隔离 Xvfb 资产单件与概览表渲染、覆盖率/裁切/对比度/70-20-10 亮度层级量化审计、`GeWuYou.GFramework.Godot.Vfx` 接入（池化特效、局部顿帧、平方震屏、内置着色器）与 `gl_compatibility` 分层规范；保留只读与隔离预览边界 | `使用 $gewuyou-vfx-workbench 为当前项目渲染隔离资产预览、执行量化工艺审计并接入 GPU 特效，暂不提交。` |
 

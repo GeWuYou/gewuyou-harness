@@ -59,3 +59,4 @@ python3 scripts/check_skill_sources.py --online --json
 ## 本地原创技能的概念参考
 
 - **`gewuyou-audio-asset-pipeline`**（审查日期：`2026-12-14`）：本地原创零依赖实现（未直接搬运上游代码），概念参考了 [`owoevan-dev/sfx-skill`](https://github.com/owoevan-dev/sfx-skill)（MIT，分层合成 + CC0 实地录音 + 声学指标测量 + 单文件 HTML 试听页）与 [`winkidney/pixelfx-godot`](https://github.com/winkidney/pixelfx-godot) `port/sfx/`（MIT，分类别 RMS 响度分级与视觉击点对齐校验）。
+- **`gewuyou-vfx-workbench`**（审查日期：`2026-12-14`）：本地原创规范与检查清单（未直接搬运上游代码），概念参考了 [`patch-gg/pixelfx`](https://github.com/patch-gg/pixelfx)（MIT，隔离特效工作台与单效果独立预览迭代闭环）、[`winkidney/pixelfx-godot`](https://github.com/winkidney/pixelfx-godot)（MIT，Godot 视效节拍与验证思路）以及 [`HoangLong256/spritefx`](https://github.com/HoangLong256/spritefx)（MIT，图集清单与定量视觉工艺校验）。
