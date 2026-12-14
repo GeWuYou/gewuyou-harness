@@ -2,8 +2,9 @@
 
 > Runtime reporting standard — load when writing task reports, board reports or PR descriptions.
 
-One report shape for every project: a task's final report in the conversation,
-the team lead's board report (`board.py report`) and a PR description. A worker's
+One report shape for every project: a task's final delivery report (both the
+conversation summary and the default Markdown report file below), the team
+lead's board report (`board.py report`) and a PR description. A worker's
 report to its lead keeps its fixed field block; the lead turns it into this shape.
 
 ## Format
@@ -63,6 +64,33 @@ does not establish acceptance on its own (see
 
 Non-visual evidence uses the same pairing: two command-output code blocks, or a
 metrics table that states the method and sample count for both sides.
+
+## Default delivery report file
+
+Substantive completed tasks (feature implementation, bug fixes, refactors or
+deliveries) write a durable Markdown delivery report file by default
+(`reporting.enabled = true`), following the section order above and pairing
+before/after screenshots when visual or UI behavior changed:
+
+- **Pooled worktree tasks**: write `<task_local_space>/evidence/report.md`
+  (under `.local/tasks/<lease_id>/evidence/`, retained after worktree release).
+- **Sessions without a worktree lease**: write
+  `<session_local_space>/evidence/report.md` (obtained via
+  `python3 scripts/harness.py local dir --session <session>`).
+- **Manager-mode boards**: use the board's `board.py report` output under its
+  retained board space.
+- **Client presentation**: clients with a native user-facing report artifact
+  follow [agent adapters](agent-adapters.md#action-mapping) (for example,
+  Antigravity also writes a user-facing `walkthrough.md` artifact alongside
+  `evidence/report.md`).
+
+Pure questions, read-only exploration and plan-only turns do not write a
+delivery report file. Automatic delivery report files are skipped when the
+current user explicitly opts out or when the selected workspace adapter
+declares `[reporting]` with `enabled = false` in `workspace.toml` (surfaced as
+`reporting.enabled: false` in `workspace context` and `workspace start`).
+Opting out disables automatic delivery report files without suppressing PR
+descriptions or explicit `board.py report` commands.
 
 ## Overrides
 

@@ -173,7 +173,7 @@ def contained(root, value):
 def validate_manifest(adapter):
     adapter = Path(adapter).expanduser().resolve(strict=True)
     data = read_toml(adapter / "workspace.toml")
-    keys(data, {"workspace","members","capabilities","relations","workflows","worktree"}, "manifest")
+    keys(data, {"workspace","members","capabilities","relations","workflows","worktree","reporting"}, "manifest")
     info = data.get("workspace")
     keys(info, {"id","schema","default_member","marker_prefix","default_base_branch"}, "workspace")
     if type(info.get("schema")) is not int or info["schema"] != 1:
@@ -268,6 +268,10 @@ def validate_manifest(adapter):
         for value in link: relative(value)
         if link[1] in seen: raise ValueError("duplicate shared-link target")
         seen.add(link[1])
+    reporting=data.get("reporting",{})
+    keys(reporting, {"enabled"}, "reporting")
+    if "enabled" in reporting and type(reporting["enabled"]) is not bool:
+        raise ValueError("reporting.enabled must be a boolean")
     return data
 
 def _manifest(adapter):
@@ -326,6 +330,8 @@ class Workspace:
     def shared_links(self): return self.data.get("worktree",{}).get("shared_links",[])
     @property
     def default_base_branch(self): return self.data["workspace"].get("default_base_branch")
+    @property
+    def reporting_enabled(self): return self.data.get("reporting", {}).get("enabled", True)
 
 def hosting_context(member, spec):
     from hosting import configuration, Blocked
@@ -340,6 +346,7 @@ def instruction_context(ws):
     readme = contained(ws.adapter, "README.md")
     return {
         "adapter_guidance": {"path": str(readme), "exists": readme.is_file()},
+        "reporting": {"enabled": ws.reporting_enabled},
         "rule": ("Before starting work, read the file at adapter_guidance.path when "
                  "adapter_guidance.exists is true for entrypoints and policy references. "
                  "For delivery, CI waiting, monitoring and handoff, apply current user instructions, "

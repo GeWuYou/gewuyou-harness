@@ -432,3 +432,31 @@ class CentralAdapterDirectoryTests(unittest.TestCase):
         self.assertEqual(parsed['workspaces'], {})
         with self.assertRaisesRegex(ValueError, 'must define workspaces'):
             workspace.local_config(empty_cfg)
+
+    def test_reporting_enabled_defaults_true_and_allows_adapter_opt_out(self):
+        import harness
+        primary, adapter, _, config = self.fixture('reporting')
+        manifest = adapter / 'workspace.toml'
+        base_text = manifest.read_text(encoding='utf-8')
+        with patch.object(workspace, 'ROOT', primary):
+            selected = workspace.load_workspace('fixture', config_path=config)
+        self.assertTrue(selected.reporting_enabled)
+        self.assertEqual(workspace.instruction_context(selected)['reporting'], {'enabled': True})
+        self.assertEqual(harness.environment(selected, workspace.member_for(selected))['GEWUYOU_REPORTING_ENABLED'], '1')
+
+        manifest.write_text(base_text + '\n[reporting]\nenabled = false\n', encoding='utf-8')
+        with patch.object(workspace, 'ROOT', primary):
+            disabled = workspace.load_workspace('fixture', config_path=config)
+        self.assertFalse(disabled.reporting_enabled)
+        self.assertEqual(workspace.instruction_context(disabled)['reporting'], {'enabled': False})
+        self.assertEqual(harness.environment(disabled, workspace.member_for(disabled))['GEWUYOU_REPORTING_ENABLED'], '0')
+
+        for invalid, pattern in (
+            ('\n[reporting]\nenabled = "false"\n', 'reporting.enabled must be a boolean'),
+            ('\n[reporting]\nenabled = 0\n', 'reporting.enabled must be a boolean'),
+            ('\n[reporting]\nformat = "html"\n', 'invalid or unknown fields in reporting'),
+        ):
+            with self.subTest(invalid=invalid):
+                manifest.write_text(base_text + invalid, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, pattern):
+                    workspace.validate_manifest(adapter)

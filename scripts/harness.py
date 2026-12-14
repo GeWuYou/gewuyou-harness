@@ -21,7 +21,8 @@ def environment(ws, member):
                GEWUYOU_MARKER_PREFIX=ws.marker_prefix,
                GEWUYOU_SHARED_LINKS=json.dumps(ws.shared_links),
                GEWUYOU_DEFAULT_BASE_BRANCH=ws.default_base_branch or "",
-               GEWUYOU_POOL_BASE_REF=ws.data.get("worktree",{}).get("base_ref",""))
+               GEWUYOU_POOL_BASE_REF=ws.data.get("worktree",{}).get("base_ref",""),
+               GEWUYOU_REPORTING_ENABLED="1" if ws.reporting_enabled else "0")
     env['GEWUYOU_MAX_WORKTREE_SLOTS']=str((ws.policy or {}).get('max_slots',8))
     hosting = ws.data['members'][member.name].get('hosting', {})
     origin = subprocess.run(['git', '-C', str(member.path), 'config', '--get', 'remote.origin.url'],

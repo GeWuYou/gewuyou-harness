@@ -122,7 +122,7 @@ exclusive writers; the existing board `worker` object retains handoff history.
 
 - [Task lifecycle](../task-lifecycle.md): autonomous acceptance, delivery and resource release.
 - [Adapter contract](adapters.md): binding and capability changes.
-- [Reporting](../reporting.md): report order, paired screenshots and evidence publication (`scripts/evidence.py`).
+- [Reporting](../reporting.md): report order, default delivery report files with adapter opt-out (`[reporting] enabled = false`), paired screenshots and evidence publication (`scripts/evidence.py`).
 - [Agent client adapters](../agent-adapters.md): Codex/Claude Code/Antigravity discovery, action mapping and platform conventions.
 - [Skill authoring](skill-authoring.md) & [skill sources](skill-sources.md): skill maintenance and upstream source drift.
 - [Workflow evaluation](workflow-evaluation.md): representative cases, measurements and offline trace grading.

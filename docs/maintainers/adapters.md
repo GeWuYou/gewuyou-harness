@@ -37,6 +37,11 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
 - `worktree`: optional `base_ref` and `shared_links` (source/target pairs).
   Used by the numbered pool helper when supported by the selected member. Links are optional and bounded
   to repository-relative paths; no built-in product file list.
+- `reporting`: optional `enabled` boolean (default `true`). Controls whether
+  substantive completed tasks write a default delivery report file (see
+  [reporting](../reporting.md)); set `enabled = false` to opt out for a
+  workspace. Surfaced as `reporting.enabled` in `workspace context` (including
+  `--compact`) and `workspace start`.
 
 Capabilities are trusted local commands, like scripts in a checked-out repository.
 Parsing does not execute them. An effect label informs the agent; it does not

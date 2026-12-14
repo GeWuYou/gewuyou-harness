@@ -139,7 +139,10 @@ reporting regression evidence.
   staging; report a concrete blocker when it cannot be established, without staging unrelated work.
 - Task final reports, board reports and PR descriptions follow [reporting](docs/reporting.md): Markdown,
   conclusion first, then before, change and after, verification and open items, with paired screenshots
-  side by side; repository templates and rules override it.
+  side by side; repository templates and rules override it. Substantive completed tasks write a delivery
+  report file by default (`evidence/report.md`, plus the client's native report artifact per
+  [agent adapters](docs/agent-adapters.md) when supported) unless the user opts out or the selected
+  workspace adapter declares `[reporting]` `enabled = false` (`reporting.enabled: false` in context).
 - Keep deferred validation with the task, including a short handoff note when needed, and reconstruct it
   from the actual diff on resumption rather than treating it as indefinite test debt. Push/PR steps reuse
   valid evidence instead of rerunning checks just because the phase changed; full acceptance remains in
