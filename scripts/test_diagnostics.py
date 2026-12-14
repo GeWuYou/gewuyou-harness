@@ -114,3 +114,17 @@ class DiagnosticTests(fixtures.AdapterFixture):
         with patch.dict(os.environ, {'GEWUYOU_LOCAL_DIR': str(local_dir), 'GEWUYOU_LOCAL_WARN_BYTES': '99999999'}):
             clean = json.loads(self.run_main('workspace', 'doctor').stdout)
         self.assertFalse(any(f['code'] == 'LOCAL_SPACE_HIGH' for f in clean['findings']))
+
+    def test_context_reports_default_and_disabled_reporting(self):
+        for flags in ((), ('--compact',)):
+            with self.subTest(state='default', flags=flags):
+                result = self.run_main('workspace', 'context', *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)['reporting'], {'enabled': True})
+        manifest = self.adapter / 'workspace.toml'
+        manifest.write_text(manifest.read_text(encoding='utf-8') + '\n[reporting]\nenabled = false\n', encoding='utf-8')
+        for flags in ((), ('--compact',)):
+            with self.subTest(state='disabled', flags=flags):
+                result = self.run_main('workspace', 'context', *flags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)['reporting'], {'enabled': False})

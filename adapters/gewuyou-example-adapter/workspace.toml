@@ -37,3 +37,8 @@ effect = "check"
 
 [workflows.integration]
 steps = ["service-check", "client-check"]
+
+# Optional: substantive deliveries write a report file by default.
+# Set enabled = false to opt out for this workspace.
+# [reporting]
+# enabled = false

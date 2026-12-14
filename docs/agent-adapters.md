@@ -61,6 +61,7 @@ command, so adapter drift is caught mechanically instead of by review.
 | Query context at session start/resume | Run `harness.py workspace context` | Fresh context subprocess after the chat refresh result | Run `harness.py workspace context` |
 | Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension | Built-in `browser` subagent |
 | Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint | Same harness workflow (`worktree_manager.py`) and member entrypoint |
+| Write default delivery report file | Write `<task-or-session>/evidence/report.md` and link it in the final reply (skip when `reporting.enabled` is `false` or user opts out) | Write `<task-or-session>/evidence/report.md` and link it in the final reply (skip when `reporting.enabled` is `false` or user opts out) | Write `<task-or-session>/evidence/report.md` and present a user-facing `walkthrough.md` artifact (embed paired screenshots when visual behavior changed; skip when `reporting.enabled` is `false` or user opts out) |
 | Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` | None (trace grading currently supports Codex and Claude Code CLIs) |
 
 Task isolation follows the selected member's supported worktree entrypoint under
