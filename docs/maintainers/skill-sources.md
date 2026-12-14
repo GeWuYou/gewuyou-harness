@@ -55,3 +55,7 @@ python3 scripts/check_skill_sources.py --online --json
 ## UI/UX 数据维护校验
 
 更新 `gewuyou-ui-ux-pro-max` 数据集或脚本时，必须运行其相关性评估器（`evaluate-relevance.py`）和单元测试（已包含在 `scripts/check.py` 中），包括 7 条 Refactoring UI 回归查询，并保留既有判定与阈值；上游版本与本地适配记录保存在该 skill 的 `metadata.json` 与 `LICENSE.txt` 中。
+
+## 本地原创技能的概念参考
+
+- **`gewuyou-audio-asset-pipeline`**（审查日期：`2026-12-14`）：本地原创零依赖实现（未直接搬运上游代码），概念参考了 [`owoevan-dev/sfx-skill`](https://github.com/owoevan-dev/sfx-skill)（MIT，分层合成 + CC0 实地录音 + 声学指标测量 + 单文件 HTML 试听页）与 [`winkidney/pixelfx-godot`](https://github.com/winkidney/pixelfx-godot) `port/sfx/`（MIT，分类别 RMS 响度分级与视觉击点对齐校验）。
