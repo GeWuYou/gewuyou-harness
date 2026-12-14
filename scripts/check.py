@@ -17,5 +17,5 @@ run(f'{ui_skill}/validate_data.py')
 run('-m', 'unittest', 'discover', '-s', f'{ui_skill}/tests')
 run(f'{ui_skill}/evaluate-relevance.py')
 run('-m', 'unittest', 'discover', '-s', 'scripts', '-p', 'test_*.py')
-for skill in ['gewuyou-worktree-manager', 'gewuyou-pr-create']:
+for skill in ['gewuyou-worktree-manager', 'gewuyou-pr-create', 'gewuyou-audio-asset-pipeline']:
     run('-m', 'unittest', 'discover', '-s', f'.agents/skills/{skill}/scripts')

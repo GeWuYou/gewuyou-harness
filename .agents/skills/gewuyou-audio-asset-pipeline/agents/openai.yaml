@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 混合音频与程序化音效管线"
+  short_description: "用分层配方、CC0录音与DSP合成批量产出、审计并导出游戏音效与试听页"
+  default_prompt: "使用 $gewuyou-audio-asset-pipeline 按当前项目的声学规范设计、合成、审计并导出分层音效与试听页，不自动提交未授权改动。"
