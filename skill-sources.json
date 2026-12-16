@@ -700,6 +700,359 @@
         "included": "Retain the pinned upstream NOTICE verbatim. Its added entries describe upstream browser-extension fonts and consent rules.",
         "excluded": "Keep the existing conceptual guidance on surface purpose, incumbent identity, and rendered review. The launcher, screenshots, context and playbook changes belong to the upstream implementation."
       }
+    },
+    {
+      "id": "jeff-live2d",
+      "repository": "jeffstudio-dev/Jeff-live2d",
+      "revision": "de781859a3a0794108d78bbd5291c779d83d8823",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/jeff-live2d/LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        ".agents/skills/jeff-live2d-skill/SKILL.md",
+        ".agents/skills/jeff-live2d-skill/references/banana_prompts.md",
+        ".agents/skills/jeff-live2d-skill/references/layer_planning.md",
+        ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md",
+        ".agents/skills/jeff-live2d-skill/references/pitfalls_and_qa_checklist.md",
+        ".agents/skills/jeff-live2d-skill/references/review_rounds.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "7ae10f08065a39964a0caa02cbbdf57b640bf204",
+        ".agents/skills/jeff-live2d-skill/SKILL.md": "75943f21570a916aff3353182e5f99a1d285ecef",
+        ".agents/skills/jeff-live2d-skill/references/banana_prompts.md": "971b36e59df5edc0308d2dd68557d1b3fff5d3d3",
+        ".agents/skills/jeff-live2d-skill/references/layer_planning.md": "af993dc113a2ec6ebcf6630f003f8455efe6794b",
+        ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md": "cef6cd14e3194926b3d7db306227bffb22b1faf2",
+        ".agents/skills/jeff-live2d-skill/references/pitfalls_and_qa_checklist.md": "2173e210fb0e4f15dcd1bbe700f40ffda8345e24",
+        ".agents/skills/jeff-live2d-skill/references/review_rounds.md": "3a2a65352822a28b2551ed06b363e2f2eccbb8b4"
+      },
+      "mappings": [
+        {
+          "local": "licenses/jeff-live2d/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-live2d-portrait/SKILL.md",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/SKILL.md",
+            ".agents/skills/jeff-live2d-skill/references/banana_prompts.md",
+            ".agents/skills/jeff-live2d-skill/references/review_rounds.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-live2d-portrait/references/layer-planning.md",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/references/layer_planning.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-live2d-portrait/references/motion-and-pitfalls.md",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md",
+            ".agents/skills/jeff-live2d-skill/references/pitfalls_and_qa_checklist.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-live2d-portrait/scripts/audit_portrait_rig.py",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md",
+            ".agents/skills/jeff-live2d-skill/references/review_rounds.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-art-asset-pipeline/SKILL.md",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/references/banana_prompts.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-art-asset-pipeline/scripts/audit_layer_integrity.py",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/references/review_rounds.md",
+            ".agents/skills/jeff-live2d-skill/references/pitfalls_and_qa_checklist.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-game-ui-craft/references/workbench-ux.md",
+          "sources": [
+            ".agents/skills/jeff-live2d-skill/SKILL.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual methodology for native transparent batch layer decomposition, displacement-budgeted underlap painting, C-infinity mesh deformation invariants, S1-S6/A-F QA gates, 18 pitfalls, and interactive workbench inspection UX.",
+        "excluded": "Upstream sample character artwork, browser automation scripts targeting specific web apps, and WebGL2 frontend runtime files."
+      }
+    },
+    {
+      "id": "jeff-fx-forge",
+      "repository": "jeffstudio-dev/Jeff-FX-forge",
+      "revision": "cd47f285c8833f84119592c6210ca560e3da4528",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/jeff-fx-forge/LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        "docs/robots_CN.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "7ae10f08065a39964a0caa02cbbdf57b640bf204",
+        "docs/robots_CN.md": "4a9299e0171884af40a8ca6d70610d6129a12654"
+      },
+      "mappings": [
+        {
+          "local": "licenses/jeff-fx-forge/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-vfx-workbench/references/sdf-pixel-units.md",
+          "sources": [
+            "docs/robots_CN.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual SDF 3D-to-pixel unit workflow, 5-9 step ramp quantization with 4x4 ordered dithering, inter-part dark seams, rear additive occlusion masking, and golden-frame determinism.",
+        "excluded": "Upstream JavaScript runtime source files, demo character sprites, and web showcase site."
+      }
+    },
+    {
+      "id": "jeff-map-studio",
+      "repository": "jeffstudio-dev/jeff-map-studio",
+      "revision": "8be782e6c2fb9d53116d8d494c060c9566327dc2",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/jeff-map-studio/LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        "addons/jeff_map_studio/docs/STYLES.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "7ae10f08065a39964a0caa02cbbdf57b640bf204",
+        "addons/jeff_map_studio/docs/STYLES.md": "25bcb1f16459d14ba62d62d210f24d4934fe046c"
+      },
+      "mappings": [
+        {
+          "local": "licenses/jeff-map-studio/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-art-asset-pipeline/references/anti-ai-slop-direction.md",
+          "sources": [
+            "addons/jeff_map_studio/docs/STYLES.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-game-ui-craft/references/palette-and-surface.md",
+          "sources": [
+            "addons/jeff_map_studio/docs/STYLES.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual hue-shifted 6-level material ramp rules and unified logical pixel-step discipline.",
+        "excluded": "Upstream GDScript plugin implementation, demo maps, and bundled web fonts."
+      }
+    },
+    {
+      "id": "h3-character-studio",
+      "repository": "winkidney/h3-character-studio",
+      "revision": "27bcb43a945b6fc32a9685ccabd5c25ca23f0870",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/h3-character-studio/LICENSE",
+        "licenses/h3-character-studio/asset-workbench-LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        "third_party/asset-workbench-LICENSE",
+        "docs/animation-quality.md",
+        "docs/runbooks/04-normals.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "7e2ea4057aba5a337fdfe4f4c920d97cf1da6609",
+        "third_party/asset-workbench-LICENSE": "1ee7a793001c24879f72b31d061575e3ee38c7c0",
+        "docs/animation-quality.md": "1a35209c4fbef1729444d3a8d5db016e1fce531a",
+        "docs/runbooks/04-normals.md": "80ef655765e0acb8608ba604ea8c19306efba464"
+      },
+      "mappings": [
+        {
+          "local": "licenses/h3-character-studio/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": "licenses/h3-character-studio/asset-workbench-LICENSE",
+          "sources": [
+            "third_party/asset-workbench-LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-art-asset-pipeline/references/character-animation-qa.md",
+          "sources": [
+            "docs/animation-quality.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-vfx-workbench/references/2d-normals-and-semantic-maps.md",
+          "sources": [
+            "docs/runbooks/04-normals.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual 100-point 7-dimension character animation QA rubric, analytic geometric normal/metallic mask methodology, and Clay-mode visual verification rules.",
+        "excluded": "MiniMax-H3 model weights (MiniMax H3 Community License), optional tela engine (BUSL-1.1), FFmpeg builds (LGPL-2.1), desktop app code, and sample character artwork."
+      }
+    },
+    {
+      "id": "pixel-art-water-vfx-demo",
+      "repository": "winkidney/pixel-art-water-vfx-demo",
+      "revision": "ed07ad1e7790f2e3aa8f3b13c212928d58d64321",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/pixel-art-water-vfx-demo/LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        "docs/water-vfx-design.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "aade8469736ed13ace966b69c112e5cf8dafa219",
+        "docs/water-vfx-design.md": "e1e413eb7d6202bc3a4afb362dd5b665c8ec9a3c"
+      },
+      "mappings": [
+        {
+          "local": "licenses/pixel-art-water-vfx-demo/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-vfx-workbench/references/2d-normals-and-semantic-maps.md",
+          "sources": [
+            "docs/water-vfx-design.md"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-art-asset-pipeline/references/anti-ai-slop-direction.md",
+          "sources": [
+            "docs/water-vfx-design.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual detail-reduction discipline, explicit RGBA semantic data-map encoding, draw-order layering, and Godot process/fix_alpha_border=false data import invariant.",
+        "excluded": "Upstream generated scene images, demo project shaders, audio, and video assets."
+      }
+    },
+    {
+      "id": "godot-lighting-lab",
+      "repository": "winkidney/godot-lighting-lab",
+      "revision": "bcfcd8602563592ef29bf83a5b888415f114fc4f",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/godot-lighting-lab/LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        "README.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "aade8469736ed13ace966b69c112e5cf8dafa219",
+        "README.md": "15ba962f406a70fb4e311038843b1c47734dac71"
+      },
+      "mappings": [
+        {
+          "local": "licenses/godot-lighting-lab/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-game-ui-craft/references/workbench-ux.md",
+          "sources": [
+            "README.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual interactive visual workbench UX patterns: off-axis viewport centering, A/B snapshot diffing (1/2/Tab), isolated debug views, UI hide hotkey, and diff-from-default parameter export.",
+        "excluded": "Upstream Forward+ 3D Godot lab scenes, scripts, and video tooling."
+      }
+    },
+    {
+      "id": "pixelfx-godot",
+      "repository": "winkidney/pixelfx-godot",
+      "revision": "88eeaaf3033987843265eb81f6061510c0dd664d",
+      "candidate_ref": "main",
+      "relationship": "conceptual-reference",
+      "license": "MIT",
+      "license_files": [
+        "licenses/pixelfx-godot/LICENSE"
+      ],
+      "fetched_at": "2026-12-16",
+      "reviewed_at": "2026-12-16",
+      "tracked_patterns": [
+        "LICENSE",
+        "godot/skills/pixelfx-godot/SKILL.md"
+      ],
+      "baseline_blobs": {
+        "LICENSE": "74eff5d22b4195a2b1690d1c769fd5f2537e7cf6",
+        "godot/skills/pixelfx-godot/SKILL.md": "8b697b5f3ae1f81e10ac0c5ce6e2562f72e77bbd"
+      },
+      "mappings": [
+        {
+          "local": "licenses/pixelfx-godot/LICENSE",
+          "sources": [
+            "LICENSE"
+          ]
+        },
+        {
+          "local": ".agents/skills/gewuyou-vfx-workbench/SKILL.md",
+          "sources": [
+            "godot/skills/pixelfx-godot/SKILL.md"
+          ]
+        }
+      ],
+      "review": {
+        "included": "Conceptual two-buffer (color + additive light) code-as-clay VFX loop, swappable palette ramps, and Act Timing Contract (windup/hit/freeze/recovery) target-dummy workflow.",
+        "excluded": "Upstream 244 GDScript effect files and addon scripts."
+      }
     }
   ]
 }

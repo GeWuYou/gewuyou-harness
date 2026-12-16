@@ -1,4 +1,4 @@
 interface:
   display_name: "Gewuyou · 2D 矢量与 GPU 特效工作台"
-  short_description: "用无头预览、轮廓亮度量化审计与 GFramework.Godot.Vfx 迭代 2D 矢量/GPU 特效与打击感"
-  default_prompt: "使用 $gewuyou-vfx-workbench 按当前项目的美术规范渲染隔离预览、执行量化工艺审计并接入 GFramework.Godot.Vfx，不自动提交未授权改动。"
+  short_description: "用无头预览、双缓冲代码VFX、SDF硬像素、2D法线与GFramework迭代视觉与打击感"
+  default_prompt: "使用 $gewuyou-vfx-workbench 按当前项目的美术规范渲染隔离预览、执行量化工艺审计、迭代双缓冲像素VFX/SDF硬像素/2D法线并接入 GFramework.Godot.Vfx，不自动提交未授权改动。"

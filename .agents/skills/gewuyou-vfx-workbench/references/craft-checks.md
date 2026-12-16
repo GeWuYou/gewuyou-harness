@@ -29,3 +29,17 @@ Evaluate each isolated specimen rendered on a known solid neutral background (`b
 6. **Layering & Y-Sort**:
    - Keep ground decals/light pools on a background layer (`ShowBehindParent = true` or lower tree order) and impact bursts/muzzle flashes/glows on a foreground layer above entities.
    - Do not assign fixed `ZIndex` values that override Y-sorted entity depth unless the layer is intentionally always-on-top (e.g., tactical telegraphs, floating numbers).
+
+## 3. Data-Texture, 2D Normal & SDF Pixel Invariants
+
+1. **Semantic RGBA data maps (water / distance / depth / walkable / occlusion)**:
+   - **MUST** import with `process/fix_alpha_border=false`, `Nearest` filtering, linear (non-sRGB) color space, and `mipmaps/generate=false` (lossless / uncompressed).
+   - Alpha-border repair dilates neighbor RGB values across `alpha == 0` pixels and silently corrupts encoded region, distance, and depth channels.
+2. **2D Normal & Metallic mask textures**:
+   - Strictly linear (non-sRGB), `Nearest` filtering (for pixel art), `mipmaps/generate=false`, and `process/fix_alpha_border=false`.
+   - Never run color palette quantization, hue-shifting, or ordered dithering on normal vectors.
+   - Always verify under a neutral Clay gray (`#808080`) material + moving pure-white light before testing colored scene lights.
+3. **Rotating 3D-to-pixel additive light occlusion**:
+   - Render rear emissive/thruster emitters first, then mask or clear any additive-light pixels overlapping the opaque body silhouette before rendering front emitters so rear thrusters and exhaust glows never bleed through the hull.
+4. **Frame boundary floating-point epsilon**:
+   - Add `+0.001 ms` (or an equivalent tiny positive epsilon before truncation/`floor`) when converting fractional timestamps or normalized progress to discrete frame indices, preventing binary float rounding (`0.5 * 0.6 = 0.29999999999999999`) from dropping boundary frames or causing off-by-one flicker.

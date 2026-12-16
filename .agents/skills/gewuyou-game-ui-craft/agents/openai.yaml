@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 确定性游戏UI工艺"
+  short_description: "用确定性超采样9-Slice、字体层级、边框门禁与调参台UX根治游戏UI模板化"
+  default_prompt: "使用 $gewuyou-game-ui-craft 按确定性 9-Slice 材质、三角色字体栈与边框安全门禁设计或审计游戏 UI，不自动提交未授权改动。"
