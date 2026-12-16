@@ -19,6 +19,7 @@ Keep all prompts product-neutral and fill `{SUBJECT}`, `{SILHOUETTE_NOTES}`, and
 
 ## Recipe B: 9-Slice UI Panel Frame (`nine-slice`)
 
+- **Preference Note**: Deterministic procedural 9-slice baking (`$gewuyou-game-ui-craft`) is strongly preferred over raw AI image generation for UI chrome to avoid asymmetric neon border soup, uneven corner bevels, and inconsistent stroke weights. Use this raster recipe only when a project explicitly mandates painterly/organic frame art.
 - Use for HUD docks, modal cards, and tactical containers (`1:1` square canvas).
 - Require symmetric beveled dark gunmetal corners, thin `#00F0FF` neon inner/corner trim, an interior dark translucent or solid fill clean enough for bright text legibility, and at least 10% `#00FF00` green margin around the outer border.
 
@@ -81,6 +82,16 @@ Use when melee weapons need clear forward reach past defensive shields or armor:
   5. `Recoil Follow-Through`: Weapon sweeping through target zone with trailing sparks.
   6. `Guard Recovery`: Returning smoothly toward the balanced ready stance.
 - Splice using `--row-index 2 --strip-cols 3 --strip-rows 2 --strip-scale-ref auto` so tall slash arcs do not shrink the character silhouette.
+
+## Recipe H: Native Transparent Mode & Detail-Reduced Scene Plates
+
+- **Native Transparent PNG Mode (Mode B — Preferred on Nano Banana 3 / transparent-capable backends)**:
+  - Set `response_format: {"type": "image", "background": "transparent", "mime_type": "image/png"}` to produce native 32-bit RGBA without chroma-key spill on translucent fabrics, hair strands, glass, or soft rim glows.
+  - **Strict Prompt Hygiene**: NEVER mention `checkerboard`, `green screen`, `solid background`, or `white background` anywhere in the prompt — **not even in negative phrasing** (e.g., avoid "no checkerboard", "no white background"), because mentioning those tokens triggers painted backdrop priors. Describe only the isolated subject, framing margin, lighting, and material palette.
+  - Always follow native transparent export with `alpha_bleed` (`--bleed-px 2`) and `scripts/audit_layer_integrity.py` to guarantee clean alpha borders (S1/S2/S3/S5).
+- **Detail-Reduced Scene Plates & Environments**:
+  - Run a **3×3 exploration matrix** (`3 structural compositions × 3 lighting moods`) before locking the final plate direction; pick one structural winner and one lighting winner before high-resolution production.
+  - Explicitly **strip pre-painted characters, standing NPCs, baked water reflections, floating particles, and high-frequency surface speckles** from the static plate. Keep planar surfaces clean and readable in the 70/20/10 value hierarchy so real-time engine shaders, reflection passes, and dynamic lighting own all motion without fighting baked-in paint noise.
 
 ## Common Generation Failure Modes to Reject & Regenerate
 

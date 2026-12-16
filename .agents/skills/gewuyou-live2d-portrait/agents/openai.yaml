@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 零SDK动态立绘制作"
+  short_description: "用原生透明拆层、位移补画预算与网格质检门禁制作零SDK 2D动态立绘"
+  default_prompt: "使用 $gewuyou-live2d-portrait 规划角色立绘拆层、配置物理动效并执行完整性与网格质检，不自动提交未授权改动。"
