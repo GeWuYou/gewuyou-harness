@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gewuyou · 游戏实机宣传片管线"
+  short_description: "编排实机分镜与离屏录制，完成卡拍混音、多规格包装与画质响度质检"
+  default_prompt: "使用 $gewuyou-game-trailer-pipeline 为当前游戏规划实机宣传片分镜、离屏录制、多规格合成并执行视听质检，不自动提交未授权改动。"
