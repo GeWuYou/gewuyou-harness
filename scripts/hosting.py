@@ -342,10 +342,10 @@ class Gitea(Hosting):
             raise Blocked('Branch protection inventory is unavailable')
         return [p for p in values if fnmatch.fnmatchcase(base, p.get('rule_name') or p.get('branch_name', ''))]
 
-    def merge_pull(self, number, head, method, *, automatic=False):
+    def merge_pull(self, number, head, method, *, automatic=False, delete_branch=False):
         return self.request(f'{self.prefix}/pulls/{number}/merge', 'POST', {
             'do': method, 'head_commit_id': head, 'force_merge': False,
-            'delete_branch_after_merge': False, 'merge_when_checks_succeed': automatic})
+            'delete_branch_after_merge': bool(delete_branch), 'merge_when_checks_succeed': automatic})
 
     def auto_merge(self, number, head, method):
         repo = self.repository_info()
@@ -517,7 +517,7 @@ class GitHub(Hosting):
             raise Blocked('GitHub required checks, reviews, rules or merge queue remain outstanding')
         return pr
 
-    def merge_pull(self, number, head, method, *, automatic=False):
+    def merge_pull(self, number, head, method, *, automatic=False, delete_branch=False):
         if automatic:
             return self.auto_merge(number, head, method)
         return self.request(f'{self.prefix}/pulls/{number}/merge', 'PUT', {'sha': head, 'merge_method': method})
@@ -871,7 +871,7 @@ class GitLab(Hosting):
             raise Blocked('GitLab MR required approvals remain outstanding')
         return {'mr': pr, 'approvals': approvals}
 
-    def merge_pull(self, number, head, method, *, automatic=False):
+    def merge_pull(self, number, head, method, *, automatic=False, delete_branch=False):
         if automatic:
             return self.auto_merge(number, head, method)
         if method not in {'merge', 'squash', 'rebase'}:
@@ -879,7 +879,7 @@ class GitLab(Hosting):
         return self.request(f'{self.prefix}/merge_requests/{number}/merge', 'PUT', {
             'sha': head,
             'squash': method == 'squash',
-            'should_remove_source_branch': False,
+            'should_remove_source_branch': bool(delete_branch),
         })
 
     def auto_merge(self, number, head, method):

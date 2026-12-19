@@ -376,9 +376,12 @@ class ManifestTests(unittest.TestCase):
             base = '[workspace]\nschema=1\nid="fixture"\n[members.app]\nrole="app"\n'
             manifest.write_text(base)
             self.assertEqual(workspace.validate_manifest(root)['workspace']['schema'],1)
-            manifest.write_text(base+'[members.app.hosting]\nprovider="github"\nmerge_method="merge"\n')
-            self.assertEqual(workspace.validate_manifest(root)['members']['app']['hosting']['provider'],'github')
+            manifest.write_text(base+'[members.app.hosting]\nprovider="github"\nmerge_method="merge"\nmerge_queue=true\n')
+            parsed = workspace.validate_manifest(root)['members']['app']['hosting']
+            self.assertEqual(parsed['provider'],'github')
+            self.assertIs(parsed['merge_queue'], True)
             for config in ('provider="unknown"','provider="github"\nsecret="no"',
+                           'provider="gitea"\nmerge_queue="yes"',
                            'provider="gitea"\napi_url="https://token:secret@git.example/api/v1"'):
                 manifest.write_text(base+'[members.app.hosting]\n'+config+'\n')
                 with self.subTest(config=config), self.assertRaises(ValueError):
