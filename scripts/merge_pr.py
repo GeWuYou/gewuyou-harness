@@ -121,7 +121,7 @@ def readiness(root, api, number, base, expected_contexts=(), namespace=None):
             'contexts': sorted(contexts)}
 
 
-def merge(root, api, number, base, contexts, execute=False):
+def merge(root, api, number, base, contexts, execute=False, *, bypass_merge_queue=False):
     if execute:
         from task_state import current, read
         _, lease = current(root)
@@ -139,11 +139,14 @@ def merge(root, api, number, base, contexts, execute=False):
     if report['status'] == 'merged':
         from task_state import automatic_release
         return automatic_release(root, report)
+    if api.config.get('merge_queue') and not bypass_merge_queue:
+        raise Blocked('Repository is managed by a merge queue; let the merge queue merge this PR or pass --bypass-merge-queue for an explicit emergency override')
     again = readiness(root, api, number, base, contexts)
     if report != again:
         raise Blocked('Merge inputs changed during preflight; retry after revalidation')
+    delete_branch = bool(api.repository_info().get('default_delete_branch_after_merge', False))
     try:
-        api.merge_pull(number, report['head'], report['method'])
+        api.merge_pull(number, report['head'], report['method'], delete_branch=delete_branch)
     except Blocked:
         # An uncertain write must be reconciled, never blindly retried.
         proof = merged_proof(root, api, number, base)
@@ -161,6 +164,7 @@ def main():
     parser.add_argument('--required-context', action='append', default=[])
     parser.add_argument('--harness', action='store_true', help='Explicit harness self-maintenance target')
     parser.add_argument('--execute', action='store_true')
+    parser.add_argument('--bypass-merge-queue', action='store_true', help='Explicitly override merge-queue direct-merge protection')
     parser.add_argument('--merged-proof', action='store_true')
     parser.add_argument('--json-output', type=Path)
     add_arguments(parser)
@@ -173,7 +177,8 @@ def main():
         configure_arguments(args)
         api = for_repository(root)
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else
-                  merge(root, api, args.number, args.base, args.required_context, args.execute))
+                  merge(root, api, args.number, args.base, args.required_context, args.execute,
+                        bypass_merge_queue=args.bypass_merge_queue))
         if args.json_output:
             save(args.json_output, report)
         print(json.dumps(report, indent=2))

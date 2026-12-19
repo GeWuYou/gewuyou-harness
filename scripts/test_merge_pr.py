@@ -236,6 +236,35 @@ class MergeTests(unittest.TestCase):
             with self.assertRaisesRegex(Blocked, 'required approvals'):
                 merge_pr.readiness(Path('/fixture'), gl, 1, 'test', ('acceptance',))
 
+    def test_merge_queue_blocks_direct_merge_unless_bypassed_or_already_merged(self):
+        self.api.config = {**self.api.config, 'merge_queue': True}
+        with self.assertRaisesRegex(Blocked, 'managed by a merge queue'):
+            self.run_merge(True)
+        self.assertEqual(self.api.writes, [])
+
+        # Explicit bypass allows emergency direct merge.
+        report = merge_pr.merge(Path('/fixture'), self.api, 1, 'test', ('acceptance',), True, bypass_merge_queue=True)
+        self.assertEqual(report['status'], 'merged')
+        self.assertEqual(len(self.api.writes), 1)
+
+        # Already-merged PR still releases cleanly without bypass flag.
+        self.api.writes = []
+        report2 = merge_pr.merge(Path('/fixture'), self.api, 1, 'test', ('acceptance',), True)
+        self.assertEqual(report2['status'], 'merged')
+        self.assertEqual(self.api.writes, [])
+
+    def test_merge_respects_repo_default_delete_branch_after_merge(self):
+        orig_request = self.api.request
+        def request_with_delete(endpoint, method='GET', payload=None):
+            res = orig_request(endpoint, method, payload)
+            if method == 'GET' and isinstance(res, dict) and 'default_merge_style' in res:
+                res['default_delete_branch_after_merge'] = True
+            return res
+        with patch.object(self.api, 'request', side_effect=request_with_delete):
+            report = self.run_merge(True)
+        self.assertEqual(report['status'], 'merged')
+        self.assertIs(self.api.writes[0]['delete_branch_after_merge'], True)
+
 
 if __name__ == '__main__':
     unittest.main()

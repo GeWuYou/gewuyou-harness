@@ -22,8 +22,11 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
   stable operational `marker_prefix` and publication `default_base_branch`.
 - `members.<id>`: one distinct Git checkout per member, with `role`, optional
   `required_files` relative to its root, optional `repository` remote identity and `hosting` table. Hosting declares
-  `provider` (`gitea`, `github` or `gitlab`), optional credential-free `api_url` and
-  `merge_method` (`merge`, `squash` or `rebase`). See [hosting](../hosting.md).
+  `provider` (`gitea`, `github` or `gitlab`), optional credential-free `api_url`,
+  `merge_method` (`merge`, `squash` or `rebase`), and optional `merge_queue` boolean
+  (when `true`, `merge_pr.py --execute` blocks direct merges unless `--bypass-merge-queue`
+  is explicitly passed, while still allowing worktree release after the queue merges a PR).
+  See [hosting](../hosting.md).
   Remote identities normalize HTTPS/SSH transport, without contacting the remote.
 - `capabilities.<id>`: required `member`, nonempty string-array `argv`,
   `effect` (`check`, `generate`, `service`, `publish`, `deploy`), optional

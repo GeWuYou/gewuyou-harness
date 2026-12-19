@@ -33,7 +33,7 @@ def keys(table, allowed, label):
 
 def validate_hosting(hosting, *, local=False):
     from hosting import PROVIDERS
-    keys(hosting, {'provider', 'api_url'} if local else {'provider', 'api_url', 'merge_method'}, 'member hosting')
+    keys(hosting, {'provider', 'api_url'} if local else {'provider', 'api_url', 'merge_method', 'merge_queue'}, 'member hosting')
     if ('provider' in hosting or (hosting and not local)) and hosting.get('provider') not in PROVIDERS:
         raise ValueError('hosting.provider must be one of ' + ', '.join(sorted(PROVIDERS)))
     if 'api_url' in hosting:
@@ -45,6 +45,8 @@ def validate_hosting(hosting, *, local=False):
             raise ValueError('hosting.api_url must be a credential-free HTTP API base')
     if 'merge_method' in hosting and hosting['merge_method'] not in {'merge', 'squash', 'rebase'}:
         raise ValueError('invalid hosting.merge_method')
+    if 'merge_queue' in hosting and type(hosting['merge_queue']) is not bool:
+        raise ValueError('hosting.merge_queue must be a boolean')
 
 def read_toml(path):
     try:
