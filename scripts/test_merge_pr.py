@@ -56,6 +56,30 @@ def local(argv, root):
     return ''
 
 
+class WatchProbeTests(unittest.TestCase):
+    def probe(self, failure=('merge-queue:failed',), **pr):
+        api = Remote()
+        api.pr.update(pr)
+        result = merge_pr.watch_probe(api, 1, 'test', failure)
+        self.assertEqual(result['target'], {'repository': 'owner/repo', 'number': 1, 'base': 'test'})
+        self.assertEqual(api.writes, [])
+        return result['status'], result['reason']
+
+    def test_open_queued_pr_is_pending_even_after_queue_updates_head(self):
+        self.assertEqual(self.probe(head={'sha': 'queue-merge-commit', 'ref': 'feature/task'}), ('pending', 'open'))
+
+    def test_terminal_states(self):
+        self.assertEqual(self.probe(merged=True, state='closed'), ('completed', 'merged'))
+        self.assertEqual(self.probe(state='closed'), ('cancelled', 'closed_without_merge'))
+        self.assertEqual(self.probe(base={'ref': 'main'}), ('superseded', 'base_changed'))
+        self.assertEqual(self.probe(mergeable=False), ('failed', 'conflict'))
+
+    def test_failure_label_marks_ejection_only_when_configured(self):
+        labelled = {'labels': [{'name': 'merge-queue:failed'}, {'name': 'feature'}]}
+        self.assertEqual(self.probe(**labelled), ('failed', 'label:merge-queue:failed'))
+        self.assertEqual(self.probe(failure=(), **labelled), ('pending', 'open'))
+
+
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.api = Remote()
