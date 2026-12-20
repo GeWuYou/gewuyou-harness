@@ -101,6 +101,39 @@ class StateMachineTests(BoardFixture):
             Board('Bad Id', self.directory)
 
 
+class ReadyTests(BoardFixture):
+    def test_ready_fills_free_slots_with_independent_tasks(self):
+        first, _ = self.task('A', ('src/a/',))
+        self.task('B', ('src/b/',))
+        self.task('A2', ('src/a/sub/',))
+        self.task('D', ('src/d/',), depends_on=[first['id']])
+        self.task('C', ('src/c/',))
+        result = boards.ready(self.board.read(), self.directory)
+        self.assertEqual(result['free_slots'], 2)
+        self.assertEqual([t['id'] for t in result['ready']], ['R1.T1', 'R1.T2'])
+        reasons = {w['id']: w['reason'] for w in result['waiting']}
+        self.assertIn('scope overlaps', reasons['R1.T3'])
+        self.assertEqual(reasons['R1.T4'], 'depends on R1.T1')
+        self.assertEqual(reasons['R1.T5'], 'no free slot')
+
+    def test_queued_pr_frees_its_slot_but_keeps_its_scope(self):
+        first, _ = self.task('A', ('src/a/',))
+        self.task('A2', ('src/a/sub/',))
+        self.task('D', ('src/d/',), depends_on=[first['id']])
+        self.advance(first['id'], 'ready', 'running', 'review', 'accepted', 'publishing')
+        result = boards.ready(self.board.read(), self.directory)
+        self.assertEqual(result['free_slots'], 2)
+        self.assertEqual([t['id'] for t in result['ready']], ['R1.T3'])
+        self.assertIn('scope overlaps', result['waiting'][0]['reason'])
+
+    def test_open_decision_blocks_its_task(self):
+        item, _ = self.task()
+        boards.add_item(self.board, 'decision', {'question': '方案？', 'blocking': [item['id']]})
+        result = boards.ready(self.board.read(), self.directory)
+        self.assertEqual(result['ready'], [])
+        self.assertEqual(result['waiting'][0]['reason'], 'blocked by an open decision')
+
+
 class OwnershipTests(BoardFixture):
     def test_worker_handoff_history_survives_capacity_block_and_resume(self):
         item, _ = self.task()

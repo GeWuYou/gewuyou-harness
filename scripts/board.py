@@ -14,6 +14,7 @@ worktree, queue or remote state. State lives in the shared harness `.local/board
     board.py close <board> [--reason TEXT] [--force]
     board.py archive <board> [--reason TEXT] [--force]
     board.py show <board> [--json]      progress summary, decisions first
+    board.py ready <board>              tasks dispatchable now, up to the free slots
     board.py report <board> <requirement-id>
     board.py list [--all | --archived | --open-only] | statusline | brief --session ID
 """
@@ -224,8 +225,12 @@ def overlaps(left, right):
     return not a or not b or a == b or a.startswith(b + '/') or b.startswith(a + '/')
 
 
-def scope_conflicts(task, data, directory):
-    """Active tasks in any board of the same workspace that own an overlapping scope of the same member."""
+def scope_conflicts(task, data, directory, statuses=None):
+    """Tasks in any open board of the same workspace that own an overlapping scope of the same member.
+
+    `statuses` limits which task states count; by default active and pending tasks do.
+    """
+    statuses = ACTIVE | {'pending'} if statuses is None else statuses
     conflicts = []
     this_workspace = data.get('workspace')
     for path in sorted(Path(directory).glob('*/board.json')):
@@ -238,7 +243,7 @@ def scope_conflicts(task, data, directory):
         for item in other['tasks']:
             if item['id'] == task['id'] and other['id'] == data['id']:
                 continue
-            if item['status'] in ACTIVE | {'pending'} and item.get('member') == task.get('member'):
+            if item['status'] in statuses and item.get('member') == task.get('member'):
                 if any(overlaps(a, b) for a in task.get('owned_scope', []) for b in item.get('owned_scope', [])):
                     conflicts.append(f"{other['id']}:{item['id']}")
     return conflicts
@@ -421,6 +426,43 @@ def counts(data):
     return {'running': sum(s in ('running', 'correcting') for s in tasks), 'review': tasks.count('review'),
             'blocked': tasks.count('blocked'), 'decisions': sum(d['status'] == 'open' for d in data['decisions']),
             'done': tasks.count('done'), 'tasks': len(tasks)}
+
+
+# Task states whose owned scope still holds the files: work in progress or a PR not yet merged.
+SCOPE_HOLDING = ACTIVE - {'ready', 'blocked'}
+
+
+def ready(data, directory):
+    """Pending or ready tasks that can start now, filling every free slot.
+
+    A task is dispatchable when its dependencies are satisfied, no open decision blocks it,
+    and its owned scope overlaps neither a scope-holding task in any open board of the workspace
+    nor a task selected earlier in this pass. Selection follows board order and stops at the
+    free slot count; the rest are reported with the reason they wait.
+    """
+    free = max(0, data['policy']['max_parallel'] - counts(data)['running'])
+    blocking = {ref for d in data['decisions'] if d['status'] == 'open' for ref in d['blocking']}
+    status = {t['id']: t['status'] for t in data['tasks']}
+    selected, waiting = [], []
+    for task in data['tasks']:
+        if task['status'] not in ('pending', 'ready'):
+            continue
+        pending = [d for d in task['depends_on'] if status.get(d) not in SATISFIED]
+        held = scope_conflicts(task, data, directory, SCOPE_HOLDING)
+        held += [f"{data['id']}:{other['id']}" for other in selected if other.get('member') == task.get('member')
+                 and any(overlaps(a, b) for a in task.get('owned_scope', []) for b in other.get('owned_scope', []))]
+        reason = (f"depends on {', '.join(pending)}" if pending
+                  else 'blocked by an open decision' if task['id'] in blocking or task['requirement'] in blocking
+                  else f"scope overlaps {', '.join(held)}" if held
+                  else 'no free slot' if len(selected) >= free else None)
+        if reason:
+            waiting.append({'id': task['id'], 'reason': reason})
+        else:
+            selected.append(task)
+    return {'board': data['id'], 'max_parallel': data['policy']['max_parallel'], 'free_slots': free,
+            'ready': [{'id': t['id'], 'objective': t.get('objective'), 'owned_scope': t.get('owned_scope', [])}
+                      for t in selected],
+            'waiting': waiting}
 
 
 def show(data):
@@ -618,6 +660,8 @@ def main(argv=None):
     p = sub.add_parser('close'); p.add_argument('board'); p.add_argument('--reason'); p.add_argument('--force', action='store_true')
     p = sub.add_parser('archive'); p.add_argument('board'); p.add_argument('--reason'); p.add_argument('--force', action='store_true')
     p = sub.add_parser('show'); p.add_argument('board'); p.add_argument('--json', action='store_true')
+    p = sub.add_parser('ready', help='tasks that can be dispatched now, up to the free slots')
+    p.add_argument('board')
     p = sub.add_parser('report'); p.add_argument('board'); p.add_argument('id')
     p = sub.add_parser('list')
     p.add_argument('--all', action='store_true', help='include archived boards')
@@ -677,6 +721,8 @@ def main(argv=None):
         elif args.action == 'report':
             print(report(board, args.id), end='')
             return 0
+        elif args.action == 'ready':
+            result = ready(board.read(), board.directory.parent)
         else:
             data = board.read_any()
             print(json.dumps(data, indent=2, ensure_ascii=False) if args.json else show(data))
