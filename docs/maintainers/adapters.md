@@ -25,7 +25,9 @@ and guarded cleanup protocol. Existing schema 1 adapters without it remain valid
   `provider` (`gitea`, `github` or `gitlab`), optional credential-free `api_url`,
   `merge_method` (`merge`, `squash` or `rebase`), and optional `merge_queue` boolean
   (when `true`, `merge_pr.py --execute` blocks direct merges unless `--bypass-merge-queue`
-  is explicitly passed, while still allowing worktree release after the queue merges a PR).
+  is explicitly passed, while still allowing worktree release after the queue merges a PR;
+  workspace context reports it with `merge_method` so agents apply the
+  [merge-queue lifecycle rules](../task-lifecycle.md#merge-queue-repositories)).
   See [hosting](../hosting.md).
   Remote identities normalize HTTPS/SSH transport, without contacting the remote.
 - `capabilities.<id>`: required `member`, nonempty string-array `argv`,

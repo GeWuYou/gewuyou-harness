@@ -106,7 +106,10 @@ For every message that adds or changes requirements:
    exclusive `owned_scope`; assign shared surfaces (registries, schemas, lockfiles,
    generated output) to one owner or a later integration task; serialize coupled
    work with `depends_on`. Treat `scope_conflicts` from `add task` as a blocker
-   unless the other task is finished. Post a short plan message, then proceed.
+   unless the other task is finished. Plan a dependency graph, not waves:
+   independent tasks start as soon as a slot is free, and `depends_on` records
+   only real code or contract dependencies, never a preferred merge order.
+   Post a short plan message, then proceed.
 5. Escalate only unresolved judgment, required human approval or operation,
    unobservable acceptance or scope expansion: `add <board> decision --json`
    with options and a recommendation, and keep unblocked work moving.
@@ -117,6 +120,9 @@ For every message that adds or changes requirements:
   each worker's selected checkout explicitly. Execute Git, Python and locks in
   that repository's native environment; client worktree attachments are optional.
 - At most `policy.max_parallel` tasks run (default 3; heavy builds count).
+  Only `running` and `correcting` tasks hold a slot. Whenever a slot frees,
+  run `board.py ready <board>` and dispatch every task it lists; never wait for
+  another task's PR, CI or merge unless the ready task depends on it.
 - For a ready task: acquire a member task worktree with the worktree manager
   (`acquire <branch> --goal ...`), or with the entrypoint the adapter README names
   when the product owns its worktree tooling, record `lease_id`, `branch`, `checkout`, move the
@@ -212,7 +218,10 @@ the verified merge/release helpers where supported by that repository. Record
 `pr` and commits. Follow the project's assigned coordinator responsibility through
 CI, merge and cleanup, using event-driven waiting. A task waiting for CI can
 coexist with other tasks. Route failure events to the owning worker and rearm
-monitoring for the repaired head. If an explicit instruction requires a handoff,
+monitoring for the repaired head. In a merge-queue repository, publish each
+accepted task right away and let the queue integrate concurrent PRs under
+[merge-queue repositories](../../../docs/task-lifecycle.md#merge-queue-repositories).
+If an explicit instruction requires a handoff,
 retain its named owner and exact PR/head for that continuation.
 
 ## Report
@@ -236,5 +245,5 @@ client resumes this session.
 
 `python3 scripts/board.py` with: `init`, `bind`, `add <board> requirement|task|decision --json`,
 `update <board> <id> --json`, `move <board> <id> <status> [--note]`,
-`decide <board> <D> --answer`, `show <board> [--json]`, `report <board> <R>`, `list`.
+`decide <board> <D> --answer`, `show <board> [--json]`, `ready <board>`, `report <board> <R>`, `list`.
 Task JSON needs `requirement`. States and allowed transitions are in `scripts/board.py`.

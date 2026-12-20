@@ -164,7 +164,8 @@ read-only merge preflight; repeat required contexts for the repository's documen
 CI contract. Branch protection contexts are included. Empty, missing or failing
 checks, unresolved reviews, draft/conflicting PRs and mismatched source block it.
 A head that does not contain the current base also blocks it: merge the base into
-the PR branch without force-pushing, push and wait for CI on the new head.
+the PR branch without force-pushing, push and wait for CI on the new head
+(merge-queue repositories follow [their own rules](#merge-queue-repositories)).
 Update stale base inputs and affected evidence before retrying. `--execute` performs
 the repository's default permitted merge with exact head, no force and no remote
 branch deletion, then reads back the actual merged state. Do not pass guessed CI
@@ -190,6 +191,28 @@ On interruption, retain task, PR, evidence and runtime identities; resume by
 reconciling actual Git/remote/resource state. Chat archive does not authorize
 worktree deletion. Cancelled/unmerged tasks require an explicit disposition.
 Never discard them through merged-task release.
+
+### Merge-queue repositories
+
+When context reports `hosting.merge_queue: true` for a member, the repository's
+merge queue owns base updates, batched CI and merging of its PRs.
+
+- Publish a non-draft PR as soon as a task passes acceptance. Do not merge the
+  base into the branch pre-emptively or run `merge_pr.py --execute`; the queue
+  updates and tests the head. `--bypass-merge-queue` is reserved for an explicit
+  user-ordered emergency merge.
+- A queued PR does not gate unrelated work. Keep dispatching, accepting and
+  publishing other ready tasks while PRs wait; the queue batches concurrent PRs
+  and isolates a failing one. Only a declared dependency or an overlapping owned
+  scope waits. Do not group independent tasks into rounds that start only after
+  the previous round merges.
+- Monitor the queue with the tools the adapter names, under event-driven waiting.
+  When the queue ejects a PR (conflict or CI failure), route the repair to the
+  owning task: merge the current base into its branch without force, revalidate
+  and push; the queue re-enrolls it.
+- Before release, confirm the actual merge with
+  `merge_pr.py <number> --base <branch> --merged-proof`; queue enrollment is not
+  a merge.
 
 ## Event-driven waiting
 

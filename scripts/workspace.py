@@ -339,7 +339,9 @@ def hosting_context(member, spec):
     from hosting import configuration, Blocked
     try:
         value = configuration(member.path, settings=spec.get('hosting', {}))
-        return {k: value[k] for k in ('provider', 'host', 'repository', 'api_url')}
+        context = {k: value[k] for k in ('provider', 'host', 'repository', 'api_url')}
+        context.update({k: value[k] for k in ('merge_method', 'merge_queue') if k in value})
+        return context
     except (Blocked, ValueError) as error:
         return {'status': 'unresolved', 'reason': str(error)}
 

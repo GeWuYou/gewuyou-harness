@@ -11,6 +11,14 @@ import uninstall_user_skills as uninstall
 import workspace
 
 class WorkspaceTests(unittest.TestCase):
+    def test_hosting_context_reports_merge_queue_only_when_configured(self):
+        member = type('Member', (), {'path': Path('/repo')})()
+        base = {'provider': 'gitea', 'host': 'git.example', 'repository': 'team/app',
+                'api_url': 'https://git.example/api', 'origin': 'x'}
+        with patch('hosting.configuration', return_value={**base, 'merge_queue': True}):
+            self.assertIs(workspace.hosting_context(member, {})['merge_queue'], True)
+        with patch('hosting.configuration', return_value=base):
+            self.assertNotIn('merge_queue', workspace.hosting_context(member, {}))
     def test_explicit_checkout_requires_registered_same_repository(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
