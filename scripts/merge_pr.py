@@ -156,6 +156,33 @@ def merge(root, api, number, base, contexts, execute=False, *, bypass_merge_queu
     return automatic_release(root, proof)
 
 
+def watch_probe(api, number, base, failure_labels=()):
+    """Read-only task_watch probe for a PR that a merge queue or auto-merge delivers.
+
+    The target is the PR identity, not its head: a merge queue may update the branch.
+    `merged` completes; closed without merge cancels; a retarget supersedes; a failure
+    label (for example a queue's ejection label) or a merge conflict fails; otherwise
+    pending. The owner reads authoritative evidence and runs `--merged-proof` on wake-up.
+    """
+    pr = api.get_pull(number)
+    target = {'repository': api.repository, 'number': number, 'base': base}
+    labels = sorted({label.get('name') for label in pr.get('labels') or []} & set(failure_labels))
+    if pr.get('merged'):
+        status, reason = 'completed', 'merged'
+    elif pr.get('state') != 'open':
+        status, reason = 'cancelled', 'closed_without_merge'
+    elif (pr.get('base') or {}).get('ref') != base:
+        status, reason = 'superseded', 'base_changed'
+    elif labels:
+        status, reason = 'failed', 'label:' + ','.join(labels)
+    elif pr.get('mergeable') is False:
+        status, reason = 'failed', 'conflict'
+    else:
+        status, reason = 'pending', 'open'
+    return {'target': target, 'status': status, 'reason': reason,
+            'head': (pr.get('head') or {}).get('sha'), 'url': pr.get('html_url')}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('number', type=int)
@@ -166,6 +193,10 @@ def main():
     parser.add_argument('--execute', action='store_true')
     parser.add_argument('--bypass-merge-queue', action='store_true', help='Explicitly override merge-queue direct-merge protection')
     parser.add_argument('--merged-proof', action='store_true')
+    parser.add_argument('--watch-probe', action='store_true',
+                        help='Read-only task_watch probe: merged, closed, retargeted, failure-labelled or conflicting')
+    parser.add_argument('--failure-label', action='append', default=[],
+                        help='PR label that marks failure for --watch-probe (repeatable)')
     parser.add_argument('--json-output', type=Path)
     add_arguments(parser)
     args = parser.parse_args()
@@ -176,6 +207,9 @@ def main():
             raise Blocked('Explicit target branch and positive PR number are required')
         configure_arguments(args)
         api = for_repository(root)
+        if args.watch_probe:
+            print(json.dumps(watch_probe(api, args.number, args.base, args.failure_label)))
+            return 0
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else
                   merge(root, api, args.number, args.base, args.required_context, args.execute,
                         bypass_merge_queue=args.bypass_merge_queue))

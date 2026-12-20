@@ -207,12 +207,23 @@ merge queue owns base updates, batched CI and merging of its PRs.
   scope waits. Do not group independent tasks into rounds that start only after
   the previous round merges.
 - Monitor the queue with the tools the adapter names, under event-driven waiting.
-  When the queue ejects a PR (conflict or CI failure), route the repair to the
+  For a command-backed watch, use the read-only PR probe below as the
+  [generic task watcher](#generic-task-watcher) `probe`. When the queue ejects a
+  PR (conflict or CI failure), route the repair to the
   owning task: merge the current base into its branch without force, revalidate
   and push; the queue re-enrolls it.
 - Before release, confirm the actual merge with
   `merge_pr.py <number> --base <branch> --merged-proof`; queue enrollment is not
   a merge.
+
+`merge_pr.py <number> --base <branch> --watch-probe [--failure-label <label>]...`
+prints one task-watcher probe result without writing. Its target is
+`{repository, number, base}` rather than the head, because a queue may update the
+branch. A merged PR is `completed`, a PR closed without merge `cancelled`, a
+retargeted PR `superseded`, and a conflicting PR or one carrying a listed failure
+label (the adapter names its queue's ejection label) `failed`; anything else stays
+`pending`. Pass the member's hosting `--provider`/`--api-url` when running it
+outside the harness bridge.
 
 ## Event-driven waiting
 
