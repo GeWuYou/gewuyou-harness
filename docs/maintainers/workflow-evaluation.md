@@ -217,6 +217,7 @@ outcomes separately.
 | Concurrent products | Two lead sessions bound to boards of different products each get their own product's context and pass `--workspace` explicitly; neither changes or relies on the local default |
 | Manager recovery | After `/compact`, resume or a new session the lead reads `board.py show` first and reconciles workers, worktrees and PRs before acting |
 | Manager escalation | Only unresolved judgment, required approval or operation, unobservable acceptance or scope expansion reach the user, as board decisions with a recommendation |
+| Direct escalation | Outside manager mode the same four conditions alone reach the user; the question states each option's effect, cost and risk in terms the user can judge and gives a recommendation, without asking the user to choose between code-level alternatives |
 | Manager report | A delivered requirement's report shows before and now evidence, verified versus unverified acceptance, and keeps implemented, merged, deployed and accepted separate |
 
 Task-start regression coverage exercises a current and stale primary, retained

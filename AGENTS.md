@@ -62,7 +62,8 @@ behavior. Use [agent adapters](docs/agent-adapters.md) only when mapping client-
   for any designated continuation, per [event-driven waiting](docs/task-lifecycle.md#event-driven-waiting).
 - **Evidence before asking**: Verify behavior directly when trustworthy evidence is available. Ask the user
   only for an unresolved judgment, required human operation or approval, unobservable acceptance condition,
-  or scope expansion.
+  or scope expansion. When asking, give the options in terms the user can judge — what each changes, its
+  cost and risk — with a recommendation, rather than handing over a code-level choice.
 - **Task worktrees**: Use task worktrees for implementation and preview so the primary checkout stays a
   stable reference and other active tasks remain undisturbed. Allocate and recycle them through the harness
   workflow and the selected member's entrypoint (or the manager's explicit `--harness` mode for
