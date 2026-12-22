@@ -23,7 +23,6 @@ carries the task fields and the lead's startup identity; these rules always appl
 
 ## Work
 
-- Inspect current files directly rather than relying on the prompt alone.
 - Implement the assigned feature or correction, including integration and CI
   repairs within the agreed scope. For transferred integration work, verify the
   dependency commits and the lead's confirmation that previous writers for the
@@ -51,35 +50,15 @@ carries the task fields and the lead's startup identity; these rules always appl
 
 ## Usage reports
 
-Include a compact `usage` field in each completed-stage, blocked, final and
-handoff-checkpoint report. Obtain real observations for your own worker identity
-through the [client mapping](../../../../docs/agent-adapters.md#action-mapping).
-Prefer the latest runtime-delivered snapshot already available. If a needed
-observation is missing or stale, take at most one mapped self-sample at that
-reporting milestone. Reuse an unchanged sample with its original `observed_at`.
-Keep sampling bounded to these milestones and the lead's explicit requests.
-A worker with no tool that reports its own consumption (Claude Code workers:
-usage events reach only the lead) reports `source: runtime-to-lead` with
-`metrics: null` and does not estimate; a worker that can self-sample (for
-example Codex) uses the mapped self-sampling steps above instead.
+Include a compact `usage` field in each completed-stage, blocked, final and handoff report, obtained through the
+[client mapping](../../../../docs/agent-adapters.md#action-mapping). Prefer the latest runtime-delivered snapshot;
+if it is missing or stale, take at most one mapped self-sample per report. A worker with no tool that reports its
+own consumption (Claude Code workers: usage events reach only the lead) reports `source: runtime-to-lead` with
+`metrics: null` and does not estimate.
 
-Report your native identity/path, source, observation time and available metrics
-with their source names and semantics. Use `observed_at: null` when the source
-supplies no sample time. Include any context estimate, model window,
-recent request usage, cumulative usage or task totals supplied by that source,
-and mark approximate metrics explicitly. Missing identity, unavailable metrics,
-failed reads and invalidated context estimates remain `null` or `unknown` with a
-short reason. Derive numbers only from the actual runtime/tool observation.
-Continue the assigned work using available evidence when usage is unknown.
-
-### Representative reporting decisions
-
-| Evidence at a reporting milestone | Worker action |
-| --- | --- |
-| A runtime snapshot identifies this worker and records task totals | Forward those totals with their timestamp and metric names |
-| A mapped self-sample returns a prior-request context estimate | Mark the estimate approximate and preserve the sample time |
-| The source invalidates an estimate after compaction | Report the context estimate as unknown and retain independently valid metrics |
-| Identity or the source is unavailable, or one self-sample fails | Report unknown with the reason and continue the task |
+Name your identity, the source, its observation time and the metrics as that source names them; mark approximate
+ones. Missing, failed or invalidated values stay `null` or `unknown` with a short reason. Never derive numbers
+yourself, and continue the task when usage is unknown.
 
 ## Stop and report
 

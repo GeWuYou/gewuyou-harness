@@ -56,16 +56,9 @@ python3 <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manag
 
 ## Harness self-maintenance
 
-Use the same commands with explicit `--harness --repo-dir <registered-harness>`.
-Identity is checked against this harness's Git common directory and registration.
-The pool is `<canonical-primary>/.worktrees/NN`, with namespace `harness`, eight
-slots and a base from verified `origin/HEAD`.
-If that local symbolic reference is missing, acquisition discovers origin's HEAD
-after fetching. Read-only commands preserve local configuration.
-Self-maintenance clears inherited product runtime, link, base and namespace configuration. Pass hosting overrides
-explicitly. PR, merge and automatic release retain that self-maintenance context.
-Close out, release and run end-check for a self-maintenance task as for a member.
-Existing non-pool worktrees remain external inventory.
+Use the same commands with explicit `--harness --repo-dir <registered-harness>`, including closeout, release and
+end-check. Identity, namespace, base and hosting rules are in the
+[task lifecycle](../../../docs/task-lifecycle.md#harness-self-maintenance).
 
 ## Guardrails
 
