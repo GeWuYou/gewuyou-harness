@@ -280,6 +280,70 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
         self.assertIn(f"PREVIEW_TASK_ID={lease}", output)
         self.assertIn("run --workspace lab --member app --checkout", output)
 
+    def bind_capabilities(self):
+        """Binding fails while the slot holds a `foreign` marker, like a leftover receipt of another task."""
+        code = ("import json,os,sys;from pathlib import Path\n"
+                "if Path('.local/foreign').exists(): sys.exit('owned by standalone')\n"
+                "print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':os.environ['PREVIEW_TASK_ID'],"
+                "'instance':'i','status':'bound','resources_created':False}))")
+        with (self.repo / ".git/info/exclude").open("a", encoding="utf-8") as stream:
+            stream.write("\n.local/\n")
+        return mock.patch.dict(os.environ, {"GEWUYOU_RUNTIME_CAPABILITIES": json.dumps(
+            {name: [sys.executable, "-c", code] for name in ("status", "destroy", "bind")})})
+
+    def idle_slots(self, count: int) -> None:
+        for number in range(1, count + 1):
+            self.manager("acquire", f"feature/idle-{number}")
+        for number in range(1, count + 1):
+            worker = self.repo / f".worktrees/{number:02d}"
+            self.closeout(worker)
+            self.manager("release", "--worktree", str(worker), "--confirm-integrated", "origin/main")
+
+    def block_slot(self, number: int) -> None:
+        folder = self.repo / f".worktrees/{number:02d}/.local"
+        folder.mkdir(exist_ok=True)
+        (folder / "foreign").touch()
+
+    def test_acquire_skips_an_idle_slot_that_cannot_be_bound(self):
+        self.idle_slots(2)
+        self.block_slot(1)
+        with self.bind_capabilities():
+            output = self.manager("acquire", "feature/next").stdout
+        self.assertIn("Skipped idle slot 01", output)
+        self.assertIn("owned by standalone", output)
+        self.assertIn("--confirm-instance", output)
+        self.assertEqual(list(worktree_manager.load_leases(self.repo)), ["2"])
+        self.assertEqual(run("git", "branch", "--show-current", cwd=self.repo / ".worktrees/01").stdout.strip(), "pool/01")
+        self.assertTrue((self.repo / ".worktrees/01/.local/foreign").exists())
+
+    def test_acquire_reports_every_unbindable_slot_when_the_pool_is_full(self):
+        self.idle_slots(2)
+        self.block_slot(1)
+        self.block_slot(2)
+        with self.bind_capabilities(), mock.patch.dict(os.environ, {"GEWUYOU_MAX_WORKTREE_SLOTS": "2"}):
+            failed = self.manager("acquire", "feature/next", check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("Skipped idle slot 01", failed.stderr)
+        self.assertIn("Skipped idle slot 02", failed.stderr)
+        self.assertEqual(worktree_manager.load_leases(self.repo), {})
+        self.assertEqual(run("git", "branch", "--list", "feature/next", cwd=self.repo).stdout, "")
+        self.assertFalse((self.repo / ".worktrees/03").exists())
+
+    def test_interrupted_bind_keeps_a_recorded_task(self):
+        with mock.patch.object(worktree_manager, "runtime_bind", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.manager("acquire", "feature/interrupted")
+        self.assertEqual(worktree_manager.load_leases(self.repo)["1"]["branch"], "feature/interrupted")
+
+    def test_failed_lease_write_returns_the_slot_to_the_pool(self):
+        with mock.patch.object(worktree_manager, "save_leases", side_effect=OSError("disk full")), \
+                mock.patch.object(worktree_manager, "runtime_bind") as bind:
+            failed = self.manager("acquire", "feature/unsaved", check=False)
+        self.assertIn("disk full", failed.stderr)
+        bind.assert_not_called()
+        self.manager("acquire", "feature/unsaved")
+        self.assertEqual(list(worktree_manager.load_leases(self.repo)), ["1"])
+
     def test_hold_and_uncommitted_source_are_not_complete(self):
         self.manager("acquire", "feature/held", "--limit", "no-merge")
         worker = self.repo / ".worktrees/01"

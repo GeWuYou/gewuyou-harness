@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import uuid
@@ -619,6 +620,45 @@ def capacity_message(root: Path, slots: list[Slot], maximum: int, base: str, hea
     return '\n'.join(lines)
 
 
+def assign_slot(root: Path, target: Path, pool_head: str, fields: dict) -> dict:
+    """Move a slot to the task branch, save its lease, then bind its runtime; undo all of it when that fails.
+
+    The lease is saved before binding, so an interrupted process leaves a recorded task, not an orphan checkout.
+    """
+    branch = fields['branch']
+    with task_state.command_guard(target,exclusive=True):
+        sync_pool_slot(root, target, head=pool_head)
+        number = pool_slot(root, target)
+        if number is None:
+            raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
+        git(target, "switch", "-c", branch, pool_head)
+        try:
+            lease = {**fields, "base": git(target,'rev-parse','HEAD'), "acquired_at": now(),
+                     "lease_id": uuid.uuid4().hex, "checkout": str(target),
+                     "next_action": "implement and verify task-owned changes"}
+            leases = load_leases(root)
+            leases[str(number)] = lease
+            save_leases(root, leases)
+            runtime_bind(target, lease)
+        except Exception:
+            slot = next(item for item in inspect_slots(root, current=pool_head) if item.path == target)
+            restore_marker(root, slot, pool_branch(number), pool_head)
+            git(root, "branch", "-D", branch)
+            leases = load_leases(root)
+            if leases.pop(str(number), None) is not None:
+                save_leases(root, leases)
+            raise
+    return lease
+
+
+def blocked_slot_message(target: Path, error: Exception) -> str:
+    capabilities = _runtime_capabilities()
+    return (f'Skipped idle slot {target.name}: {error}\n'
+            f'  To free it, run in {target} with the recorded task as PREVIEW_TASK_ID (unset it for standalone): '
+            f'`{shlex.join(capabilities["status"])}`, then `{shlex.join(capabilities["destroy"])} '
+            '--confirm-instance <instance>`. Destroy only a runtime you own.')
+
+
 def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) -> None:
     if branch.lower().startswith("codex/"):
         raise WorktreeManagerError(
@@ -646,9 +686,20 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
             details = "; ".join(f"{slot.path}: {slot.reason}" for slot in broken)
             raise WorktreeManagerError(f"repair broken pool slots before acquire: {details}")
         available = sorted((slot for slot in slots if is_reusable_slot(slot, root, pool_head)), key=lambda slot: slot.number)
-        if available:
-            target = available[0].path
-        else:
+        lease_fields = {"branch": branch, "owner": owner or branch, "goal": goal or branch, "limits": limits or [],
+                        "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_ref.removeprefix('origin/')}
+        blocked: list[str] = []
+        target = None
+        for slot in available:
+            try:
+                lease = assign_slot(root, slot.path, pool_head, lease_fields)
+            except RuntimeBindError as error:
+                # One slot's leftover runtime must not block the others.
+                blocked.append(blocked_slot_message(slot.path, error))
+                continue
+            target = slot.path
+            break
+        if target is None:
             recoverable = sorted((slot for slot in slots if slot.kind == "recoverable"), key=lambda slot: slot.number)
             if recoverable:
                 target = recover_slot(root, recoverable[0], pool_head)
@@ -657,45 +708,33 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
                 if maximum < 1 or maximum > MAX_POOL_SLOT:
                     raise WorktreeManagerError('worktree.max_slots must be between 1 and 99')
                 if len(slots) >= maximum:
+                    if blocked:
+                        raise WorktreeManagerError('\n'.join(
+                            [f'Pool capacity reached ({len(slots)}/{maximum}) and no idle slot could be bound:', *blocked]))
                     raise WorktreeManagerError(capacity_message(root, slots, maximum, pool_ref, pool_head))
                 number = first_free_slot(slots)
                 target = pool_path(root, number)
                 check_marker_name(root, pool_branch(number))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 git(root, "worktree", "add", "--detach", str(target), pool_head)
-        with task_state.command_guard(target,exclusive=True):
-            sync_pool_slot(root, target, head=pool_head)
-            git(target, "switch", "-c", branch, pool_head)
-            number = pool_slot(root, target)
-            if number is None:
-                raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
-            lease = {"branch": branch, "owner": owner or branch, "base": git(target,'rev-parse','HEAD'),
-                     "acquired_at": now(), "lease_id": uuid.uuid4().hex, "checkout": str(target),
-                     "goal": goal or branch, "limits": limits or [],
-                     "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_ref.removeprefix('origin/'),
-                     "next_action": "implement and verify task-owned changes"}
             try:
-                runtime_bind(target, lease)
-            except Exception:
-                rollback_slot = next((item for item in inspect_slots(root, current=pool_head) if item.path == target), None)
-                if rollback_slot is not None and rollback_slot.marker == pool_branch(number):
-                    restore_marker(root, rollback_slot, pool_branch(number), pool_head)
-                git(root, "branch", "-D", branch, check=False)
-                raise
-            leases = load_leases(root)
-            leases[str(number)] = lease
-            save_leases(root, leases)
+                lease = assign_slot(root, target, pool_head, lease_fields)
+            except RuntimeBindError as error:
+                raise WorktreeManagerError('\n'.join(
+                    ['No slot could be bound:', *blocked, blocked_slot_message(target, error)])) from error
+        for message in blocked:
+            print(message)
         print(f"Using Worktree: {target}")
         print(f"Branch: {branch}")
         print(f"Pool base: {pool_ref} @ {pool_head}")
         workspace, member = os.environ.get('GEWUYOU_WORKSPACE'), os.environ.get('GEWUYOU_MEMBER')
         if os.environ.get('GEWUYOU_RUNTIME_CAPABILITIES') and workspace and member:
             bridge = Path(__file__).resolve().parents[4] / 'scripts/harness.py'
-            print(f"Runtime identity: PREVIEW_TASK_ID={leases[str(number)]['lease_id']} (release fails without it). "
+            print(f"Runtime identity: PREVIEW_TASK_ID={lease['lease_id']}. "
                   f"Start the product through the bridge, which sets it: python3 {bridge} run --workspace {workspace} "
                   f"--member {member} --checkout {target} -- <command>")
         try:
-            space = local_space.task_space(leases[str(number)]['lease_id'], target, lease_path(root))
+            space = local_space.task_space(lease['lease_id'], target, lease_path(root))
             print(f"Task evidence: {space['evidence']}")
             print(f"Task scratch: {space['scratch']}")
         except (OSError, ValueError, subprocess.SubprocessError) as error:
@@ -803,15 +842,22 @@ def _invoke_runtime_action(capabilities: dict[str, list[str]], target: Path, lea
     return report
 
 
+class RuntimeBindError(WorktreeManagerError):
+    """The product refused to bind this checkout; another slot may still work."""
+
+
 def runtime_bind(target: Path, lease: dict) -> None:
     capabilities = _runtime_capabilities()
     if 'bind' not in capabilities:
         return
     if not lease or not lease.get('lease_id'):
         raise WorktreeManagerError('Lease identity is required to bind runtime checkout')
-    report = _invoke_runtime_action(capabilities, target, lease['lease_id'], 'bind')
+    try:
+        report = _invoke_runtime_action(capabilities, target, lease['lease_id'], 'bind')
+    except WorktreeManagerError as error:
+        raise RuntimeBindError(str(error)) from error
     if report.get('status') not in ('bound', 'stopped', 'running'):
-        raise WorktreeManagerError(f"Runtime bind returned unexpected status: {report.get('status')!r}")
+        raise RuntimeBindError(f"Runtime bind returned unexpected status: {report.get('status')!r}")
 
 
 def runtime_cleanup(target, lease, runtime_checkout=None):

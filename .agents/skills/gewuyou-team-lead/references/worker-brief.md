@@ -37,7 +37,8 @@ carries the task fields and the lead's startup identity; these rules always appl
   started (by PID or your own data directory) rather than killing by process name,
   so unrelated sessions are not disrupted.
 - Start the product's runtime through `harness.py run --checkout <checkout> -- <command>`,
-  or set `PREVIEW_TASK_ID=<lease>` on a direct command; without it release fails.
+  or set `PREVIEW_TASK_ID=<lease>` on a direct command; without it the launch is
+  rejected or release fails later.
 - Use the repository's synthetic fixtures for isolated task runs. Never connect
   to shared or live data.
 - Write files that must live outside the checkout to your task's

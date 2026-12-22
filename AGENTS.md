@@ -51,7 +51,8 @@ behavior. Use [agent adapters](docs/agent-adapters.md) only when mapping client-
     when you reach those steps. Command errors name the next command.
   - Steps: `workspace start`, `acquire <type>/<topic> --goal "<goal>"`, implement, run the affected checks,
     publish, `recover <slot> --execute` after the verified merge unless the merge helper already released the
-    slot, then `end-check --worktree <checkout> --remote`. Run the worktree commands as `python3 scripts/harness.py run --workspace <workspace> --member <member> -- python3
+    slot, then `end-check --worktree <checkout> --remote`. Run the worktree commands as
+    `python3 scripts/harness.py run --workspace <workspace> --member <member> -- python3
     <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py <command>`.
   - Skip the board, workers, handoff notes, queue and monitor documents, and the separate `report.md`; report
     in the reply. Never skip the task worktree, affected checks, merge proof, release or end-check.
@@ -69,8 +70,8 @@ behavior. Use [agent adapters](docs/agent-adapters.md) only when mapping client-
   cost and risk — with a recommendation, rather than handing over a code-level choice.
 - **Task worktrees**: Implement and preview in a harness task worktree so the primary checkout and other active
   tasks stay undisturbed. Leases, resource proofs and receipts — not client worktree attachments — determine
-  ownership and completion. Choose a [task branch name](.agents/skills/gewuyou-worktree-manager/SKILL.md#new-task-branch-names)
-  before acquiring; see the [task lifecycle](docs/task-lifecycle.md) for merge and recoverable release.
+  ownership and completion. Choose a
+  [task branch name](.agents/skills/gewuyou-worktree-manager/SKILL.md#new-task-branch-names) before acquiring; see the [task lifecycle](docs/task-lifecycle.md) for merge and recoverable release.
 - **Execution mode**: Choose from the actual change surface and dependencies, not file or requirement counts.
   Handle small or tightly coupled work, including small frontend/backend changes, directly with one agent;
   ordinary parallel requests can use native subagents. Use
@@ -90,8 +91,8 @@ behavior. Use [agent adapters](docs/agent-adapters.md) only when mapping client-
 
 Start from the user's goal, current evidence and real constraints; simplifying, reusing or declining a feature
 can be the right outcome. Fix demonstrated failure mechanisms with the smallest sufficient change, and separate
-facts, inferences and unknowns. Preserve the request's planning, implementation and delivery boundaries. For recurring or unexplained failures, feature necessity or consequential design
-tradeoffs, use [engineering analysis](.agents/skills/gewuyou-engineering-analysis/SKILL.md).
+facts, inferences and unknowns. Preserve the request's planning, implementation and delivery boundaries. For
+recurring or unexplained failures, feature necessity or consequential design tradeoffs, use [engineering analysis](.agents/skills/gewuyou-engineering-analysis/SKILL.md).
 
 - **Preserve reusable guidance as you work.** When the task establishes or changes a constraint, design decision
   or regression safeguard that future contributors need, update the owning repository's authoritative guidance in
