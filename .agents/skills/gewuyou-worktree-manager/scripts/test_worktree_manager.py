@@ -176,11 +176,109 @@ print(json.dumps({'schema':1,'checkout':str(Path.cwd()),'task':task,'instance':i
             self.manager("acquire", "feature/first")
             attempt = self.manager("acquire", "feature/second", check=False)
             self.assertIn("capacity", attempt.stderr)
+            self.assertIn("01 feature/first: acquired, no commits yet", attempt.stderr)
+            self.assertIn("recover '<slot>' --execute", attempt.stderr)
             worker = self.repo / ".worktrees/01"
             self.closeout(worker)
             self.manager("release", "--worktree", str(worker), "--confirm-integrated", "origin/main")
             self.manager("acquire", "feature/second")
         self.assertFalse((self.repo / ".worktrees/02").exists())
+
+    def cherry_picked_task(self) -> tuple[Path, str]:
+        self.manager("acquire", "feature/picked")
+        worker = self.repo / ".worktrees/01"
+        (worker / "picked.txt").write_text("work\n", encoding="utf-8")
+        run("git", "add", "picked.txt", cwd=worker)
+        run("git", "commit", "-m", "picked work", cwd=worker)
+        run("git", "push", "origin", "feature/picked", cwd=worker)
+        (self.seed / "other.txt").write_text("other\n", encoding="utf-8")
+        run("git", "add", "other.txt", cwd=self.seed)
+        run("git", "commit", "-m", "other", cwd=self.seed)
+        run("git", "fetch", "origin", "feature/picked", cwd=self.seed)
+        run("git", "cherry-pick", "FETCH_HEAD", cwd=self.seed)
+        run("git", "push", "origin", "main", cwd=self.seed)
+        run("git", "fetch", "origin", cwd=self.repo)
+        return worker, run("git", "rev-parse", "HEAD", cwd=worker).stdout.strip()
+
+    def recover(self, *args: str, check: bool = True):
+        with mock.patch("hosting.for_repository") as api:
+            api.return_value.list_pulls.return_value = []
+            return self.manager("recover", *args, check=check)
+
+    def test_cherry_picked_task_stays_preserved_until_a_verified_disposition(self):
+        worker, head = self.cherry_picked_task()
+        result = json.loads(self.recover("1").stdout)["results"][0]
+        self.assertEqual((result["action"], result["patches"]), ("preserve", "equivalent"))
+        template = result["disposition_template"]
+        self.assertEqual((template["branch"], template["head"]), ("feature/picked", head))
+
+        disposition = self.base / "disposition.json"
+        disposition.write_text(json.dumps(template), encoding="utf-8")
+        preview = json.loads(self.recover("1", "--disposition-file", str(disposition)).stdout)["results"][0]
+        self.assertEqual(preview["action"], "preserve")
+        self.assertEqual(len(preview["disposition_problems"]), 3)
+        rejected = self.recover("1", "--execute", "--disposition-file", str(disposition), check=False)
+        self.assertIn("evidence is empty", rejected.stderr)
+        # Equal patches alone never release a slot.
+        self.assertEqual(json.loads(self.recover("1", "--execute").stdout)["results"][0]["action"], "preserve")
+        self.assertIn("1", worktree_manager.load_leases(self.repo))
+
+        template.update(replacement=run("git", "rev-parse", "origin/main", cwd=self.repo).stdout.strip(),
+                        reason="landed through the integration PR", evidence="scope compared with the replacement")
+        disposition.write_text(json.dumps(template), encoding="utf-8")
+        released = self.recover("1", "--execute", "--disposition-file", str(disposition))
+        self.assertIn('"action": "recovered"', released.stdout)
+        self.assertEqual(worktree_manager.load_leases(self.repo), {})
+
+    def test_branch_with_merge_commits_is_never_called_equivalent(self):
+        worker, _ = self.cherry_picked_task()
+        run("git", "merge", "--no-edit", "origin/main", cwd=worker)
+        result = json.loads(self.recover("1").stdout)["results"][0]
+        self.assertEqual((result["action"], result["patches"]), ("preserve", "undetermined"))
+        self.assertNotIn("disposition_template", result)
+
+    def test_different_patch_offers_no_disposition(self):
+        self.manager("acquire", "feature/own")
+        worker = self.repo / ".worktrees/01"
+        (worker / "own.txt").write_text("own\n", encoding="utf-8")
+        run("git", "add", "own.txt", cwd=worker)
+        run("git", "commit", "-m", "own", cwd=worker)
+        result = json.loads(self.recover("1").stdout)["results"][0]
+        self.assertEqual((result["action"], result["patches"]), ("preserve", "different"))
+        self.assertNotIn("disposition_template", result)
+
+    def test_merged_pr_head_mismatch_names_ancestry_release(self):
+        self.manager("acquire", "feature/queued")
+        worker = self.repo / ".worktrees/01"
+        (worker / "queued.txt").write_text("queued\n", encoding="utf-8")
+        run("git", "add", "queued.txt", cwd=worker)
+        run("git", "commit", "-m", "queued", cwd=worker)
+        self.closeout(worker)
+        release = ("release", "--worktree", str(worker), "--merged-pr", "7", "--base", "main")
+        with mock.patch("hosting.for_repository"), \
+                mock.patch("merge_pr.merged_proof", side_effect=worktree_manager.Blocked("identity mismatch")):
+            unmerged = self.manager(*release, check=False)
+            self.assertNotIn("--confirm-integrated", unmerged.stderr)
+            run("git", "push", "origin", "HEAD:main", cwd=worker)
+            delivered = self.manager(*release, check=False)
+        self.assertNotEqual(delivered.returncode, 0)
+        self.assertIn("--confirm-integrated origin/main", delivered.stderr)
+        self.assertIn("1", worktree_manager.load_leases(self.repo))
+
+    def test_runtime_failure_keeps_the_product_reason(self):
+        script = "import sys; sys.exit('Runtime belongs to another task')"
+        capabilities = {name: [sys.executable, "-c", script] for name in ("status", "destroy")}
+        with mock.patch.dict(os.environ, {"GEWUYOU_RUNTIME_CAPABILITIES": json.dumps(capabilities)}):
+            with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, "Runtime belongs to another task"):
+                worktree_manager.runtime_cleanup(self.repo, {"lease_id": "task"})
+
+    def test_acquire_prints_runtime_identity_for_runtime_members(self):
+        with mock.patch.dict(os.environ, {"GEWUYOU_RUNTIME_CAPABILITIES": "{}", "GEWUYOU_WORKSPACE": "lab",
+                                          "GEWUYOU_MEMBER": "app"}):
+            output = self.manager("acquire", "feature/runtime").stdout
+        lease = worktree_manager.load_leases(self.repo)["1"]["lease_id"]
+        self.assertIn(f"PREVIEW_TASK_ID={lease}", output)
+        self.assertIn("run --workspace lab --member app --checkout", output)
 
     def test_hold_and_uncommitted_source_are_not_complete(self):
         self.manager("acquire", "feature/held", "--limit", "no-merge")

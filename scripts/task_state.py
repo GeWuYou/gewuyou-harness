@@ -115,6 +115,22 @@ def receipt(root, lease, outcome='delivered'):
     return str(path)
 
 
+def manager_command(root, *args):
+    """The complete worktree-manager command for the selected target, for errors and reports to print."""
+    import shlex
+    harness = Path(__file__).resolve().parents[1]
+    manager = ['python3', str(harness / '.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py')]
+    workspace, member = os.environ.get('GEWUYOU_WORKSPACE'), os.environ.get('GEWUYOU_MEMBER')
+    if os.environ.get('GEWUYOU_TARGET_KIND') == 'harness':
+        command = [*manager, '--harness', '--repo-dir', str(root)]
+    elif workspace and member:
+        command = ['python3', str(harness / 'scripts/harness.py'), 'run', '--workspace', workspace,
+                   '--member', member, '--', *manager]
+    else:
+        command = [*manager, '--repo-dir', str(root)]
+    return shlex.join([*command, *map(str, args)])
+
+
 def bind_pr(root, number, base, api=None):
     """Only bind a real, pushed, matching PR. No lease means an independent checkout."""
     from hosting import for_repository, Blocked

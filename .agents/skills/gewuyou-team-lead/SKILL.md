@@ -44,6 +44,9 @@ Choose concurrency from dependencies, the board's limit and local resource polic
   integration worker. Before transferring a scope, reconcile its changes and
   confirm the previous writer has stopped. Preserve task dependencies and scope
   boundaries through integration and repair.
+- Combine worker branches with `git merge`, never cherry-pick or rebase: ancestry is
+  what lets `recover` prove each worker slot was delivered by the integration PR.
+  After that PR merges, preview `recover` and release every worker slot it proves.
 
 ## Authority
 
