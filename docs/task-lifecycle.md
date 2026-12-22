@@ -71,7 +71,8 @@ checks the selected repository identity and Git common directory without changin
 the shared default mapping. A task lease has a unique ID independent of its slot.
 Runtime capabilities receive that ID as `PREVIEW_TASK_ID`. Start a member's runtime
 through `harness.py run --checkout`, which sets it; a direct product command must
-carry it, or the runtime is recorded under another identity and release fails.
+carry it. Without it, a member that declares `bind` rejects the launch; any other
+member records the runtime under another identity and release fails later.
 
 Members own resource isolation and lifecycle. Optional adapter `worktree.runtime`
 references `status` (check), `destroy` (service), and optional `bind` (service) and
@@ -79,7 +80,9 @@ references `status` (check), `destroy` (service), and optional `bind` (service) 
 contract a pooled worktree is not a runtime target.
 When `bind` is declared, `acquire` invokes it with `PREVIEW_TASK_ID` so the checkout
 rejects subsequent mismatched or standalone launches immediately, and `release` drives
-the checkout to `destroyed` even if no runtime process was launched.
+the checkout to `destroyed` even if no runtime process was launched. An idle slot that
+cannot be bound, for example because it holds another task's receipt, is skipped and
+reported; `acquire` never clears that receipt.
 Status is JSON with `schema: 1`, `checkout`, `task`, `instance` and `status`.
 Destroy accepts `--dry-run` (no writes) and `--confirm-instance <instance>` and
 returns the same identity plus `planned` or `destroyed`. Missing tools, foreign
