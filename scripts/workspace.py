@@ -247,7 +247,7 @@ def validate_manifest(adapter):
     worktree=data.get("worktree",{})
     keys(worktree, {"shared_links", "base_ref", "runtime"}, "worktree")
     runtime = worktree.get("runtime", {})
-    keys(runtime, {"status", "destroy", "recover"}, "worktree runtime")
+    keys(runtime, {"status", "destroy", "recover", "bind"}, "worktree runtime")
     if runtime and not {'status', 'destroy'} <= set(runtime):
         raise ValueError("runtime requires status and destroy capabilities")
     for action, name in runtime.items():

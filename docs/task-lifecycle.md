@@ -74,8 +74,12 @@ through `harness.py run --checkout`, which sets it; a direct product command mus
 carry it, or the runtime is recorded under another identity and release fails.
 
 Members own resource isolation and lifecycle. Optional adapter `worktree.runtime`
-references `status` (check) and `destroy` (service) capabilities on the same member,
-both at its root. Without this contract a pooled worktree is not a runtime target.
+references `status` (check), `destroy` (service), and optional `bind` (service) and
+`recover` (service) capabilities on the same member, all at its root. Without this
+contract a pooled worktree is not a runtime target.
+When `bind` is declared, `acquire` invokes it with `PREVIEW_TASK_ID` so the checkout
+rejects subsequent mismatched or standalone launches immediately, and `release` drives
+the checkout to `destroyed` even if no runtime process was launched.
 Status is JSON with `schema: 1`, `checkout`, `task`, `instance` and `status`.
 Destroy accepts `--dry-run` (no writes) and `--confirm-instance <instance>` and
 returns the same identity plus `planned` or `destroyed`. Missing tools, foreign

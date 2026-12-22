@@ -11,8 +11,11 @@ must become a generic parameter or stay in its owning repository.
 ## Manifest
 
 Optional `worktree.runtime` references `status` and `destroy` capability names,
-both owned by the same member at its root. Status uses effect `check`, destroy
-uses `service`. See [task lifecycle](../task-lifecycle.md) for the JSON identity
+plus optional `bind` and `recover` capability names, all owned by the same member
+at its root. `status` uses effect `check`; `destroy`, `bind`, and `recover` use
+`service`. When `bind` is declared, `acquire` invokes it with `PREVIEW_TASK_ID` to
+pre-bind the checkout to its lease, and `release` destroys it even when no process
+was launched. See [task lifecycle](../task-lifecycle.md) for the JSON identity
 and guarded cleanup protocol. Existing schema 1 adapters without it remain valid.
 `--checkout` selects a registered member worktree without altering local mappings.
 

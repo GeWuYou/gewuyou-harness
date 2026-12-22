@@ -468,3 +468,38 @@ class CentralAdapterDirectoryTests(unittest.TestCase):
                 manifest.write_text(base_text + invalid, encoding='utf-8')
                 with self.assertRaisesRegex(ValueError, pattern):
                     workspace.validate_manifest(adapter)
+
+    def test_validate_manifest_accepts_optional_runtime_bind_and_enforces_contract(self):
+        _, adapter, _, _ = self.fixture('runtime-bind')
+        manifest = adapter / 'workspace.toml'
+        base = manifest.read_text(encoding='utf-8')
+        valid_runtime = (
+            '\n[members.other]\nrole = "other"\n'
+            '[capabilities.rt-status]\nmember = "service"\nargv = ["rt", "status"]\neffect = "check"\n'
+            '[capabilities.rt-destroy]\nmember = "service"\nargv = ["rt", "destroy"]\neffect = "service"\n'
+            '[capabilities.rt-bind]\nmember = "service"\nargv = ["rt", "bind"]\neffect = "service"\n'
+            '[worktree.runtime]\nstatus = "rt-status"\ndestroy = "rt-destroy"\nbind = "rt-bind"\n'
+        )
+        manifest.write_text(base + valid_runtime, encoding='utf-8')
+        self.assertEqual(workspace.validate_manifest(adapter)['worktree']['runtime']['bind'], 'rt-bind')
+
+        for override, pattern in (
+            ('effect = "check"', 'effect mismatch'),
+            ('cwd = "sub"', 'root capability'),
+            ('member = "other"', 'one member'),
+        ):
+            with self.subTest(override=override):
+                bad = valid_runtime.replace(
+                    '[capabilities.rt-bind]\nmember = "service"\nargv = ["rt", "bind"]\neffect = "service"\n',
+                    f'[capabilities.rt-bind]\nmember = "service"\nargv = ["rt", "bind"]\neffect = "service"\n{override}\n',
+                )
+                if override.startswith('member =') or override.startswith('effect ='):
+                    bad = valid_runtime.replace(
+                        '[capabilities.rt-bind]\nmember = "service"\nargv = ["rt", "bind"]\neffect = "service"\n',
+                        f'[capabilities.rt-bind]\nargv = ["rt", "bind"]\n'
+                        f'member = {"\"other\"" if override.startswith("member") else "\"service\""}\n'
+                        f'effect = {"\"check\"" if override.startswith("effect") else "\"service\""}\n',
+                    )
+                manifest.write_text(base + bad, encoding='utf-8')
+                with self.assertRaisesRegex(ValueError, pattern):
+                    workspace.validate_manifest(adapter)
