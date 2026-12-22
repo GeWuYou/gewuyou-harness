@@ -80,6 +80,24 @@ class WatchProbeTests(unittest.TestCase):
         self.assertEqual(self.probe(failure=(), **labelled), ('pending', 'open'))
 
 
+class MergedProofCommandTests(unittest.TestCase):
+    def output(self, lease):
+        import contextlib, io, json
+        stdout = io.StringIO()
+        with patch.object(merge_pr, 'resolve_project', return_value=Path('/fixture')), \
+                patch.object(merge_pr, 'configure_arguments'), patch.object(merge_pr, 'for_repository'), \
+                patch.object(merge_pr, 'merged_proof', return_value={'status': 'merged'}), \
+                patch.object(task_state, 'current', return_value=lease), \
+                patch('sys.argv', ['merge_pr.py', '7', '--base', 'main', '--merged-proof']), \
+                contextlib.redirect_stdout(stdout):
+            self.assertEqual(merge_pr.main(), 0)
+        return json.loads(stdout.getvalue())
+
+    def test_merged_proof_names_the_release_command_for_pooled_tasks_only(self):
+        self.assertIn('recover 3 --execute', self.output(('3', {'branch': 'feature/task'}))['next_command'])
+        self.assertNotIn('next_command', self.output((None, None)))
+
+
 class MergeTests(unittest.TestCase):
     def setUp(self):
         self.api = Remote()

@@ -213,6 +213,11 @@ def main():
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else
                   merge(root, api, args.number, args.base, args.required_context, args.execute,
                         bypass_merge_queue=args.bypass_merge_queue))
+        if args.merged_proof:
+            from task_state import current, manager_command
+            slot, _ = current(root)
+            if slot:
+                report['next_command'] = manager_command(root, 'recover', slot, '--execute')
         if args.json_output:
             save(args.json_output, report)
         print(json.dumps(report, indent=2))

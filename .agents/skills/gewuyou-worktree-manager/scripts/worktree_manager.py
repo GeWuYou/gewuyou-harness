@@ -592,6 +592,33 @@ def recover_slot(root: Path, slot: Slot, head: str) -> Path:
     return slot.path
 
 
+def capacity_message(root: Path, slots: list[Slot], maximum: int, base: str, head: str) -> str:
+    """Name what occupies each slot and the exact commands that can free one."""
+    leases = load_leases(root)
+    lines = [f'Pool capacity reached ({len(slots)}/{maximum}); no slot was changed. Occupied slots:']
+    for slot in slots:
+        lease = leases.get(str(slot.number), {})
+        count = changes(slot.path)
+        if count:
+            state = f'{count} uncommitted changes; preserve'
+        elif lease.get('hold'):
+            state = 'held for a human; preserve'
+        elif lease.get('release_phase'):
+            state = 'release interrupted; recover can resume it'
+        elif slot.worktree.head == lease.get('base'):
+            state = 'acquired, no commits yet'
+        elif is_ancestor(root, slot.worktree.head, head):
+            state = f'commits contained in {base}; recover can release it'
+        else:
+            state = f'commits not contained in {base}; needs a merged PR or a disposition'
+        lines.append(f'  {slot.number:02d} {lease.get("branch") or slot.worktree.branch}: {state}')
+    lines += ['Next:',
+              f'  1. preview (read-only): {task_state.manager_command(root, "recover")}',
+              f'  2. release one slot the preview marks "recover": {task_state.manager_command(root, "recover", "<slot>", "--execute")}',
+              'Recover only tasks you own or were asked to clean up; `preserve` slots stay as they are.']
+    return '\n'.join(lines)
+
+
 def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) -> None:
     if branch.lower().startswith("codex/"):
         raise WorktreeManagerError(
@@ -630,7 +657,7 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
                 if maximum < 1 or maximum > MAX_POOL_SLOT:
                     raise WorktreeManagerError('worktree.max_slots must be between 1 and 99')
                 if len(slots) >= maximum:
-                    raise WorktreeManagerError(f'Pool capacity reached ({len(slots)}/{maximum}); run audit --remote and recover verified tasks before allocating')
+                    raise WorktreeManagerError(capacity_message(root, slots, maximum, pool_ref, pool_head))
                 number = first_free_slot(slots)
                 target = pool_path(root, number)
                 check_marker_name(root, pool_branch(number))
@@ -652,6 +679,12 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
         print(f"Using Worktree: {target}")
         print(f"Branch: {branch}")
         print(f"Pool base: {pool_ref} @ {pool_head}")
+        workspace, member = os.environ.get('GEWUYOU_WORKSPACE'), os.environ.get('GEWUYOU_MEMBER')
+        if os.environ.get('GEWUYOU_RUNTIME_CAPABILITIES') and workspace and member:
+            bridge = Path(__file__).resolve().parents[4] / 'scripts/harness.py'
+            print(f"Runtime identity: PREVIEW_TASK_ID={leases[str(number)]['lease_id']} (release fails without it). "
+                  f"Start the product through the bridge, which sets it: python3 {bridge} run --workspace {workspace} "
+                  f"--member {member} --checkout {target} -- <command>")
         try:
             space = local_space.task_space(leases[str(number)]['lease_id'], target, lease_path(root))
             print(f"Task evidence: {space['evidence']}")
@@ -688,6 +721,9 @@ def recovery_report(root, target, runtime_checkout, execute=False):
     """Use the declared product implementation, including for historical checkouts."""
     capabilities = json.loads(os.environ.get('GEWUYOU_RUNTIME_CAPABILITIES', '{}'))
     argv = capabilities.get('recover')
+    if runtime_checkout and not argv:
+        raise WorktreeManagerError('This member declares no recover capability; retry without --runtime-checkout. '
+                                   'Tasks with a lease id release through the declared status/destroy capabilities')
     if not argv or not runtime_checkout:
         raise WorktreeManagerError('Historical recovery needs a declared recover capability and --runtime-checkout')
     maintenance = Path(runtime_checkout).resolve()
@@ -707,6 +743,12 @@ def recovery_report(root, target, runtime_checkout, execute=False):
             or report.get('status') != ('destroyed' if execute else 'planned')):
         raise WorktreeManagerError('Product recovery blocked; inspect its bounded report: ' + json.dumps(report))
     return report
+
+
+def product_error(result):
+    """The bounded tail of what the product printed, so its reason is not lost."""
+    detail = (result.stderr or '').strip()[-500:]
+    return f' (exit {result.returncode}): {detail}' if detail else f' (exit {result.returncode}, no error output)'
 
 
 def runtime_cleanup(target, lease, runtime_checkout=None):
@@ -735,13 +777,15 @@ def runtime_cleanup(target, lease, runtime_checkout=None):
         try:
             report = json.loads(result.stdout)
         except ValueError as error:
-            raise WorktreeManagerError(f'Runtime {action} returned no valid report; preserve lease') from error
+            raise WorktreeManagerError(f'Runtime {action} returned no valid report; preserve lease'
+                                       + product_error(result)) from error
         if (report.get('schema') != 1 or not isinstance(report.get('instance'), str) or not report['instance']
                 or not isinstance(report.get('checkout'), str) or Path(report['checkout']) != Path(target)
                 or report.get('task') != lease['lease_id']):
             raise WorktreeManagerError('Runtime identity does not match task lease')
         if result.returncode and not (action == 'status' and report.get('status') in ('failed', 'unhealthy', 'cleanup_failed')):
-            raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs')
+            raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs'
+                                       + product_error(result))
         return report
     report = invoke('status')
     if report.get('status') == 'destroyed':
@@ -771,6 +815,42 @@ def release(root: Path, target: Path, confirmation: str | None, merged_pr=None, 
                     lease.update(last_error=str(error),next_action='resolve the recorded release failure and retry recovery')
                     save_leases(root,leases)
             raise
+
+
+DISPOSITION_FIELDS = ('outcome (superseded|cancelled), branch, head (exact task commit), replacement (commit in the '
+                      'pool base that carries the work), reason, evidence')
+
+
+def read_disposition(path):
+    try:
+        value = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise WorktreeManagerError(f'Cannot read disposition file {path}: {error}') from error
+    if not isinstance(value, dict):
+        raise WorktreeManagerError(f'Disposition file must be a JSON object with: {DISPOSITION_FIELDS}')
+    return value
+
+
+def disposition_problems(root, disposition, branch, head):
+    replacement = disposition.get('replacement')
+    checks = [
+        (disposition.get('outcome') in ('superseded', 'cancelled'), 'outcome must be superseded or cancelled'),
+        (disposition.get('branch') == branch, f'branch must be {branch}'),
+        (disposition.get('head') == head, f'head must be the exact task commit {head}'),
+        (bool(disposition.get('reason')), 'reason is empty'),
+        (bool(disposition.get('evidence')), 'evidence is empty'),
+        (isinstance(replacement, str) and bool(replacement) and is_ancestor(root, replacement, pool_base_sha(root)),
+         f'replacement must be a commit contained in {pool_base(root)}'),
+    ]
+    return [problem for passed, problem in checks if not passed]
+
+
+def patch_equivalence(root, head, base):
+    """Compare patches only. This is a lead for inspection, never proof of delivery."""
+    if git(root, 'rev-list', '--merges', '--max-count=1', f'{base}..{head}'):
+        return 'undetermined'
+    commits = git(root, 'cherry', base, head).splitlines()
+    return 'equivalent' if commits and all(line.startswith('-') for line in commits) else 'different'
 
 
 def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr=None, base=None,
@@ -832,13 +912,11 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
             recycle_head = pool_base_sha(root, recycle_ref)
         check_marker_restore(root, slot, marker, recycle_head)
         if disposition_file:
-            disposition = json.loads(Path(disposition_file).read_text())
-            replacement = disposition.get('replacement')
-            if (disposition.get('outcome') not in ('superseded', 'cancelled') or disposition.get('head') != task_head
-                    or disposition.get('branch') != branch or not disposition.get('reason')
-                    or not disposition.get('evidence') or not replacement
-                    or not is_ancestor(root, replacement, pool_base_sha(root))):
-                raise WorktreeManagerError('Disposition needs exact source, target-contained replacement and explicit evidence')
+            disposition = read_disposition(disposition_file)
+            problems = disposition_problems(root, disposition, branch, task_head)
+            if problems:
+                raise WorktreeManagerError('Disposition needs exact source, target-contained replacement and explicit '
+                                           'evidence: ' + '; '.join(problems))
             if not lease:
                 raise WorktreeManagerError('Record a verified historical lease before disposition')
             lease['disposition'] = disposition
@@ -849,7 +927,13 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
             try:
                 proof = merged_proof(target, for_repository(target), merged_pr, base, branch_override=branch, head_override=task_head)
             except (Blocked, OSError, ValueError, KeyError) as error:
-                raise WorktreeManagerError(f'Merged PR proof failed: {error}') from error
+                hint = ''
+                if not finishing and task_head != (lease or {}).get('base') and is_ancestor(root, task_head, recycle_head):
+                    # A merge queue may push its own base merge to the PR branch, so heads differ after delivery.
+                    hint = (f'. The exact task commit is already contained in {recycle_ref}; release it with ancestry proof: '
+                            + task_state.manager_command(root, 'release', '--worktree', target,
+                                                         '--confirm-integrated', recycle_ref))
+                raise WorktreeManagerError(f'Merged PR proof failed: {error}{hint}') from error
             if lease and proof['head'] != lease.get('closeout_commit'):
                 raise WorktreeManagerError('Merged PR does not contain the closed-out task revision')
             if lease:
@@ -857,7 +941,9 @@ def release_locked(root: Path, target: Path, confirmation: str | None, merged_pr
         else:
             git(root, "rev-parse", "--verify", confirmation)
             if not is_ancestor(root, task_head, confirmation):
-                raise WorktreeManagerError(f"confirmation ref does not contain task branch: {branch} -> {confirmation}")
+                raise WorktreeManagerError(f"confirmation ref does not contain task branch: {branch} -> {confirmation}. "
+                                           "If it landed under other commit ids, preview the evidence with: "
+                                           + task_state.manager_command(root, 'recover', slot.number))
             if lease:
                 lease['delivery_proof'] = {'status':'integrated', 'head':task_head, 'target':git(root,'rev-parse',confirmation)}
         if not finishing:
@@ -1133,10 +1219,33 @@ def recover_tasks(root, numbers, execute, runtime_checkout=None, disposition_fil
         if (disposition_file and len(selected) == 1 and row['slot_state'] == 'registered'
                 and not row['changes'] and branch and marker_slot(branch) is None):
             eligible = True
+            task_head = lease.get('closeout_commit') if lease.get('release_phase') else row['head']
+            problems = disposition_problems(root, read_disposition(disposition_file), branch, task_head)
+            if problems:
+                if execute:
+                    raise WorktreeManagerError('Disposition rejected: ' + '; '.join(problems))
+                results.append({'slot':row['slot'],'before':row.get('outcome'),'action':'preserve',
+                                'next_action':'correct the disposition file','disposition_problems':problems})
+                continue
         idle_artifacts = (row.get('outcome') == 'reproducible-artifacts'
                           and marker_slot(row['branch']) == row['slot'] and not lease)
         result = {'slot':row['slot'],'before':row.get('outcome'),'action':'recover' if eligible or idle_artifacts else 'preserve',
                   'next_action':row.get('next_action')}
+        if lease.get('last_error'):
+            result['last_error'] = lease['last_error']
+        if not execute and row.get('outcome') == 'unpublished' and result['action'] == 'preserve' and lease:
+            base = pool_base(root)
+            result['patches'] = patch_equivalence(root, row['head'], base)
+            if result['patches'] == 'equivalent':
+                result.update(
+                    next_action=f'every patch of this branch is also in {base} under other commit ids. Equal patches do '
+                                'not prove complete delivery: verify the replacement and scope, fill the empty fields, '
+                                'then preview and execute with the disposition file',
+                    disposition_template={'outcome':'superseded','branch':branch,'head':row['head'],
+                                          'replacement':'','reason':'','evidence':''},
+                    command=task_state.manager_command(root,'recover',row['slot'],'--disposition-file','<file.json>'))
+            elif result['patches'] == 'undetermined':
+                result['next_action'] = f'branch contains merge commits, so patches cannot be compared; inspect {base}..{branch}'
         if not execute or result['action'] == 'preserve':
             results.append(result)
             continue
@@ -1227,7 +1336,7 @@ def parse_args() -> argparse.Namespace:
     release_parser.add_argument("--merged-pr", type=int)
     release_parser.add_argument("--base")
     release_parser.add_argument('--runtime-checkout', type=Path)
-    release_parser.add_argument('--disposition-file', type=Path)
+    release_parser.add_argument('--disposition-file', type=Path, help=f'JSON object with {DISPOSITION_FIELDS}')
     audit_parser=subparsers.add_parser('audit')
     audit_parser.add_argument('--remote',action='store_true')
     audit_parser.add_argument('--json',action='store_true')
@@ -1238,7 +1347,7 @@ def parse_args() -> argparse.Namespace:
     execution.add_argument('--execute',action='store_true')
     execution.add_argument('--dry-run',action='store_true')
     recover_parser.add_argument('--runtime-checkout',type=Path)
-    recover_parser.add_argument('--disposition-file',type=Path)
+    recover_parser.add_argument('--disposition-file',type=Path,help=f'one slot only; JSON object with {DISPOSITION_FIELDS}')
     record_parser=subparsers.add_parser('record')
     record_parser.add_argument('--worktree',type=Path,default=Path.cwd())
     record_parser.add_argument('--goal')

@@ -47,9 +47,36 @@ class StateMachineTests(BoardFixture):
     def test_illegal_transition_is_refused_without_writing(self):
         item, _ = self.task()
         revision = self.board.read()['revision']
-        with self.assertRaisesRegex(BoardError, 'pending -> running is not allowed'):
-            boards.move(self.board, item['id'], 'running')
+        with self.assertRaisesRegex(BoardError, f"pending -> review is not allowed.*next: `board.py move ui-quality {item['id']} ready`"):
+            boards.move(self.board, item['id'], 'review')
         self.assertEqual(self.board.read()['revision'], revision)
+
+    def test_pending_task_starts_through_ready_and_records_both_steps(self):
+        item, _ = self.task()
+        revision = self.board.read()['revision']
+        boards.move(self.board, item['id'], 'running')
+        data = self.board.read()
+        self.assertEqual(data['tasks'][0]['status'], 'running')
+        self.assertEqual([(e['revision'], e['action']) for e in data['events'][-2:]],
+                         [(revision + 1, 'move:ready'), (revision + 2, 'move:running')])
+        self.assertEqual(data['revision'], revision + 2)
+
+    def test_pending_task_start_applies_every_dispatch_check_without_writing(self):
+        first, _ = self.task('A', ('src/a/',))
+        dependent, _ = self.task('B', ('src/b/',), depends_on=[first['id']])
+        overlapping, _ = self.task('A2', ('src/a/sub/',))
+        undecided, _ = self.task('C', ('src/c/',))
+        filler, _ = self.task('E', ('src/e/',))
+        extra, _ = self.task('F', ('src/f/',))
+        boards.add_item(self.board, 'decision', {'question': '方案？', 'blocking': [undecided['id']]})
+        self.advance(first['id'], 'running')
+        self.advance(filler['id'], 'running')
+        before = self.board.read()
+        for item, reason in ((dependent, 'depends on'), (overlapping, 'scope overlaps'),
+                             (undecided, 'open decision'), (extra, 'max_parallel 2')):
+            with self.subTest(reason=reason), self.assertRaisesRegex(BoardError, reason):
+                boards.move(self.board, item['id'], 'running')
+        self.assertEqual(self.board.read(), before)
 
     def test_dependencies_gate_dispatch(self):
         first, _ = self.task()

@@ -60,7 +60,9 @@ Resolve the workspace at startup. Use `workspace context --checkout <registered-
 and `run --checkout <registered-root>` for task commands and capabilities. This
 checks the selected repository identity and Git common directory without changing
 the shared default mapping. A task lease has a unique ID independent of its slot.
-Runtime capabilities receive that ID as `PREVIEW_TASK_ID`.
+Runtime capabilities receive that ID as `PREVIEW_TASK_ID`. Start a member's runtime
+through `harness.py run --checkout`, which sets it; a direct product command must
+carry it, or the runtime is recorded under another identity and release fails.
 
 Members own resource isolation and lifecycle. Optional adapter `worktree.runtime`
 references `status` (check) and `destroy` (service) capabilities on the same member,
@@ -214,7 +216,9 @@ merge queue owns base updates, batched CI and merging of its PRs.
   and push; the queue re-enrolls it.
 - Before release, confirm the actual merge with
   `merge_pr.py <number> --base <branch> --merged-proof`; queue enrollment is not
-  a merge.
+  a merge. The queue merges without the harness, so nothing releases the slot
+  automatically: run the `next_command` this prints for a pooled task (run it
+  through the harness bridge so the lease is found).
 
 `merge_pr.py <number> --base <branch> --watch-probe [--failure-label <label>]...`
 prints one task-watcher probe result without writing. Its target is

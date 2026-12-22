@@ -293,13 +293,36 @@ def update(board, item_id, values):
     return item
 
 
+def next_step(flow, start, goal):
+    """The first working state on the shortest path to `goal`; blocked and cancelled are never suggested."""
+    queue, seen = [(state, state) for state in sorted(flow[start])], {start, 'blocked', 'cancelled'}
+    while queue:
+        first, state = queue.pop(0)
+        if state in seen:
+            continue
+        if state == goal:
+            return first
+        seen.add(state)
+        queue += [(first, following) for following in sorted(flow[state])]
+    return None
+
+
 def move(board, item_id, status, note=None):
     with board.change(f'move:{status}', ref=item_id, note=note) as data:
         kind, item = find(data, item_id)
         flow = REQUIREMENT_FLOW if kind == 'requirement' else TASK_FLOW if kind == 'task' else None
         require(flow is not None, 'decisions change through decide')
+        if kind == 'task' and item['status'] == 'pending' and status == 'running':
+            # Dispatching a pending task passes through ready under the same checks `ready` applies.
+            reason = wait_reason(item, data, board.directory.parent)
+            require(not reason, f'{item_id}: cannot start: {reason}; see `board.py ready {board.id}`')
+            item['status'] = 'ready'
+            data['revision'] += 1
+            data['events'].append({'revision': data['revision'], 'at': now(), 'action': 'move:ready', 'ref': item_id})
+        step = next_step(flow, item['status'], status) if status in flow else None
         require(status in flow.get(item['status'], set()),
-                f"{item_id}: {item['status']} -> {status} is not allowed; allowed: {sorted(flow[item['status']])}")
+                f"{item_id}: {item['status']} -> {status} is not allowed; allowed: {sorted(flow[item['status']])}"
+                + (f'; next: `board.py move {board.id} {item_id} {step}`' if step else ''))
         if kind == 'task':
             if status == 'running':
                 pending = [d for d in item['depends_on'] if find(data, d)[1]['status'] not in SATISFIED]
@@ -432,6 +455,21 @@ def counts(data):
 SCOPE_HOLDING = ACTIVE - {'ready', 'blocked'}
 
 
+def wait_reason(task, data, directory, selected=()):
+    """Why a task cannot start now apart from free slots, or None. `selected` are tasks starting in the same pass."""
+    status = {t['id']: t['status'] for t in data['tasks']}
+    blocking = {ref for d in data['decisions'] if d['status'] == 'open' for ref in d['blocking']}
+    pending = [d for d in task['depends_on'] if status.get(d) not in SATISFIED]
+    if pending:
+        return f"depends on {', '.join(pending)}"
+    if task['id'] in blocking or task['requirement'] in blocking:
+        return 'blocked by an open decision'
+    held = scope_conflicts(task, data, directory, SCOPE_HOLDING)
+    held += [f"{data['id']}:{other['id']}" for other in selected if other.get('member') == task.get('member')
+             and any(overlaps(a, b) for a in task.get('owned_scope', []) for b in other.get('owned_scope', []))]
+    return f"scope overlaps {', '.join(held)}" if held else None
+
+
 def ready(data, directory):
     """Pending or ready tasks that can start now, filling every free slot.
 
@@ -441,20 +479,11 @@ def ready(data, directory):
     free slot count; the rest are reported with the reason they wait.
     """
     free = max(0, data['policy']['max_parallel'] - counts(data)['running'])
-    blocking = {ref for d in data['decisions'] if d['status'] == 'open' for ref in d['blocking']}
-    status = {t['id']: t['status'] for t in data['tasks']}
     selected, waiting = [], []
     for task in data['tasks']:
         if task['status'] not in ('pending', 'ready'):
             continue
-        pending = [d for d in task['depends_on'] if status.get(d) not in SATISFIED]
-        held = scope_conflicts(task, data, directory, SCOPE_HOLDING)
-        held += [f"{data['id']}:{other['id']}" for other in selected if other.get('member') == task.get('member')
-                 and any(overlaps(a, b) for a in task.get('owned_scope', []) for b in other.get('owned_scope', []))]
-        reason = (f"depends on {', '.join(pending)}" if pending
-                  else 'blocked by an open decision' if task['id'] in blocking or task['requirement'] in blocking
-                  else f"scope overlaps {', '.join(held)}" if held
-                  else 'no free slot' if len(selected) >= free else None)
+        reason = wait_reason(task, data, directory, selected) or ('no free slot' if len(selected) >= free else None)
         if reason:
             waiting.append({'id': task['id'], 'reason': reason})
         else:
