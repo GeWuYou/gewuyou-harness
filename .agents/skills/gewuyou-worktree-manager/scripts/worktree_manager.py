@@ -669,12 +669,21 @@ def acquire(root: Path, branch: str, owner: str | None, goal=None, limits=None) 
             number = pool_slot(root, target)
             if number is None:
                 raise WorktreeManagerError(f"allocated path is not a numbered pool slot: {target}")
+            lease = {"branch": branch, "owner": owner or branch, "base": git(target,'rev-parse','HEAD'),
+                     "acquired_at": now(), "lease_id": uuid.uuid4().hex, "checkout": str(target),
+                     "goal": goal or branch, "limits": limits or [],
+                     "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_ref.removeprefix('origin/'),
+                     "next_action": "implement and verify task-owned changes"}
+            try:
+                runtime_bind(target, lease)
+            except Exception:
+                rollback_slot = next((item for item in inspect_slots(root, current=pool_head) if item.path == target), None)
+                if rollback_slot is not None and rollback_slot.marker == pool_branch(number):
+                    restore_marker(root, rollback_slot, pool_branch(number), pool_head)
+                git(root, "branch", "-D", branch, check=False)
+                raise
             leases = load_leases(root)
-            leases[str(number)] = {"branch": branch, "owner": owner or branch, "base": git(target,'rev-parse','HEAD'),
-                                   "acquired_at": now(), "lease_id": uuid.uuid4().hex, "checkout": str(target),
-                                   "goal": goal or branch, "limits": limits or [],
-                                   "target_branch": os.environ.get('GEWUYOU_DEFAULT_BASE_BRANCH') or pool_ref.removeprefix('origin/'),
-                                   "next_action": "implement and verify task-owned changes"}
+            leases[str(number)] = lease
             save_leases(root, leases)
         print(f"Using Worktree: {target}")
         print(f"Branch: {branch}")
@@ -751,6 +760,60 @@ def product_error(result):
     return f' (exit {result.returncode}): {detail}' if detail else f' (exit {result.returncode}, no error output)'
 
 
+RUNTIME_CAPABILITY_KEYS = frozenset({'status', 'destroy', 'recover', 'bind'})
+
+
+def _runtime_capabilities() -> dict[str, list[str]]:
+    raw = os.environ.get('GEWUYOU_RUNTIME_CAPABILITIES')
+    if not raw:
+        return {}
+    capabilities = json.loads(raw)
+    if not isinstance(capabilities, dict):
+        raise WorktreeManagerError('Invalid declared runtime capabilities')
+    if not capabilities:
+        return {}
+    if (set(capabilities) - RUNTIME_CAPABILITY_KEYS
+            or not {'status', 'destroy'} <= set(capabilities)
+            or any(not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a for a in argv)
+                   for argv in capabilities.values())):
+        raise WorktreeManagerError('Invalid declared runtime capabilities')
+    return capabilities
+
+
+def _invoke_runtime_action(capabilities: dict[str, list[str]], target: Path, lease_id: str,
+                           action: str, *args: str, allow_unhealthy_status: bool = False) -> dict:
+    env = {**os.environ, 'PREVIEW_TASK_ID': lease_id}
+    result = subprocess.run([*capabilities[action], *args], cwd=target, env=env,
+                            capture_output=True, text=True, timeout=360)
+    suffix = '; preserve lease' if action != 'bind' else ''
+    try:
+        report = json.loads(result.stdout)
+    except ValueError as error:
+        raise WorktreeManagerError(f'Runtime {action} returned no valid report{suffix}'
+                                   + product_error(result)) from error
+    if (not isinstance(report, dict) or report.get('schema') != 1
+            or not isinstance(report.get('instance'), str) or not report['instance']
+            or not isinstance(report.get('checkout'), str) or Path(report['checkout']).resolve() != Path(target).resolve()
+            or report.get('task') != lease_id):
+        raise WorktreeManagerError('Runtime identity does not match task lease')
+    if result.returncode and not (allow_unhealthy_status and action == 'status'
+                                  and report.get('status') in ('failed', 'unhealthy', 'cleanup_failed')):
+        raise WorktreeManagerError(f'Runtime {action} failed{suffix}; inspect product logs'
+                                   + product_error(result))
+    return report
+
+
+def runtime_bind(target: Path, lease: dict) -> None:
+    capabilities = _runtime_capabilities()
+    if 'bind' not in capabilities:
+        return
+    if not lease or not lease.get('lease_id'):
+        raise WorktreeManagerError('Lease identity is required to bind runtime checkout')
+    report = _invoke_runtime_action(capabilities, target, lease['lease_id'], 'bind')
+    if report.get('status') not in ('bound', 'stopped', 'running'):
+        raise WorktreeManagerError(f"Runtime bind returned unexpected status: {report.get('status')!r}")
+
+
 def runtime_cleanup(target, lease, runtime_checkout=None):
     if runtime_checkout:
         root = repo_root(target)
@@ -759,46 +822,25 @@ def runtime_cleanup(target, lease, runtime_checkout=None):
         if report.get('resources_cleared') is not True:
             raise WorktreeManagerError('Product did not confirm resources cleared')
         return
-    raw = os.environ.get('GEWUYOU_RUNTIME_CAPABILITIES')
-    if not raw:
+    capabilities = _runtime_capabilities()
+    if not capabilities:
         return
     if not lease or not lease.get('lease_id'):
         raise WorktreeManagerError('Legacy lease cannot authorize runtime cleanup; inspect resources explicitly')
-    capabilities = json.loads(raw)
-    capabilities.pop('recover', None)
-    if set(capabilities) != {'status', 'destroy'} or any(
-            not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a for a in argv)
-            for argv in capabilities.values()):
-        raise WorktreeManagerError('Invalid declared runtime capabilities')
-    env = {**os.environ, 'PREVIEW_TASK_ID': lease['lease_id']}
-    def invoke(action, *args):
-        result = subprocess.run([*capabilities[action], *args], cwd=target, env=env,
-                                capture_output=True, text=True, timeout=360)
-        try:
-            report = json.loads(result.stdout)
-        except ValueError as error:
-            raise WorktreeManagerError(f'Runtime {action} returned no valid report; preserve lease'
-                                       + product_error(result)) from error
-        if (report.get('schema') != 1 or not isinstance(report.get('instance'), str) or not report['instance']
-                or not isinstance(report.get('checkout'), str) or Path(report['checkout']) != Path(target)
-                or report.get('task') != lease['lease_id']):
-            raise WorktreeManagerError('Runtime identity does not match task lease')
-        if result.returncode and not (action == 'status' and report.get('status') in ('failed', 'unhealthy', 'cleanup_failed')):
-            raise WorktreeManagerError(f'Runtime {action} failed; preserve lease and inspect product logs'
-                                       + product_error(result))
-        return report
-    report = invoke('status')
+    has_bind = 'bind' in capabilities
+    lease_id = lease['lease_id']
+    report = _invoke_runtime_action(capabilities, target, lease_id, 'status', allow_unhealthy_status=True)
     if report.get('status') == 'destroyed':
         return
-    if report.get('status') == 'stopped' and report.get('resources_created') is False:
+    if not has_bind and report.get('status') == 'stopped' and report.get('resources_created') is False:
         return
-    planned = invoke('destroy', '--dry-run')
+    planned = _invoke_runtime_action(capabilities, target, lease_id, 'destroy', '--dry-run')
     if planned.get('instance') != report.get('instance') or planned.get('status') != 'planned':
         raise WorktreeManagerError('Runtime destruction plan changed identity')
-    result = invoke('destroy', '--confirm-instance', report['instance'])
+    result = _invoke_runtime_action(capabilities, target, lease_id, 'destroy', '--confirm-instance', report['instance'])
     if result.get('status') != 'destroyed' or result.get('instance') != report['instance']:
         raise WorktreeManagerError('Runtime destruction was not confirmed')
-    if invoke('status').get('status') != 'destroyed':
+    if _invoke_runtime_action(capabilities, target, lease_id, 'status').get('status') != 'destroyed':
         raise WorktreeManagerError('Runtime destruction readback failed')
 
 

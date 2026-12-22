@@ -931,6 +931,103 @@ class WorktreeManagerUnitTests(unittest.TestCase):
             worktree_manager.runtime_cleanup(Path("/owned"), {"lease_id": "lease"})
         self.assertEqual(invoke.call_count, 4)
 
+    def test_runtime_cleanup_surfaces_stderr_on_invalid_json_report(self):
+        env = {"GEWUYOU_RUNTIME_CAPABILITIES": json.dumps({"status": ["status"], "destroy": ["destroy"]})}
+        failed = subprocess.CompletedProcess([], 1, "", "ERROR: Runtime belongs to another task ('standalone')\n")
+        with mock.patch.dict(os.environ, env), mock.patch.object(worktree_manager.subprocess, "run", return_value=failed):
+            with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, "standalone"):
+                worktree_manager.runtime_cleanup(Path("/owned"), {"lease_id": "lease"})
+
+    def test_acquire_bind_lifecycle_reuses_slot_without_process_launch(self):
+        repo = self.make_root()
+        remote = repo / "remote.git"
+        seed = repo / "seed"
+        worker_repo = repo / "work"
+        run("git", "init", "--bare", "-b", "main", str(remote), cwd=repo)
+        run("git", "clone", str(remote), str(seed), cwd=repo)
+        run("git", "config", "user.name", "Test", cwd=seed)
+        run("git", "config", "user.email", "test@example.com", cwd=seed)
+        (seed / "README.md").write_text("seed\n", encoding="utf-8")
+        run("git", "add", "README.md", cwd=seed)
+        run("git", "commit", "-m", "seed", cwd=seed)
+        run("git", "push", "-u", "origin", "main", cwd=seed)
+        run("git", "clone", str(remote), str(worker_repo), cwd=repo)
+        run("git", "config", "user.name", "Test", cwd=worker_repo)
+        run("git", "config", "user.email", "test@example.com", cwd=worker_repo)
+        with (worker_repo / ".git/info/exclude").open("a", encoding="utf-8") as stream:
+            stream.write("\n.local/\n")
+
+        fixture = repo / "bind_fixture.py"
+        fixture.write_text(
+            "import json, os, sys, uuid\n"
+            "from pathlib import Path\n"
+            "action = sys.argv[1]\n"
+            "task = os.environ.get('PREVIEW_TASK_ID')\n"
+            "if not task:\n"
+            "    print('ERROR: missing PREVIEW_TASK_ID', file=sys.stderr); sys.exit(1)\n"
+            "receipt = Path('.local/runtime.json')\n"
+            "data = json.loads(receipt.read_text()) if receipt.exists() else None\n"
+            "if data and data['task'] != task and not (data['status'] == 'destroyed' and data['resources_created'] is False):\n"
+            "    print(f\"ERROR: owned by {data['task']!r}, got {task!r}\", file=sys.stderr); sys.exit(1)\n"
+            "if action == 'bind':\n"
+            "    if data and data['status'] != 'destroyed':\n"
+            "        print(json.dumps(data)); sys.exit(0)\n"
+            "    data = {'schema': 1, 'checkout': str(Path.cwd().resolve()), 'task': task, 'instance': uuid.uuid4().hex, 'status': 'bound', 'resources_created': False}\n"
+            "    receipt.parent.mkdir(parents=True, exist_ok=True); receipt.write_text(json.dumps(data))\n"
+            "elif action == 'status':\n"
+            "    data = data or {'schema': 1, 'checkout': str(Path.cwd().resolve()), 'task': task, 'instance': 'none', 'status': 'stopped', 'resources_created': False}\n"
+            "elif action == 'destroy':\n"
+            "    if '--dry-run' in sys.argv:\n"
+            "        data = {**data, 'status': 'planned'}\n"
+            "    else:\n"
+            "        assert sys.argv[-2:] == ['--confirm-instance', data['instance']]\n"
+            "        data = {**data, 'status': 'destroyed', 'resources_created': False}\n"
+            "        receipt.write_text(json.dumps(data))\n"
+            "print(json.dumps(data))\n",
+            encoding="utf-8",
+        )
+        capabilities = {name: [sys.executable, str(fixture), name] for name in ("status", "destroy", "bind")}
+        env = {
+            "GEWUYOU_MARKER_PREFIX": "workspace",
+            "GEWUYOU_POOL_BASE_REF": "origin/main",
+            "GEWUYOU_DEFAULT_BASE_BRANCH": "main",
+            "GEWUYOU_RUNTIME_CAPABILITIES": json.dumps(capabilities),
+        }
+        with mock.patch.dict(os.environ, env):
+            with contextlib.redirect_stdout(io.StringIO()):
+                worktree_manager.acquire(worker_repo, "feat/bind-one", None)
+            worker = worker_repo / ".worktrees/01"
+            first_lease = worktree_manager.load_leases(worker_repo)["1"]["lease_id"]
+            saved = json.loads((worker / ".local/runtime.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved["status"], "bound")
+            self.assertEqual(saved["task"], first_lease)
+            with contextlib.redirect_stdout(io.StringIO()):
+                worktree_manager.closeout(worker_repo, worker)
+                worktree_manager.release(worker_repo, worker, "origin/main")
+            destroyed = json.loads((worker / ".local/runtime.json").read_text(encoding="utf-8"))
+            self.assertEqual(destroyed["status"], "destroyed")
+            self.assertFalse(destroyed["resources_created"])
+            with contextlib.redirect_stdout(io.StringIO()):
+                worktree_manager.acquire(worker_repo, "feat/bind-two", None)
+            second_lease = worktree_manager.load_leases(worker_repo)["1"]["lease_id"]
+            rebound = json.loads((worker / ".local/runtime.json").read_text(encoding="utf-8"))
+            self.assertEqual(rebound["status"], "bound")
+            self.assertEqual(rebound["task"], second_lease)
+            self.assertNotEqual(first_lease, second_lease)
+
+            # Bind failure rolls back branch and lease while surfacing product stderr.
+            bad_fixture = repo / "bad_bind.py"
+            bad_fixture.write_text("import sys; print('ERROR: foreign receipt owns slot', file=sys.stderr); sys.exit(1)\n", encoding="utf-8")
+            bad_caps = {**capabilities, "bind": [sys.executable, str(bad_fixture)]}
+            with mock.patch.dict(os.environ, {"GEWUYOU_RUNTIME_CAPABILITIES": json.dumps(bad_caps)}):
+                with self.assertRaisesRegex(worktree_manager.WorktreeManagerError, "foreign receipt owns slot"):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        worktree_manager.acquire(worker_repo, "feat/bind-fail", None)
+            slot2 = worker_repo / ".worktrees/02"
+            self.assertEqual(run("git", "branch", "--show-current", cwd=slot2).stdout.strip(), "pool/02")
+            self.assertNotIn("2", worktree_manager.load_leases(worker_repo))
+            self.assertNotIn("feat/bind-fail", run("git", "branch", "--list", "feat/bind-fail", cwd=worker_repo).stdout)
+
     def test_relocation_baseline_requires_detached_head_at_pool_base(self) -> None:
         repo = Path("/fixture/workspace")
         origin = worktree_manager.Worktree(repo, "main", "different-head")
