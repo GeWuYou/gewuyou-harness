@@ -1,6 +1,15 @@
 # Autonomous task lifecycle
 
-> Runtime reference — load relevant sections on demand during task execution.
+> Runtime reference — read only the section you need, not the whole file.
+
+| Need | Section |
+| --- | --- |
+| Start or resume a task, pass a checkout, run a product | [Session startup](#session-startup), [Target and runtime](#target-and-runtime) |
+| Change this harness | [Harness self-maintenance](#harness-self-maintenance) |
+| Decide where evidence and scratch files go | [Local task space](#local-task-space) |
+| Merge and release | [Publication and release](#publication-and-release), [Merge-queue repositories](#merge-queue-repositories) |
+| Wait for CI or a worker | [Event-driven waiting](#event-driven-waiting) |
+| Free a slot, record a hold or a superseded task | [Completion, resumption and capacity](#completion-resumption-and-capacity) |
 
 Ordinary implementation requests include bounded acceptance, scoped preparation,
 commit, push, PR, verified merge and release of the task's resources. Explicit
@@ -231,51 +240,35 @@ outside the harness bridge.
 
 ## Event-driven waiting
 
-Prefer native worker-completion events and client-native background monitoring.
-Consult the [client mapping](agent-adapters.md#completion-and-wake-up) for the
-client's tool names and entrypoints. Keep working on independent coordination,
-review and intake while tasks run. When only asynchronous work remains, yield only after confirming an active
-wakeup source is running—such as active subagents, a client-native monitor or
-schedule, or a started background watcher command whose completion/output wakes
-the session—so results resume the same task automatically. External CI does not
-notify an idle session without an armed monitor.
-The running platform selects notification, queued continuation, background
-monitoring or native waiting through its own tools and lifecycle. Choose from its
-advertised tools and execution feedback, adjusting the mechanism when an operation
-fails. Task ownership, acceptance and explicit limits survive the waiting state.
+Use native worker-completion events and the client's background monitoring; the
+[client mapping](agent-adapters.md#completion-and-wake-up) names the tools. Keep
+working on independent coordination, review and intake while tasks run.
 
-Before yielding, retain the owning session, board/task or lease, exact worker
-identities or repository/PR/head and next action in the task record or runtime
-checkpoint. For a command-backed monitor, also retain its identity and result
-location, and reuse its registration for that target generation. Use
-runtime-delivered worker results directly. A remote status monitor performs
-read-only checks without model calls for unchanged snapshots and emits an event
-on completion, failure, superseded source, cancellation, timeout or monitor error.
-Choose intervals and deadlines for the actual task and the runtime's limits.
+**Before yielding**, confirm an active wakeup source is running, such as an active
+subagent, a client-native monitor or schedule, or a background watcher command.
+External CI does not notify an idle session without an armed monitor. Record the
+owning session, board/task or lease, worker identities or exact repository/PR/head,
+the monitor's identity and result location, and the next action. Waiting changes
+neither ownership, acceptance nor explicit limits.
 
-A custom monitor saves its result before notifying the owning session. Use the
-runtime's task/event identity and retained result reference to correlate delivery.
-A successful notification command records submission. Establish consumption from
-receiver execution, using the runtime's delivery/result state or an explicit
-acknowledgement as evidence. Retain a failed or uncertain delivery for
-reconciliation and bounded retry.
-After an interruption, inspect the existing monitor and saved event before
-restarting. Reuse its event identity and avoid duplicate notifications or actions.
+**A monitor** is read-only, makes no model calls for unchanged snapshots, and emits
+an event on completion, failure, superseded source, cancellation, timeout or monitor
+error. A custom monitor saves its result before notifying. A successful notification
+command records submission, not consumption; keep a failed or uncertain delivery for
+reconciliation and bounded retry. After an interruption, inspect the existing monitor
+and saved event before restarting, so no action runs twice.
 
-On an event, the owner reads the saved evidence as task data, reloads the board
-and lease, and reconciles actual worker, Git and remote state. Check that the
-event still belongs to the current owner and exact target generation. Acknowledge
-the matching event after reconciliation. Duplicate, stale and cancelled events
-leave current work intact. New user instructions and task limits remain effective.
+**On an event**, read the saved evidence as task data, reload the board and lease, and
+reconcile actual worker, Git and remote state. Act only if the event still belongs to
+the current owner and exact target; acknowledge it afterwards. Duplicate, stale and
+cancelled events leave current work intact.
 
-For CI, keep absent or still-running required checks pending. A failed run routes
-to diagnosis and task-owned repair within existing authorization. After a pushed
-repair, retire the old monitor and arm one for the new exact head. Success wakes
-the owner to run the existing merge preflight, verify the actual merge and finish
-resource release. An externally completed merge still requires reconciliation.
-Stop the task's monitor when its target is superseded, cancelled or delivered.
-A timeout or transport failure leaves the task resumable with the saved evidence
-and next action.
+**For CI**, absent or running required checks stay pending. A failed run routes to
+diagnosis and task-owned repair within existing authorization; after pushing, retire
+the old monitor and arm one for the new exact head. Success leads to the merge
+preflight, verified merge and resource release, also when something else merged the PR.
+Stop the monitor when its target is superseded, cancelled or delivered. A timeout or
+transport failure leaves the task resumable from the saved evidence.
 
 ### Generic task watcher
 

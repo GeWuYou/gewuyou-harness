@@ -11,23 +11,14 @@ deliver and report. The board is the durable record; conversation memory is not.
 
 ## Selection and transition
 
-Apply the execution-selection rule in [AGENTS.md](../../../AGENTS.md#daily-work).
-Briefly explain automatic selection and continue within the current authorization.
-In plan-only work, outline assignments, dependencies and acceptance without board
-writes or implementation dispatch. Read-only requests retain their read-only scope.
-Explicit invocation selects this workflow subject to those limits.
-
-The execution-selection rule keeps small or tightly coupled work on the direct
-single-agent path. In manager mode, assign all new implementation and corrections
-to workers.
+Apply the execution-selection rule in [AGENTS.md](../../../AGENTS.md#daily-work) and briefly explain automatic
+selection. In plan-only work, outline assignments, dependencies and acceptance without board writes or dispatch.
 
 When an existing task grows into manager work, reconcile its actual diff, worktrees,
 worker ownership and PRs before intake. Preserve lead changes made before the
 transition with their original ownership and obtain an independent review before
-accepting them. Record completed work and unknown baseline evidence honestly.
-Assign remaining implementation and follow-up corrections to workers with
+accepting them. Assign the remaining implementation and corrections to workers with
 exclusive scopes.
-Choose concurrency from dependencies, the board's limit and local resource policy.
 
 ## Responsibilities
 
@@ -63,27 +54,15 @@ Choose concurrency from dependencies, the board's limit and local resource polic
 
 ## Start or resume
 
-Before a new root direction, follow the shared session startup in the
-[task lifecycle](../../../docs/task-lifecycle.md) under the root task limits.
-Reuse the chat's harness refresh result. For a new product task, run
-`harness.py workspace start <product> --member <member>` before analysis and
-board intake. Harness self-maintenance uses the session receipt under that
-lifecycle; explicit `workspace start --harness` remains available for requested
-fresh synchronization or manual recovery.
-
-Supply the session result, actual task baseline SHA, primary identity and any
-product startup receipt in worker context. The refresh SHA records check-time
-evidence; inspect the assigned checkout's current state. Delegated slices inherit
-the lead's session receipt and task startup identity. Resume reconciles the
-existing board and task identity using context queries, under the root task limits.
+Follow the shared [session startup](../../../docs/task-lifecycle.md#session-startup) and
+[task startup](../../../docs/task-lifecycle.md#target-and-runtime). Give workers the session
+result, the task baseline SHA and any product startup receipt.
 
 1. `python3 scripts/board.py list`, then `init <board> --charter "<direction>" --workspace <product> [--member M]`
    when no board covers the direction. The board's product workspace is fixed:
-   pass `--workspace <product>` to every harness command (context, run, member
-   helpers) and never rely on the local default, so several lead sessions can
-   serve different products from one harness at the same time. Harness
-   self-maintenance boards use `--workspace harness`; they have no product
-   workspace and use the session receipt and `--harness` helpers instead.
+   pass `--workspace <product>` to every harness command and never rely on the local
+   default, because several lead sessions can serve different products at once. Harness
+   self-maintenance boards use `--workspace harness` and the `--harness` helpers instead.
 2. `bind <board> --vendor <client> --session <id>` with the client's native
    conversation id from session-start context. Use `--takeover`
    only after confirming the previous lead session is gone.
@@ -150,11 +129,8 @@ For every message that adds or changes requirements:
 
 - Receive native worker-completion events and use task-scoped monitors for remote
   CI under [event-driven waiting](../../../docs/task-lifecycle.md#event-driven-waiting).
-  Record pending identities and next actions on the board. When only asynchronous
-  work remains, prefer yielding for completion events. Let the running platform
-  select its native notification, queued continuation or wait mechanism using the
-  tools it exposes. Resume by reading the board and reconciling the event's worker
-  or exact PR/head before review or delivery.
+  Record pending identities and next actions on the board. Resume by reading the
+  board and reconciling the event's worker or exact PR/head before review or delivery.
 - Keep accepting intake and answer progress questions from `show`, decisions first.
 - Route implementation findings to the responsible worker while continuing
   coordination, review and acceptance.
@@ -163,37 +139,18 @@ For every message that adds or changes requirements:
 
 ### Context and worker continuity
 
-At follow-up dispatch, a stage report or correction, consider the worker's recent
-progress, context growth, repeated exploration, missed constraints, remaining work
-and handoff cost. Choose to continue the worker, narrow its next assignment or
-transfer to a fresh worker. Stable progress, near completion and substantial tacit
-dependencies favor continuity. A completed exploration stage, accumulated noise
-or repeated unproductive approaches favor a fresh context.
+At a follow-up, stage report or correction, choose whether to continue the worker, narrow its next assignment or
+transfer to a fresh one. Steady progress and tacit knowledge favor continuity; a finished exploration stage or
+repeated unproductive attempts favor a fresh context. There is no numeric rotation threshold, timer or
+usage-triggered interruption, and unknown usage never blocks work.
 
-Usage collection belongs to the worker or its runtime. Consume the latest `usage`
-field from worker stage, blocked, final and checkpoint reports, together with
-runtime-delivered observations. Workers follow the
-[reporting contract](references/worker-brief.md#usage-reports) and
-[client mapping](../../../docs/agent-adapters.md#action-mapping).
-Verify worker identity, source, observation time and uncertainty. Read any reported
-model window and interpret recent request usage, cumulative usage, task totals
-and context estimates according to the source's documented semantics. Treat
-missing or invalidated estimates as unknown and account for sample age alongside
-current progress and native worker status. Route missing, stale or mismatched
-observations to the worker's next report while continuing coordination from the
-available evidence.
-The supervisor chooses any task-specific soft reference value. The default has
-no numeric rotation threshold, timer or usage-triggered interruption. Unknown or
-old observations leave progress and task evidence available for that decision.
-Record a brief reason with the task's `next_action` or `delivery_note` when changing
-the continuation strategy.
+Workers report `usage` under the [reporting contract](references/worker-brief.md#usage-reports) and
+[client mapping](../../../docs/agent-adapters.md#action-mapping). Check its identity, source and age before
+relying on it. Record the reason for a change of strategy in `next_action` or `delivery_note`.
 
-For a transfer, follow [worker handoff](references/worker-handoff.md). The lead
-confirms the former writer and its write-capable commands have stopped, preserves
-the task's checkout and changes, and records predecessor, successor, reason and
-checkpoint in the existing board's `worker` object. Capacity exhaustion retains
-the checkpoint and task ownership for recovery. The task's acceptance, correction
-budget, delivery owner and applicable publication policy govern the successor.
+For a transfer, follow [worker handoff](references/worker-handoff.md). Confirm the former writer and its
+write-capable commands have stopped, preserve the checkout and changes, and record predecessor, successor, reason
+and checkpoint in the board's `worker` object. Acceptance, correction budget and delivery owner carry over.
 
 ## Review
 
@@ -215,17 +172,12 @@ budget, delivery owner and applicable publication policy govern the successor.
 
 ## Delivery
 
-You own publication through the selected repository's supported entrypoints and
-the task lifecycle. Use `gewuyou-commit`, `gewuyou-push`, `gewuyou-pr-create` and
-the verified merge/release helpers where supported by that repository. Record
-`pr` and commits. Follow the project's assigned coordinator responsibility through
-CI, merge and cleanup, using event-driven waiting. A task waiting for CI can
-coexist with other tasks. Route failure events to the owning worker and rearm
-monitoring for the repaired head. In a merge-queue repository, publish each
-accepted task right away and let the queue integrate concurrent PRs under
-[merge-queue repositories](../../../docs/task-lifecycle.md#merge-queue-repositories).
-If an explicit instruction requires a handoff,
-retain its named owner and exact PR/head for that continuation.
+You own publication through the selected repository's supported entrypoints and the
+[task lifecycle](../../../docs/task-lifecycle.md). Use `gewuyou-commit`, `gewuyou-push`, `gewuyou-pr-create` and
+the verified merge/release helpers where supported, and record `pr` and commits. Route CI failures to the owning
+worker and rearm monitoring for the repaired head. In a merge-queue repository, publish each accepted task right
+away under [merge-queue repositories](../../../docs/task-lifecycle.md#merge-queue-repositories). When an explicit
+instruction requires a handoff, retain its named owner and exact PR/head.
 
 ## Report
 
@@ -246,7 +198,5 @@ client resumes this session.
 
 ## Commands
 
-`python3 scripts/board.py` with: `init`, `bind`, `add <board> requirement|task|decision --json`,
-`update <board> <id> --json`, `move <board> <id> <status> [--note]`,
-`decide <board> <D> --answer`, `show <board> [--json]`, `ready <board>`, `report <board> <R>`, `list`.
-Task JSON needs `requirement`. States and allowed transitions are in `scripts/board.py`.
+Run `python3 scripts/board.py --help` for the command list. Task JSON needs `requirement`. `move <board> <task>
+running` on a pending task applies the same checks as `ready`; a refused move names the reason or next command.

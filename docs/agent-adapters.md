@@ -1,6 +1,10 @@
 # Agent client adapters
 
 > Runtime client mapping — load on demand for client tool names, wake-up transports and worker usage reporting.
+>
+> Tasks need only [Action mapping](#action-mapping) and your client's part of
+> [Completion and wake-up](#completion-and-wake-up). The other sections cover adapter
+> design, setup and Codex usage sampling.
 
 The harness keeps one vendor-neutral source of rules and skills. Each agent client
 gets a thin adapter that makes those sources discoverable and maps abstract actions

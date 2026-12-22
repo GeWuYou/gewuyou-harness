@@ -84,8 +84,9 @@ before/after screenshots when visual or UI behavior changed:
   Antigravity also writes a user-facing `walkthrough.md` artifact alongside
   `evidence/report.md`).
 
-Pure questions, read-only exploration and plan-only turns do not write a
-delivery report file. Automatic delivery report files are skipped when the
+Pure questions, read-only exploration, plan-only turns and tasks on the
+[light path](../AGENTS.md#daily-work) do not write a delivery report file; a
+light-path task reports in its reply. Automatic delivery report files are skipped when the
 current user explicitly opts out or when the selected workspace adapter
 declares `[reporting]` with `enabled = false` in `workspace.toml` (surfaced as
 `reporting.enabled: false` in `workspace context` and `workspace start`).
