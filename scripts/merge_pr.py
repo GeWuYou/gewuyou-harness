@@ -5,6 +5,7 @@ import fnmatch
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from urllib.parse import quote
 
@@ -183,6 +184,72 @@ def watch_probe(api, number, base, failure_labels=()):
             'head': (pr.get('head') or {}).get('sha'), 'url': pr.get('html_url')}
 
 
+def _parse_json_output(raw):
+    text = (raw or '').strip()
+    if not text:
+        return None
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def wait_merge_queue(api, number, base, timeout_sec=900, cli='mergerail'):
+    """Wait for a merge-queue PR via zero-polling SSE CLI, returning structured status.
+
+    Requires `hosting.merge_queue: true`. Maps CLI terminal exit codes cleanly:
+    - 0: completed (merged)
+    - 2: failed (ejected/removed, preserving queue diagnostics/failed_jobs)
+    - 124 / TimeoutExpired: timeout
+    - missing CLI or transport/auth error: fallback hint for `--watch-probe`
+    """
+    if not api.config.get('merge_queue'):
+        raise Blocked('Repository is not configured with hosting.merge_queue: true')
+    if timeout_sec <= 0:
+        raise Blocked('Timeout must be a positive number of seconds')
+    target = {'repository': api.repository, 'number': number, 'base': base}
+    binary = shutil.which(cli)
+    if not binary:
+        return {
+            'target': target, 'status': 'fallback', 'reason': 'cli_unavailable',
+            'fallback': 'watch-probe',
+            'error': f'{cli} CLI not found in PATH; fall back to --watch-probe',
+        }
+    argv = [binary, 'queues', 'wait', api.repository, str(number),
+            '--timeout', f'{int(timeout_sec)}s', '--json']
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True,
+                                timeout=max(int(timeout_sec) + 30, 60))
+    except subprocess.TimeoutExpired as error:
+        payload = _parse_json_output(error.stdout if isinstance(error.stdout, str) else '')
+        return {'target': target, 'status': 'timeout', 'reason': 'timeout',
+                'timeout_sec': int(timeout_sec), 'queue_event': payload}
+    except OSError as error:
+        return {'target': target, 'status': 'fallback', 'reason': 'cli_exec_error',
+                'fallback': 'watch-probe', 'error': str(error)}
+    payload = _parse_json_output(result.stdout)
+    if result.returncode == 0:
+        return {'target': target, 'status': 'completed', 'reason': 'merged',
+                'queue_event': payload}
+    if result.returncode == 2:
+        state = (payload or {}).get('state') or (payload or {}).get('status')
+        reason = (payload or {}).get('failure_reason') or (payload or {}).get('reason') or (
+            str(state).lower() if state else 'ejected')
+        report = {'target': target, 'status': 'failed', 'reason': reason,
+                  'queue_event': payload}
+        for key in ('diagnostics', 'failed_jobs'):
+            if payload and key in payload:
+                report[key] = payload[key]
+        return report
+    if result.returncode == 124:
+        return {'target': target, 'status': 'timeout', 'reason': 'timeout',
+                'timeout_sec': int(timeout_sec), 'queue_event': payload}
+    detail = (result.stderr or result.stdout or '').strip()
+    return {'target': target, 'status': 'fallback', 'reason': f'cli_error_{result.returncode}',
+            'fallback': 'watch-probe', 'error': detail[:500], 'queue_event': payload}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('number', type=int)
@@ -195,6 +262,12 @@ def main():
     parser.add_argument('--merged-proof', action='store_true')
     parser.add_argument('--watch-probe', action='store_true',
                         help='Read-only task_watch probe: merged, closed, retargeted, failure-labelled or conflicting')
+    parser.add_argument('--wait-merge-queue', action='store_true',
+                        help='Stream merge-queue terminal state via zero-polling SSE CLI (falls back cleanly to --watch-probe hint)')
+    parser.add_argument('--timeout', type=int, default=900,
+                        help='Timeout in seconds for --wait-merge-queue (default: 900)')
+    parser.add_argument('--queue-cli', default='mergerail',
+                        help='Merge-queue CLI executable for --wait-merge-queue (default: mergerail)')
     parser.add_argument('--failure-label', action='append', default=[],
                         help='PR label that marks failure for --watch-probe (repeatable)')
     parser.add_argument('--json-output', type=Path)
@@ -210,6 +283,12 @@ def main():
         if args.watch_probe:
             print(json.dumps(watch_probe(api, args.number, args.base, args.failure_label)))
             return 0
+        if args.wait_merge_queue:
+            report = wait_merge_queue(api, args.number, args.base, timeout_sec=args.timeout, cli=args.queue_cli)
+            if args.json_output:
+                save(args.json_output, report)
+            print(json.dumps(report, indent=2))
+            return {'completed': 0, 'failed': 2, 'timeout': 124}.get(report['status'], 1)
         report = (merged_proof(root, api, args.number, args.base) if args.merged_proof else
                   merge(root, api, args.number, args.base, args.required_context, args.execute,
                         bypass_merge_queue=args.bypass_merge_queue))

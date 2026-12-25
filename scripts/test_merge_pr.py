@@ -80,6 +80,68 @@ class WatchProbeTests(unittest.TestCase):
         self.assertEqual(self.probe(failure=(), **labelled), ('pending', 'open'))
 
 
+class WaitMergeQueueTests(unittest.TestCase):
+    def setUp(self):
+        self.api = Remote()
+        self.api.config = {**self.api.config, 'merge_queue': True}
+
+    def test_requires_merge_queue_config(self):
+        self.api.config = {**self.api.config, 'merge_queue': False}
+        with self.assertRaisesRegex(Blocked, 'merge_queue'):
+            merge_pr.wait_merge_queue(self.api, 1, 'main')
+
+    def test_missing_cli_returns_watch_probe_fallback(self):
+        with patch.object(merge_pr.shutil, 'which', return_value=None):
+            result = merge_pr.wait_merge_queue(self.api, 7, 'main', timeout_sec=300)
+        self.assertEqual(result['status'], 'fallback')
+        self.assertEqual(result['reason'], 'cli_unavailable')
+        self.assertEqual(result['fallback'], 'watch-probe')
+
+    def test_completed_failed_timeout_and_error_exit_codes(self):
+        merged_json = '{"state":"MERGED","pr_number":7,"merge_commit":"abc"}'
+        ejected_json = ('{"state":"EJECTED","failure_reason":"ci_failed",'
+                        '"diagnostics":{"summary":"unit test failed"},'
+                        '"failed_jobs":[{"name":"test"}]}')
+        cases = [
+            (0, merged_json, '', 'completed', 'merged'),
+            (2, ejected_json, '', 'failed', 'ci_failed'),
+            (124, '{"state":"PENDING"}', '', 'timeout', 'timeout'),
+            (1, '', 'unauthorized', 'fallback', 'cli_error_1'),
+        ]
+        for code, stdout, stderr, expected_status, expected_reason in cases:
+            with self.subTest(code=code), \
+                    patch.object(merge_pr.shutil, 'which', return_value='/usr/bin/mergerail'), \
+                    patch.object(merge_pr.subprocess, 'run',
+                                 return_value=subprocess.CompletedProcess([], code, stdout, stderr)) as run:
+                result = merge_pr.wait_merge_queue(self.api, 7, 'main', timeout_sec=600)
+            run.assert_called_once_with(
+                ['/usr/bin/mergerail', 'queues', 'wait', 'owner/repo', '7', '--timeout', '600s', '--json'],
+                capture_output=True, text=True, timeout=630,
+            )
+            self.assertEqual(result['status'], expected_status)
+            self.assertEqual(result['reason'], expected_reason)
+            if code == 2:
+                self.assertEqual(result['diagnostics'], {'summary': 'unit test failed'})
+                self.assertEqual(result['failed_jobs'], [{'name': 'test'}])
+            if code == 1:
+                self.assertEqual(result['fallback'], 'watch-probe')
+                self.assertIn('unauthorized', result['error'])
+
+    def test_main_wait_merge_queue_exit_codes(self):
+        import contextlib, io, json
+        for status, expected_exit in [('completed', 0), ('failed', 2), ('timeout', 124), ('fallback', 1)]:
+            stdout = io.StringIO()
+            with self.subTest(status=status), \
+                    patch.object(merge_pr, 'resolve_project', return_value=Path('/fixture')), \
+                    patch.object(merge_pr, 'configure_arguments'), \
+                    patch.object(merge_pr, 'for_repository', return_value=self.api), \
+                    patch.object(merge_pr, 'wait_merge_queue', return_value={'status': status, 'reason': status}), \
+                    patch('sys.argv', ['merge_pr.py', '7', '--base', 'main', '--wait-merge-queue', '--timeout', '120']), \
+                    contextlib.redirect_stdout(stdout):
+                self.assertEqual(merge_pr.main(), expected_exit)
+            self.assertEqual(json.loads(stdout.getvalue())['status'], status)
+
+
 class MergedProofCommandTests(unittest.TestCase):
     def output(self, lease):
         import contextlib, io, json
