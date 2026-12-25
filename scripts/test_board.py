@@ -190,6 +190,49 @@ class OwnershipTests(BoardFixture):
             boards.bind(self.board, 'codex', 't-2')
         self.assertEqual(boards.bind(self.board, 'codex', 't-2', takeover=True)['session_id'], 't-2')
 
+    def test_bind_records_optional_backend_and_surfaces_it_in_show_and_brief(self):
+        initial = boards.bind(self.board, 'antigravity', 's-ag-1')
+        self.assertNotIn('backend', initial)
+        self.assertNotIn('· 后端 ', boards.show(self.board.read()))
+        self.assertNotIn('Recorded execution backend:', boards.brief('s-ag-1', self.directory))
+
+        updated = boards.bind(self.board, 'antigravity', 's-ag-1', backend='antigravity-swarm')
+        self.assertEqual(updated['backend'], 'antigravity-swarm')
+        self.assertIn('· 后端 antigravity-swarm', boards.show(self.board.read()))
+        self.assertIn('Recorded execution backend: `antigravity-swarm`', boards.brief('s-ag-1', self.directory))
+
+        # Rebinding the same session without --backend preserves the recorded choice.
+        preserved = boards.bind(self.board, 'antigravity', 's-ag-1')
+        self.assertEqual(preserved['backend'], 'antigravity-swarm')
+
+        # Updating to explicit opt-out works without --takeover.
+        fallback = boards.bind(self.board, 'antigravity', 's-ag-1', backend='subagent')
+        self.assertEqual(fallback['backend'], 'subagent')
+
+        # Invalid backend slugs are rejected before mutating the board.
+        before = self.board.read()
+        for invalid in ('', 'Bad_Backend', 'with space', '-leading'):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(BoardError, 'backend must be'):
+                boards.bind(self.board, 'antigravity', 's-ag-1', backend=invalid)
+        self.assertEqual(self.board.read(), before)
+
+        # Takeover by a new session without --backend clears the prior backend.
+        taken = boards.bind(self.board, 'claude', 's-cl-2', takeover=True)
+        self.assertNotIn('backend', taken)
+        self.assertNotIn('· 后端 ', boards.show(self.board.read()))
+
+        # Takeover with explicit --backend records the new backend; CLI --backend works end-to-end.
+        env = {**os.environ, 'GEWUYOU_BOARDS_DIR': str(self.directory)}
+        script = str(Path(boards.__file__))
+        result = subprocess.run(
+            [sys.executable, script, 'bind', 'ui-quality', '--vendor', 'antigravity',
+             '--session', 's-ag-3', '--takeover', '--backend', 'antigravity-swarm'],
+            capture_output=True, encoding='utf-8', env=env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['backend'], 'antigravity-swarm')
+        self.assertIn('· 后端 antigravity-swarm', boards.show(self.board.read()))
+
     def test_overlapping_scope_is_reported_across_boards_for_the_same_member(self):
         self.task(scope=('src/devices/',))
         other = Board('perf', self.directory)

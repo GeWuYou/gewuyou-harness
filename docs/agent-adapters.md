@@ -49,15 +49,15 @@ command, so adapter drift is caught mechanically instead of by review.
 | Skill discovery | Reads `.agents/skills` | Generated pointers in `.claude/skills/<name>/SKILL.md` | Discovers workspace `.agents/skills` packages directly |
 | Explicit-only skill | `openai.yaml` `policy.allow_implicit_invocation: false` | `disable-model-invocation: true` | None in host discovery; enforce explicit-only policy from the skill body |
 | Invoke a skill | `$gewuyou-…` | `/gewuyou-…` | Read the canonical `<skill>/SKILL.md` before executing |
-| Start a native subagent | Native subagent tools | Agent tool (background) | `invoke_subagent` (with `define_subagent` for custom roles) |
-| Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) | Define/invoke subagents from `references/worker-brief.md` and `references/reviewer-brief.md` |
-| Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` | Ask the lead; `board.py show` / `list` |
-| Continue a subagent | Native subagent tools | SendMessage | `send_message` using the subagent `conversationId` |
+| Start a native subagent | Native subagent tools | Agent tool (background) | `invoke_subagent` (with `define_subagent` for custom roles); opt-in `swarm` backend for `gewuyou-team-lead` after user confirmation (see [Antigravity Swarm execution backend](#opt-in-swarm-execution-backend-gewuyou-team-lead)) |
+| Manager-mode worker / reviewer role | Include `references/worker-brief.md` or `reviewer-brief.md` in the prompt | Agent `gewuyou-worker` / `gewuyou-reviewer` (generated) | Default: define/invoke subagents from `references/worker-brief.md` and `references/reviewer-brief.md`; Swarm backend: `swarm(action="add", workspace="inherit")` named workers and `@verifier` with self-contained briefs |
+| Glance at manager progress | Ask the lead; `board.py show` / `list` | Same, plus the status line from `board.py statusline` | Ask the lead; `board.py show` / `list` (plus Swarm UI pane or CLI `/swarm board` / `Alt+S` when Swarm backend is active) |
+| Continue a subagent | Native subagent tools | SendMessage | `send_message` using the subagent `conversationId` (or `@<roster>` mention on the Swarm board when Swarm backend is active) |
 | Receive worker completion | Native completion notification or native wait | Background Agent completion notification | Reactive completion notification delivered automatically on subagent message |
 | Monitor a remote task | Background command with a wake transport to its owning session | Monitor tool when available, or a background command | Background `run_command` (`WaitMsBeforeAsync: 500`, `IsDaemon: false`) executing a bounded read-only watcher script, or `schedule` |
 | Wake the owning session on a saved event | `codex queue --thread <uuid> --message <event-reference> --resume` on a server owning that session | Monitor output event or native background-task completion | Native background-task completion when the watcher command exits (or `schedule` prompt trigger) |
 | Report own worker usage | Worker forwards runtime-delivered usage or samples itself with `scripts/agent_context.py`, as described below | Runtime delivers usage to the lead only: the worker reports `source: runtime-to-lead`; the lead records the completion notification's totals, as described under Claude Code below | None locally sampled; report observed execution scope, edited files and checkpoints |
-| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint | New `invoke_subagent` invocation with a checkpoint |
+| Fresh-context worker transfer | `spawn_agent` with `fork_turns="none"`, an unused task name and a checkpoint | New Agent invocation with a checkpoint | New `invoke_subagent` invocation with a checkpoint (or `swarm(action="add", workspace="inherit")` successor with a checkpoint after confirming predecessor stop, then `swarm(action="kill")` predecessor) |
 | Conversation identity | Thread id | `session_id` from hook or status-line input | `Conversation ID` from session user metadata |
 | Scheduled wake-up | App heartbeat automation | Client scheduling tools | `schedule` (`DurationSeconds` or `CronExpression`) |
 | Refresh harness for a new chat | Run `harness.py session start --client codex --session <native-chat-id>` | SessionStart hook calls the same helper with `session_id` | Run `harness.py session start --client antigravity --session <Conversation ID>` |
@@ -145,6 +145,131 @@ superseded or closed, or a bounded timeout expires. Exiting triggers native
 background-task completion and wakes the owning session without model calls on
 unchanged polls. Never end a turn expecting remote CI continuation unless an
 active subagent, background watcher command, or `schedule` is already armed.
+
+#### Opt-in Swarm execution backend (gewuyou-team-lead)
+
+Antigravity's `/swarm` (`swarm` tool) is an **optional execution and communication
+transport** under `gewuyou-team-lead`, not a replacement for the harness control
+plane. `scripts/board.py`, `worktree_manager.py`, member `AGENTS.md` rules, and
+the harness commit/push/PR/merge/release/end-check helpers remain the sole
+authority. Antigravity's `/teamwork` (paid-only, Phase 1 scoping interview,
+dedicated `~/teamwork_projects/{PROJECT_NAME}` directory) is not an adapter target
+for multi-repo harness worktree delivery.
+
+##### Eligibility and user confirmation gate
+
+- **Hard redline**: Never call `swarm` (`add`, `title`, `status`, `models`,
+  `model`, `kill`) before explicit user confirmation, unless the user already
+  invoked `/swarm`, explicitly requested Swarm mode, or this conversation already
+  has an active swarm.
+- **Eligibility**: Propose Swarm once only when all of the following hold:
+  1. Running on Antigravity and the `swarm` tool is available in this session.
+  2. The task has entered `gewuyou-team-lead` manager mode (never on the light path).
+  3. The planned task graph has `>= 2` independent parallel tasks, or `>= 1`
+     implementation task plus independent `@verifier` / cross-model review where
+     shared-board visibility or per-role model pinning adds real value.
+  4. No single-agent, no-delegation, read-only, plan-only or quota-conservative
+     limit applies.
+  5. `board.py` does not already record a `lead.backend` decision for this board.
+- **Confirmation contract**: Ask the user once (using `ask_question` or clear
+  plain-text options) contrasting:
+  - **Opt-in Swarm backend (`antigravity-swarm`)**: live Swarm UI (Board / Members
+    / Graph and CLI `/swarm board` / `Alt+S`), shared `@mention` board, zero-token
+    `waiting` sleep, per-role model pinning and `swarm(action="model")`
+    hot-switching; tradeoffs: Preview feature, faster quota burn (each worker is a
+    full agent), and bare workers lack auto-mounted MCP/rules (compensated via the
+    self-contained brief below).
+  - **Default native subagent fallback (`subagent`)**: `invoke_subagent` +
+    `send_message`; stable, lower quota burn, inherits parent session config,
+    rules and MCP tools.
+- **Authorization and fallback**:
+  - **Approved (or existing `/swarm` session)**: Run
+    `python3 scripts/board.py bind <board> --vendor antigravity --session <Conversation ID> --backend antigravity-swarm`.
+    Reached from `.agents/skills/gewuyou-team-lead/SKILL.md`, this adapter section
+    explicitly instructs the coordinator to use the `swarm` tool (`title`, `add`,
+    `status`, `model`, `kill`) under the six invariants below.
+  - **Declined or unavailable**: Run
+    `python3 scripts/board.py bind <board> --vendor antigravity --session <Conversation ID> --backend subagent`
+    and continue seamlessly with `invoke_subagent` + `send_message` without
+    calling `swarm`.
+
+##### Six hard adapter invariants
+
+1. **Workspace isolation (`workspace: "inherit"` only)**: Always pass
+   `workspace: "inherit"` in `swarm(action="add")`. Never pass
+   `workspace: "share"` or `workspace: "branch"`: they clone or share the
+   Antigravity conversation's own workspace (typically `gewuyou-harness`) outside
+   `worktree_manager.py` leases and `PREVIEW_TASK_ID` teardown, and
+   `swarm(action="kill")` deletes them permanently. Acquire numbered member or
+   `--harness` slots through `worktree_manager.py` as usual and supply each
+   worker's absolute `checkout`, `branch`, `lease` and `local_space` paths in its
+   brief.
+2. **Dual-board authority**: `board.py` (`.local/boards/<id>/board.json`) is the
+   sole durable source of truth (requirements, acceptance, `owned_scope` /
+   `scope_conflicts`, `depends_on`, `max_parallel`, `correction_budget`, leases,
+   PRs and before/after reports). The Swarm message board is the live runtime
+   communication and UI bus only. Only `@coordinator` writes `board.py`, syncing
+   every material transition (`running`, `review`, `correcting`, `blocked`,
+   `accepted`, `publishing`, `done`). Store task `worker` metadata as
+   `{"agent_id": "swarm:<roster>", "backend": "antigravity-swarm", "roster": "<roster>", "model": "<model>"}`.
+3. **Self-contained bare-worker brief**: Antigravity does not mount MCP servers,
+   workspace rules or `SessionStart` hooks into Swarm workers. Every
+   `swarm(action="add")` brief must supply all authoritative paths and fallbacks
+   inline using the template below.
+4. **No worker sub-delegation**: Briefs must explicitly forbid workers and
+   verifiers from calling `swarm(action="add"|"kill"|"model")` so
+   `policy.max_parallel`, exclusive `owned_scope` and worktree lease ownership
+   stay strictly under `@coordinator`.
+5. **Coordinator-gated `@verifier` and `correction_budget`**: `@verifier`
+   (read-only, `workspace: "inherit"`, optionally pinned to an independent model)
+   reviews against `owned_scope` and acceptance `how`, then posts its fixed-format
+   verdict mentioning `@coordinator` (never initiating uncounted worker-to-verifier
+   fix loops). `@coordinator` advances `board.py move <board> <task> correcting`
+   (enforcing `policy.correction_budget = 2`) before waking the same `@worker`
+   (correction #1), spawning a fresh `@worker-r2` via
+   [worker handoff](../.agents/skills/gewuyou-team-lead/references/worker-handoff.md)
+   (correction #2), or moving the task to `blocked` with a user decision.
+6. **Lifecycle, quota hot-switch, `@monitor` and remote CI**:
+   - Leave finished, clean-checkout workers `waiting` (0 tokens) while their PR/CI
+     is still active so CI failures can wake the same worker via `@<roster>`. Call
+     `swarm(action="kill")` only after `release` (or after verifying predecessor
+     stop and checkpoint handoff during replacement).
+   - If a worker pauses on quota exhaustion, switch its model in place with
+     `swarm(action="model")` to a user-approved alternative retaining context, or
+     follow `worker-handoff.md` to fall back to `invoke_subagent` without losing
+     checkout progress.
+   - Follow Antigravity's `swarm_pane` skill only after Swarm is active so the
+     Swarm UI stays synchronized. If `@monitor` (`swarm_monitor`) is used during
+     active parallel implementation, `kill` it before `@coordinator` yields to
+     remote-CI waiting (`merge_pr.py --wait-merge-queue` / `task_watch.py`) so it
+     does not fire falsely on remote waits.
+
+##### Self-contained Swarm brief templates
+
+Use this template for `swarm(action="add", workspace="inherit", name="<roster>", brief=...)`
+for implementation workers (and adapt `role` / `brief` to `gewuyou-reviewer` and
+`reviewer-brief.md` for read-only `@verifier` agents):
+
+```text
+role: gewuyou-worker | gewuyou-reviewer
+brief: <abs path to worker-brief.md or reviewer-brief.md> (MUST read first)
+repo_rules: <abs path to member AGENTS.md and relevant nested rules> (MUST read before editing)
+harness_root: <abs path>  harness_python: <python3 or HARNESS_PYTHON>  workspace: <product|harness>
+checkout: <abs task worktree path>  branch: <branch>  lease: <lease_id>  preview_task_id: <lease_id>
+local_space: evidence=<abs evidence dir>  scratch=<abs scratch dir>
+startup: <session receipt path>; baseline <task base SHA>; product receipt <path|none>
+task: <board/task id>  objective: <one outcome>
+owned_scope: <paths>  forbidden_scope: <paths>
+acceptance: <items>  validation: <commands>  contracts: <values>
+swarm_guardrails:
+  - Do NOT call swarm(add|kill|model); do not spawn sub-helpers.
+  - Do NOT edit board.json, push branches, open PRs, merge or release worktrees.
+  - MCP servers, workspace rules and SessionStart hooks are not auto-mounted here;
+    use parallel read_file and shell commands with explicit absolute paths (or
+    `agy-fast-mcp --cli` if available on PATH).
+  - On completion, blocker, scope need or handoff, post the fixed 15-line worker
+    (or reviewer) report on the board mentioning @coordinator only.
+```
 
 ## Worker context observations
 
