@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -329,6 +332,237 @@ class ProcessArtAssetTests(unittest.TestCase):
             self.assertFalse(bad_res["passed"])
             self.assertTrue(any("head_bob_range_px" in f for f in bad_res["failures"]), msg=str(bad_res))
             self.assertTrue(any("leg_lum_sign_flips" in f for f in bad_res["failures"]), msg=str(bad_res))
+
+    def test_double_background_matte_recovers_exact_semi_transparent_alpha_and_rgb(self) -> None:
+        w, h = 40, 40
+        black = Image.new("RGB", (w, h), (0, 0, 0))
+        white = Image.new("RGB", (w, h), (255, 255, 255))
+        b_px, w_px = black.load(), white.load()
+
+        # Opaque body (200, 120, 40) inside [8..18, 8..18]
+        for y in range(8, 19):
+            for x in range(8, 19):
+                b_px[x, y] = (200, 120, 40)
+                w_px[x, y] = (200, 120, 40)
+
+        # 50% translucent cyan glow (0, 220, 240) at alpha=128 inside [20..30, 8..18]
+        a = 128.0 / 255.0
+        fg = (0, 220, 240)
+        over_b = tuple(int(round(c * a)) for c in fg)
+        over_w = tuple(int(round(c * a + 255.0 * (1.0 - a))) for c in fg)
+        for y in range(8, 19):
+            for x in range(20, 31):
+                b_px[x, y] = over_b
+                w_px[x, y] = over_w
+
+        matted = paa.double_background_matte(black, white, tolerance=50.0, edge_contrast=50.0, bleed_px=0)
+        self.assertEqual(matted.getpixel((2, 2))[3], 0)
+        self.assertEqual(matted.getpixel((12, 12)), (200, 120, 40, 255))
+        r, g, b, alpha = matted.getpixel((25, 12))
+        self.assertAlmostEqual(alpha, 128, delta=2)
+        self.assertAlmostEqual(r, 0, delta=3)
+        self.assertAlmostEqual(g, 220, delta=3)
+        self.assertAlmostEqual(b, 240, delta=3)
+
+        eroded = paa.double_background_matte(
+            black, white, tolerance=50.0, edge_contrast=50.0, frontier_erode_passes=2, bleed_px=2
+        )
+        # Outermost border pixel of opaque square should have reduced alpha while center stays opaque
+        self.assertLess(eroded.getpixel((8, 12))[3], 255)
+        self.assertEqual(eroded.getpixel((13, 13))[3], 255)
+
+    def test_mirror_row_appends_and_preserves_asymmetric_anchor_pivot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cw, ch = 60, 40
+            # Anchor intentionally off-center at x=24 (ratio 0.4)
+            meta = {
+                "cols": 3,
+                "rows": 2,
+                "cell_width": cw,
+                "cell_height": ch,
+                "row_frames": [2, 3],
+                "anchor_x_ratio": 0.4,
+                "bottom_pad_ratio": 0.1,
+                "anchor_mode": "foot",
+                "animations": {"idle": 0, "walk_right": 1},
+            }
+            sheet = Image.new("RGBA", (cw * 3, ch * 2), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(sheet)
+            for c in range(2):
+                draw.rectangle([c * cw + 20, 10, c * cw + 28, 34], fill=(90, 100, 110, 255))
+            for c in range(3):
+                # Row 1: torso centered at x=24, weapon sticking to right (+X) at x=34..40
+                draw.rectangle([c * cw + 22, ch + 10, c * cw + 26, ch + 34], fill=(120, 140, 160, 255))
+                draw.rectangle([c * cw + 34, ch + 16, c * cw + 40, ch + 20], fill=(240, 60, 60, 255))
+
+            in_png = root / "in.png"
+            in_meta = root / "in.sheet.json"
+            sheet.save(in_png)
+            in_meta.write_text(json.dumps(meta), encoding="utf-8")
+
+            out_png = root / "out.png"
+            out_meta = root / "out.sheet.json"
+            mirrored, out_m = paa.mirror_spritesheet_row(
+                in_png, in_meta, out_png, out_meta, source_row=1, target_name="walk_left", bleed_px=0
+            )
+            self.assertEqual(out_m["rows"], 3)
+            self.assertEqual(out_m["row_frames"], [2, 3, 3])
+            self.assertEqual(out_m["animations"]["walk_left"], 2)
+            # Torso pivot at x=24 remains centered on x=24; red weapon moved to left side around x=8..14
+            cell = mirrored.crop((0, 2 * ch, cw, 3 * ch))
+            self.assertEqual(cell.getpixel((24, 20))[3], 255)
+            self.assertGreater(cell.getpixel((11, 18))[0], 200)
+            self.assertEqual(cell.getpixel((37, 18))[3], 0)
+
+    def test_pack_frames_from_directory_with_chroma_key(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fdir = root / "frames"
+            fdir.mkdir()
+            paths: list[Path] = []
+            for i in range(5):
+                im = Image.new("RGB", (64, 64), (0, 255, 0))
+                d = ImageDraw.Draw(im)
+                d.rectangle([20 + i, 12, 42 + i, 54], fill=(40, 60, 90))
+                p = fdir / f"frame_{i:04d}.png"
+                im.save(p)
+                paths.append(p)
+
+            out_png = root / "packed.png"
+            out_meta = root / "packed.sheet.json"
+            sheet, meta = paa.pack_frame_files(
+                [paths[0], paths[2], paths[4]],
+                out_png,
+                out_meta,
+                target_standing_height=64,
+                chroma_key="green",
+                row_name="slash",
+            )
+            self.assertTrue(out_png.is_file())
+            self.assertTrue(out_meta.is_file())
+            self.assertEqual(meta["cols"], 3)
+            self.assertEqual(meta["rows"], 1)
+            self.assertEqual(meta["animations"], {"slash": 0})
+            self.assertEqual(sheet.size, (meta["cell_width"] * 3, meta["cell_height"]))
+            self.assertEqual(sheet.getpixel((0, 0))[3], 0)
+
+    def test_extract_video_frames_with_ffmpeg_synthetic_clip(self) -> None:
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if not ffmpeg_bin:
+            self.skipTest("ffmpeg not available")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clip = root / "sample.mp4"
+            subprocess.run(
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=64x64:rate=10",
+                    "-t",
+                    "0.5",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(clip),
+                ],
+                check=True,
+            )
+            out_dir = root / "extracted"
+            res = paa.extract_video_frames(clip, out_dir, fps=10.0, max_frames=8)
+            self.assertGreaterEqual(res["frame_count"], 4)
+            self.assertTrue(Path(res["contact_sheet"]).is_file())
+
+    def test_export_html_workbench_is_standalone_and_offline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sheet = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+            ImageDraw.Draw(sheet).rectangle([16, 16, 48, 56], fill=(56, 217, 232, 255))
+            sheet_p = root / "sheet.png"
+            meta_p = root / "sheet.sheet.json"
+            sheet.save(sheet_p)
+            meta_p.write_text(
+                json.dumps(
+                    {
+                        "cols": 2,
+                        "rows": 2,
+                        "cell_width": 64,
+                        "cell_height": 64,
+                        "anchor_x_ratio": 0.5,
+                        "bottom_pad_ratio": 0.08,
+                        "animations": {"idle": 0, "walk_right": 1},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            for mode in ("topdown", "sidescroller"):
+                out_html = root / f"wb_{mode}.html"
+                paa.export_html_workbench(sheet_p, meta_p, out_html, sandbox_mode=mode, fps=10.0)
+                text = out_html.read_text(encoding="utf-8")
+                self.assertIn("data:image/png;base64,", text)
+                self.assertIn(f'"sandboxMode": "{mode}"', text)
+                self.assertIn("Onion Skin", text)
+                self.assertIn("Interactive WASD Sandbox", text)
+                self.assertIsNone(re.search(r"<(?:script|link)[^>]+https?://", text, re.IGNORECASE))
+
+    def test_run_recipe_executes_chained_steps(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = Image.new("RGB", (200, 200), (0, 255, 0))
+            d = ImageDraw.Draw(raw)
+            for r in range(2):
+                for c in range(2):
+                    cx, cy = 50 + c * 100, 50 + r * 100
+                    d.rectangle([cx - 10, cy - 24, cx + 10, cy + 24], fill=(40, 55, 70))
+                    d.rectangle([cx + 8, cy - 10, cx + 16, cy - 4], fill=(0, 240, 255))
+            raw_p = root / "raw.png"
+            raw.save(raw_p)
+
+            recipe_p = root / "recipe.json"
+            recipe_p.write_text(
+                json.dumps(
+                    {
+                        "schema": 1,
+                        "steps": [
+                            {
+                                "op": "spritesheet",
+                                "target_height": 64,
+                                "cols": 2,
+                                "rows": 2,
+                                "anchor_mode": "foot",
+                                "key_color": "green",
+                                "output": "base.png",
+                            },
+                            {
+                                "op": "mirror_row",
+                                "source_row": 1,
+                                "target_name": "walk_left",
+                                "output": "final.png",
+                            },
+                            {
+                                "op": "export_workbench",
+                                "sandbox_mode": "topdown",
+                                "output": "workbench.html",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            out_dir = root / "out"
+            receipt = paa.run_recipe(recipe_p, input_path=raw_p, output_dir=out_dir)
+            self.assertEqual(len(receipt["steps"]), 3)
+            self.assertTrue((out_dir / "final.png").is_file())
+            self.assertTrue((out_dir / "final.sheet.json").is_file())
+            self.assertTrue((out_dir / "workbench.html").is_file())
+            final_meta = json.loads((out_dir / "final.sheet.json").read_text(encoding="utf-8"))
+            self.assertEqual(final_meta["rows"], 3)
+            self.assertEqual(final_meta["animations"]["walk_left"], 2)
 
 
 if __name__ == "__main__":

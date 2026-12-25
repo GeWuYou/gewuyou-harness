@@ -93,6 +93,41 @@ Use when melee weapons need clear forward reach past defensive shields or armor:
   - Run a **3×3 exploration matrix** (`3 structural compositions × 3 lighting moods`) before locking the final plate direction; pick one structural winner and one lighting winner before high-resolution production.
   - Explicitly **strip pre-painted characters, standing NPCs, baked water reflections, floating particles, and high-frequency surface speckles** from the static plate. Keep planar surfaces clean and readable in the 70/20/10 value hierarchy so real-time engine shaders, reflection passes, and dynamic lighting own all motion without fighting baked-in paint noise.
 
+## Recipe I: Action-Template Reskin, Two-Stage Anchor Handoff & Video-to-Spritesheet
+
+Use these higher-leverage production routes before brute-forcing complex multi-row sprite sheets from scratch:
+
+- **Action-Template Reskin & Two-Stage Handoff**:
+  - Stage 1: Generate or reskin canonical base poses (`idle`, `walk_down`, `walk_up`, `walk_right`) against a fixed low-resolution action skeleton template (e.g., `64×64` or `128×128` cells) and audit proportions/identity first.
+  - Stage 2: Extract verified single front/back/side anchor frames from Stage 1 and pass them as identity references for combat, directional diagonals, or death animations.
+  - **Deterministic Mirroring**: Never spend extra generation calls drawing symmetric left-facing rows — synthesize them around the exact horizontal anchor pivot using:
+    ```bash
+    python3 scripts/process_art_asset.py mirror-row \
+      --sheet assets/units/{id}.png --source-row 1 --target-name walk_left \
+      --output assets/units/{id}.png
+    ```
+- **Video-to-Spritesheet (Complex Melee, Spells & Dynamic Cloth)**:
+  - Drive a short isolated-background clip from a verified start frame (plus optional matching end frame for seamless loops), extract numbered candidate frames (`extract-video`), pick 6–8 crisp keyframes from `contact_sheet.png`, and pack them (`pack-frames --indices ...`) with optional chroma-keying and `spritefusion-pixel-snapper` quantization.
+- **Interactive Offline Sign-Off (`export-workbench`)**:
+  - Export a standalone single-file HTML inspector and WASD test sandbox (`topdown` or `sidescroller`) to verify backdrops, onion-skin foot alignment, per-frame X/Y nudges, and bad-frame exclusions before engine import:
+    ```bash
+    python3 scripts/process_art_asset.py export-workbench \
+      --sheet assets/units/{id}.png --sandbox-mode topdown --output scratch/{id}_workbench.html
+    ```
+
+## Recipe J: Black/White Double-Background Physical Matting (`double-bg-matte`)
+
+Use when a generator lacks native transparent RGBA output and translucent cloaks, hair strands, smoke, or soft glows suffer green/magenta chroma spill:
+
+- Render the exact same locked composition once on pure black (`#000000`) and once on pure white (`#FFFFFF`).
+- Recover exact per-pixel Alpha and unpremultiplied foreground RGB cleanly:
+  ```bash
+  python3 scripts/process_art_asset.py double-bg-matte \
+    --black raw/{id}_black.png --white raw/{id}_white.png \
+    --erode-passes 1 --bleed-px 2 --crop-tight --pad 4 \
+    --output assets/sprites/{id}.png
+  ```
+
 ## Common Generation Failure Modes to Reject & Regenerate
 
 1. Visible gray/black grid borders or dashed dividers inside the `#00FF00` background.
