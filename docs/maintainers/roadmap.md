@@ -59,10 +59,13 @@ Build optional, zero-daemon presentation layers over the existing local truth
 sources (`targets.toml`, `leases.json`, `board.json`, `delivery-queues/`,
 `tasks/<lease_id>/evidence/`):
 
-- Read-only TUI, static HTML snapshot, or client-native side-pane app (such as
-  an MCP App) showing pool slot occupancy, active preview instances, board
-  requirements/tasks, pending human decisions, before/after screenshot pairs,
-  and delivery queue state.
+- Read-only TUI or client-native side-pane app (such as an MCP App) showing
+  pool slot occupancy, active preview instances, board requirements/tasks,
+  pending human decisions, before/after screenshot pairs, and delivery queue
+  state.
+- No generated HTML snapshots: they duplicate `harness status --json` and the
+  board CLI, go stale between runs, and contradict the Markdown-only rule in
+  [reporting](../reporting.md#format).
 - Preserve strict separation between read-only views and explicit CLI-backed
   mutations; switching AI clients never loses task ownership or progress.
 
