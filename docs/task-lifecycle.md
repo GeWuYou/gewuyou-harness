@@ -225,16 +225,29 @@ merge queue owns base updates, batched CI and merging of its PRs.
   scope waits. Do not group independent tasks into rounds that start only after
   the previous round merges.
 - Monitor the queue with the tools the adapter names, under event-driven waiting.
-  For a command-backed watch, use the read-only PR probe below as the
-  [generic task watcher](#generic-task-watcher) `probe`. When the queue ejects a
-  PR (conflict or CI failure), route the repair to the
-  owning task: merge the current base into its branch without force, revalidate
-  and push; the queue re-enrolls it.
+  Prefer the zero-polling SSE waiter
+  `merge_pr.py <number> --base <branch> --wait-merge-queue [--timeout <seconds>]`
+  (or the queue CLI's `queues wait <repo> <pr> --json` directly) so the session
+  wakes immediately on terminal state without periodic API polling. When the
+  queue CLI is unavailable or returns a transport/auth fallback, fall back to
+  the read-only PR probe below as the [generic task watcher](#generic-task-watcher)
+  `probe`. When the queue ejects a PR (conflict or CI failure), route the repair
+  to the owning task: merge the current base into its branch without force,
+  revalidate and push; the queue re-enrolls it.
 - Before release, confirm the actual merge with
   `merge_pr.py <number> --base <branch> --merged-proof`; queue enrollment is not
   a merge. The queue merges without the harness, so nothing releases the slot
   automatically: run the `next_command` this prints for a pooled task (run it
   through the harness bridge so the lease is found).
+
+`merge_pr.py <number> --base <branch> --wait-merge-queue [--timeout <seconds>]`
+streams terminal queue state via the configured merge-queue CLI (`mergerail
+queues wait <repository> <number> --timeout <N>s --json` by default) without
+polling. It prints structured JSON and exits `0` on `completed` (`MERGED`),
+`2` on `failed` (`EJECTED`/`REMOVED`, preserving `diagnostics` and
+`failed_jobs`), `124` on `timeout`, and `1` with `status: "fallback"` and
+`fallback: "watch-probe"` when the CLI is missing or returns a transport/auth
+error.
 
 `merge_pr.py <number> --base <branch> --watch-probe [--failure-label <label>]...`
 prints one task-watcher probe result without writing. Its target is
