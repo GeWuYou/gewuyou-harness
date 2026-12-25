@@ -63,11 +63,13 @@ result, the task baseline SHA and any product startup receipt.
    pass `--workspace <product>` to every harness command and never rely on the local
    default, because several lead sessions can serve different products at once. Harness
    self-maintenance boards use `--workspace harness` and the `--harness` helpers instead.
-2. `bind <board> --vendor <client> --session <id>` with the client's native
-   conversation id from session-start context. Use `--takeover`
-   only after confirming the previous lead session is gone.
+2. `bind <board> --vendor <client> --session <id> [--backend <mode>]` with the
+   client's native conversation id from session-start context (and the chosen
+   execution backend once decided). Use `--takeover` only after confirming the
+   previous lead session is gone.
 3. After resume, `/clear` or compaction, run `show <board>` before acting and
-   reconcile running workers, worktrees and PRs against it.
+   reconcile running workers, worktrees, PRs and any recorded execution backend
+   (`lead.backend`) against it without re-asking an already decided backend choice.
 
 ## Intake
 
@@ -98,6 +100,18 @@ For every message that adds or changes requirements:
 
 ## Dispatch
 
+- **Execution backend**: Default to the client's standard native subagent mapping
+  in [agent adapters](../../../docs/agent-adapters.md#action-mapping). When that
+  adapter documents an opt-in multi-agent execution backend (such as a shared-board
+  team mode) and the planned dependency graph satisfies its eligibility criteria,
+  ask the user once before enabling it—stating its benefits, tradeoffs/cost and
+  the default fallback—unless the user already invoked or requested that mode or
+  the board already records a backend decision. Persist the choice with
+  `board.py bind <board> --vendor <client> --session <id> --backend <mode>` and
+  follow the adapter's backend instructions; if the user declines or prerequisites
+  are unmet, record the default backend and proceed with native subagents.
+  Regardless of backend, this board, harness worktrees, review ownership,
+  correction budget and delivery rules remain authoritative.
 - Lead from a stable checkout. Use the shared harness worktree lifecycle and pass
   each worker's selected checkout explicitly. Execute Git, Python and locks in
   that repository's native environment; client worktree attachments are optional.

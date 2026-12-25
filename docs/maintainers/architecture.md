@@ -110,7 +110,12 @@ Git integration, publication and lifecycle. Changes made before entering manager
 mode retain their provenance and receive independent review.
 Each board fixes one product workspace. Its lead passes that workspace explicitly
 and the session-start context follows it, so one harness serves several products
-concurrently without changing the local default.
+concurrently without changing the local default. Client adapters in
+[agent adapters](../agent-adapters.md) may also map an opt-in multi-agent
+execution backend (such as Antigravity Swarm) behind explicit user confirmation
+and automatic fallback to default native subagents; `board.py bind --backend`
+optionally records the session's choice in `lead.backend` while preserving
+schema 1 and harness control-plane authority.
 
 [`scripts/agent_context.py`](../../scripts/agent_context.py) reads a Codex worker's local
 rollout usage by native parent identity and canonical agent path. Observations

@@ -6,7 +6,7 @@ them. The board holds references (lease id, branch, PR, worker id), never copies
 worktree, queue or remote state. State lives in the shared harness `.local/boards/`.
 
     board.py init <board> --charter TEXT [--workspace W] [--member M]... [--max-parallel N]
-    board.py bind <board> --vendor V --session ID [--takeover]
+    board.py bind <board> --vendor V --session ID [--takeover] [--backend MODE]
     board.py add <board> requirement|task|decision --json OBJECT
     board.py update <board> <id> --json OBJECT
     board.py move <board> <id> <status> [--note TEXT]
@@ -114,6 +114,12 @@ def identity(value):
     return value
 
 
+def backend_name(value):
+    require(isinstance(value, str) and re.fullmatch(r'[a-z0-9][a-z0-9-]{0,31}', value or ''),
+            'backend must be lowercase letters, digits and hyphens (max 32)')
+    return value
+
+
 def is_closed(data):
     """True when a board has been explicitly closed or archived (schema 1 absent status means open)."""
     return (data or {}).get('status') in BOARD_CLOSED_STATES
@@ -174,14 +180,24 @@ def init(board, charter, workspace=None, members=(), max_parallel=3):
     return data
 
 
-def bind(board, vendor, session, takeover=False):
+def bind(board, vendor, session, takeover=False, backend=None):
     require(vendor and session, 'vendor and session are required')
-    with board.change('bind', note=f'{vendor}:{session}') as data:
+    if backend is not None:
+        backend = backend_name(backend)
+    note = f'{vendor}:{session}' + (f' backend={backend}' if backend else '')
+    with board.change('bind', note=note) as data:
         lead = data.get('lead') or {}
-        require(takeover or not lead or lead.get('session_id') == session,
+        same_session = bool(lead) and lead.get('session_id') == session
+        require(takeover or not lead or same_session,
                 f"board is bound to {lead.get('vendor')}:{lead.get('session_id')}; "
                 'rebinding needs --takeover after confirming that session no longer leads it')
-        data['lead'] = {'vendor': vendor, 'session_id': session, 'bound_at': now()}
+        effective_backend = backend if backend is not None else (
+            lead.get('backend') if same_session and lead.get('vendor') == vendor else None
+        )
+        new_lead = {'vendor': vendor, 'session_id': session, 'bound_at': now()}
+        if effective_backend:
+            new_lead['backend'] = effective_backend
+        data['lead'] = new_lead
     return data['lead']
 
 
@@ -497,7 +513,9 @@ def ready(data, directory):
 def show(data):
     c = counts(data)
     status_tag = f" [{data['status']}]" if is_closed(data) else ''
-    lines = [f"主管台账 {data['id']}{status_tag} · {data['charter']}" + (f" · 产品 {data['workspace']}" if data.get('workspace') else ''),
+    lead_backend = (data.get('lead') or {}).get('backend')
+    lines = [f"主管台账 {data['id']}{status_tag} · {data['charter']}" + (f" · 产品 {data['workspace']}" if data.get('workspace') else '')
+             + (f" · 后端 {lead_backend}" if lead_backend else ''),
              f"任务 {c['tasks']}：进行中 {c['running']} · 待审 {c['review']} · 阻塞 {c['blocked']} · 完成 {c['done']}"
              f" · 需要你决定 {c['decisions']}（rev {data['revision']}，{data['updated_at']}）"]
     open_decisions = [d for d in data['decisions'] if d['status'] == 'open']
@@ -664,8 +682,13 @@ def brief(session, directory=None):
                  'command; never rely on the default workspace.\n')
     else:
         scope = ''
+    lead_backend = (data.get('lead') or {}).get('backend')
+    backend_line = (
+        f'Recorded execution backend: `{lead_backend}` (keep using it unless the user changes it).\n'
+        if lead_backend else ''
+    )
     text = (f"Bound manager board `{data['id']}` (gewuyou-team-lead). Run `python3 scripts/board.py show {data['id']}` "
-            'before acting; the board outranks conversation memory.\n' + scope + show(data))
+            'before acting; the board outranks conversation memory.\n' + scope + backend_line + show(data))
     return text if len(text) <= 3000 else text[:3000] + f'\n...[truncated; run `python3 scripts/board.py show {data["id"]}`]'
 
 
@@ -680,6 +703,7 @@ def main(argv=None):
     p.add_argument('--max-parallel', type=int, default=3)
     p = sub.add_parser('bind'); p.add_argument('board'); p.add_argument('--vendor', required=True)
     p.add_argument('--session', required=True); p.add_argument('--takeover', action='store_true')
+    p.add_argument('--backend', help='optional client execution backend slug (e.g. antigravity-swarm, subagent)')
     p = sub.add_parser('add'); p.add_argument('board'); p.add_argument('kind', choices=sorted(FIELDS))
     p.add_argument('--json', required=True, help='JSON object; tasks need "requirement"')
     p = sub.add_parser('update'); p.add_argument('board'); p.add_argument('id'); p.add_argument('--json', required=True)
@@ -729,7 +753,7 @@ def main(argv=None):
         if args.action == 'init':
             result = init(board, args.charter, args.workspace, args.member, args.max_parallel)
         elif args.action == 'bind':
-            result = bind(board, args.vendor, args.session, args.takeover)
+            result = bind(board, args.vendor, args.session, args.takeover, backend=args.backend)
         elif args.action == 'add' and args.kind == 'task':
             require(isinstance(values, dict) and values.get('requirement'), 'task JSON needs "requirement"')
             parent = values.pop('requirement')
