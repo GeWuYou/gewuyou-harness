@@ -54,8 +54,8 @@ behavior. Use [agent adapters](docs/agent-adapters.md) only when mapping client-
     slot, then `end-check --worktree <checkout> --remote`. Run the worktree commands as
     `python3 scripts/harness.py run --workspace <workspace> --member <member> -- python3
     <harness>/.agents/skills/gewuyou-worktree-manager/scripts/worktree_manager.py <command>`.
-  - Skip the board, workers, handoff notes, queue and monitor documents, and the separate `report.md`; report
-    in the reply. Never skip the task worktree, affected checks, merge proof, release or end-check.
+  - Skip the board, workers, handoff notes, queue and monitor documents, and the separate delivery report
+    file/artifact; report in the reply. Never skip the task worktree, affected checks, merge proof, release or end-check.
   - Switch to the full flow as soon as a condition stops holding.
 - **Delivery default**: Ordinary implementation tasks default to autonomous delivery — bounded acceptance,
   commit preparation, commit, push, PR, verified merge, and task-resource release — per the user's standing
@@ -126,9 +126,10 @@ reporting regression evidence.
 - Task final reports, board reports and PR descriptions follow [reporting](docs/reporting.md): Markdown,
   conclusion first, then before, change and after, verification and open items, with paired screenshots
   side by side; repository templates and rules override it. Substantive completed tasks outside the light path
-  write a delivery report file by default (`evidence/report.md`, plus the client's native report artifact per
-  [agent adapters](docs/agent-adapters.md) when supported) unless the user opts out or the selected
-  workspace adapter declares `[reporting]` `enabled = false` (`reporting.enabled: false` in context).
+  write one default delivery report using the client's mapped sink in
+  [agent adapters](docs/agent-adapters.md) (the client's native report artifact when supported, otherwise
+  `evidence/report.md`) unless the user opts out or the selected workspace adapter declares `[reporting]`
+  `enabled = false` (`reporting.enabled: false` in context).
 - Keep deferred validation with the task, including a short handoff note when needed, and reconstruct it
   from the actual diff on resumption rather than treating it as indefinite test debt. Push/PR steps reuse
   valid evidence instead of rerunning checks just because the phase changed; full acceptance remains in
