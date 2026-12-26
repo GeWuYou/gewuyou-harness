@@ -3,7 +3,7 @@
 > Runtime reporting standard — load when writing task reports, board reports or PR descriptions.
 
 One report shape for every project: a task's final delivery report (both the
-conversation summary and the default Markdown report file below), the team
+conversation summary and the default delivery report below), the team
 lead's board report (`board.py report`) and a PR description. A worker's
 report to its lead keeps its fixed field block; the lead turns it into this shape.
 
@@ -67,31 +67,43 @@ metrics table that states the method and sample count for both sides.
 
 ## Default delivery report file
 
-Substantive completed tasks (feature implementation, bug fixes, refactors or
-deliveries) write a durable Markdown delivery report file by default
-(`reporting.enabled = true`), following the section order above and pairing
-before/after screenshots when visual or UI behavior changed:
+Separate **raw evidence storage** from the **delivery report sink**:
 
-- **Pooled worktree tasks**: write `<task_local_space>/evidence/report.md`
-  (under `.local/tasks/<lease_id>/evidence/`, retained after worktree release).
-- **Sessions without a worktree lease**: write
-  `<session_local_space>/evidence/report.md` (obtained via
-  `python3 scripts/harness.py local dir --session <session>`).
-- **Manager-mode boards**: use the board's `board.py report` output under its
-  retained board space.
-- **Client presentation**: clients with a native user-facing report artifact
-  follow [agent adapters](agent-adapters.md#action-mapping) (for example,
-  Antigravity also writes a user-facing `walkthrough.md` artifact alongside
-  `evidence/report.md`).
+- **Raw evidence directory**: task captures, original before/after screenshots,
+  benchmark JSONs, acceptance logs and `uploads.json` always stay under
+  `<task_local_space>/evidence/` (or `<session_local_space>/evidence/`),
+  retained after worktree release for worker sharing and PR evidence upload.
+- **Single-sink delivery report**: substantive completed tasks (feature
+  implementation, bug fixes, refactors or deliveries) write one default
+  delivery report (`reporting.enabled = true`), following the section order
+  above and pairing before/after screenshots when visual or UI behavior changed:
+  - **Clients with a native user-facing report artifact** (for example,
+    Antigravity): write only the client's native report artifact per
+    [agent adapters](agent-adapters.md#action-mapping) in this report shape,
+    without duplicating `evidence/report.md`. Fall back to `evidence/report.md`
+    only when no native artifact directory is available.
+  - **Clients without a native report artifact UI** (Codex, Claude Code):
+    write `<task_local_space>/evidence/report.md` (under
+    `.local/tasks/<lease_id>/evidence/`, retained after worktree release) for
+    pooled worktree tasks, or `<session_local_space>/evidence/report.md`
+    (obtained via `python3 scripts/harness.py local dir --session <session>`)
+    for sessions without a worktree lease.
+  - **Manager-mode boards**: keep running `board.py report` to maintain
+    deterministic requirement reports under the retained board space
+    (`.local/boards/<board>/reports/<R>.md`); on clients with a native report
+    artifact, present the rendered report through that native artifact without
+    authoring a separate `evidence/report.md`.
 
 Pure questions, read-only exploration, plan-only turns and tasks on the
-[light path](../AGENTS.md#daily-work) do not write a delivery report file; a
-light-path task reports in its reply. Automatic delivery report files are skipped when the
-current user explicitly opts out or when the selected workspace adapter
-declares `[reporting]` with `enabled = false` in `workspace.toml` (surfaced as
-`reporting.enabled: false` in `workspace context` and `workspace start`).
-Opting out disables automatic delivery report files without suppressing PR
-descriptions or explicit `board.py report` commands.
+[light path](../AGENTS.md#daily-work) do not write a delivery report file or
+artifact; a light-path task reports in its reply. Automatic delivery reports
+(both `evidence/report.md` and automatic client-native delivery report
+artifacts) are skipped when the current user explicitly opts out or when the
+selected workspace adapter declares `[reporting]` with `enabled = false` in
+`workspace.toml` (surfaced as `reporting.enabled: false` in `workspace context`
+and `workspace start`). Opting out disables automatic delivery reports without
+suppressing PR descriptions, explicit `board.py report` commands or explicitly
+requested reports.
 
 ## Overrides
 

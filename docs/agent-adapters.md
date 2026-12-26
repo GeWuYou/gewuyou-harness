@@ -65,7 +65,7 @@ command, so adapter drift is caught mechanically instead of by review.
 | Query context at session start/resume | Run `harness.py workspace context` | Fresh context subprocess after the chat refresh result | Run `harness.py workspace context` |
 | Browser acceptance | Built-in browser | Built-in browser pane or Chrome extension | Built-in `browser` subagent |
 | Allocate and recycle task worktrees | Harness workflow and selected member entrypoint | Same harness workflow and member entrypoint | Same harness workflow (`worktree_manager.py`) and member entrypoint |
-| Write default delivery report file | Write `<task-or-session>/evidence/report.md` and link it in the final reply (skip when `reporting.enabled` is `false` or user opts out) | Write `<task-or-session>/evidence/report.md` and link it in the final reply (skip when `reporting.enabled` is `false` or user opts out) | Write `<task-or-session>/evidence/report.md` and present a user-facing `walkthrough.md` artifact (embed paired screenshots when visual behavior changed; skip when `reporting.enabled` is `false` or user opts out) |
+| Write default delivery report file | Write `<task-or-session>/evidence/report.md` and link it in the final reply (skip when `reporting.enabled` is `false` or user opts out) | Write `<task-or-session>/evidence/report.md` and link it in the final reply (skip when `reporting.enabled` is `false` or user opts out) | Single-sink native artifact in `<Artifact Directory>` following `docs/reporting.md` (`walkthrough.md` for the task; `walkthrough-<topic>.md` for a subsequent independent task in the same chat) without duplicating `evidence/report.md`; copy embedded paired screenshots from `evidence/` into `<Artifact Directory>`; fall back to `evidence/report.md` only if no artifact directory is available (skip on light path, user opt-out, or `reporting.enabled = false`) |
 | Behavior trace for `evaluate_workflows.py grade` | `codex exec --json` | `claude -p --output-format stream-json --verbose` | None (trace grading currently supports Codex and Claude Code CLIs) |
 
 Task isolation follows the selected member's supported worktree entrypoint under
@@ -145,6 +145,49 @@ superseded or closed, or a bounded timeout expires. Exiting triggers native
 background-task completion and wakes the owning session without model calls on
 unchanged polls. Never end a turn expecting remote CI continuation unless an
 active subagent, background watcher command, or `schedule` is already armed.
+
+#### Native delivery report artifact
+
+Antigravity presents user-facing Markdown artifacts natively in its Artifacts
+side panel, mobile viewer and CLI. To avoid double-writing and report drift:
+
+1. **Single-sink & content standard**: For substantive completed tasks outside
+   the light path when `reporting.enabled` is `true` and the user has not opted
+   out, write only a user-facing native artifact (`UserFacing: true`,
+   `RequestFeedback: false`) following [reporting](reporting.md) (`结论`, `之前`,
+   `改动`, `之后`, `验证`, `遗留`, strict status-word separation, same-probe
+   baseline comparisons and paired screenshot tables). Do **not** also write
+   `<task-or-session>/evidence/report.md`.
+2. **Naming & same-conversation multi-task safety**: Write
+   `<Artifact Directory>/walkthrough.md` for the task and update it in place on
+   follow-ups or revisions to that same task. When the same conversation
+   delivers another independent task, write
+   `<Artifact Directory>/walkthrough-<topic>.md` (short kebab-case topic) so
+   earlier task reports are not silently overwritten.
+3. **Raw evidence separation & image embedding**: Keep raw captures, original
+   before/after PNGs, benchmark JSONs, logs and `uploads.json` in
+   `<task-or-session>/evidence/` (preserving worktree-release retention, worker
+   sharing and `scripts/evidence.py` PR uploads). Copy only the final paired
+   images embedded in the report into `<Artifact Directory>/` and embed them
+   using their absolute path inside `<Artifact Directory>`, as required by
+   Antigravity's artifact viewer.
+4. **Chat reply deduplication**: After writing or updating the report artifact,
+   do not repeat the full report in the chat reply; provide a one-line
+   conclusion/status, link the artifact, and highlight only open questions,
+   risks or decisions requiring user input.
+5. **Manager-mode boards (`board.py report`)**: Keep running
+   `board.py report <board> <R>` so `.local/boards/<board>/reports/<R>.md` and
+   `board.json` remain deterministic and cross-client resumable; present the
+   rendered report to the user via a native artifact (`walkthrough.md` or
+   `walkthrough-<R>.md` for multi-requirement boards, copying paired comparison
+   images to `<Artifact Directory>/` with absolute paths) without creating a
+   third `evidence/report.md`.
+6. **Skip conditions & fallback**: Light-path tasks, pure
+   questions/read-only/plan-only turns, explicit user opt-out and adapter
+   `[reporting] enabled = false` skip automatic delivery report artifacts
+   (explicit user report requests or `/plan` workflows still apply). Fall back
+   to `<task-or-session>/evidence/report.md` only when no `<Artifact Directory>`
+   is available in the runtime.
 
 #### Opt-in Swarm execution backend (gewuyou-team-lead)
 

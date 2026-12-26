@@ -200,6 +200,10 @@ When every task of a requirement is done and `after` is recorded, move it to
 [reporting](../../../docs/reporting.md): conclusion, before, change, after (with
 screenshot pairs side by side), verification and open items. Keep implemented,
 merged, deployed and accepted separate; never claim an unmeasured improvement.
+Present the report through the client's mapped delivery-report channel in
+[agent adapters](../../../docs/agent-adapters.md#action-mapping) (for example,
+on Antigravity surface it via a native report artifact without creating a
+separate `evidence/report.md`).
 Then move it to `reported`.
 
 ## Stop
