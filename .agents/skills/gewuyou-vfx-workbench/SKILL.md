@@ -21,7 +21,7 @@ When adding or revising procedural 2D units, structures, or VFX layers:
    - Render each specimen centered on a neutral dark reference canvas (e.g., `#12161E`) at a fixed specimen size (e.g., `192×192`), reusing the exact production renderer calls rather than mock drawings.
    - Export individual specimen PNGs, category contact sheets, and a machine-readable `preview_manifest.json` (`schemaVersion`, `backgroundRgb`, `specimens[]`).
 2. **Expose a deterministic CLI wrapper** (e.g., `scripts/dev.py render-preview --all [--filter <key>] [--audit] --out artifacts/vector-preview`) that runs under isolated Xvfb (`xvfb-run -a`).
-3. **Run quantitative craft audit** (`audit_vector_craft.py`; thresholds in [craft checks](references/craft-checks.md)):
+3. **Run quantitative craft audit (`VFX001–VFX005`, via GForge)** (`gforge vfx audit <preview_manifest.json|specimen.png>` or `gforge vfx audit --workspace <slug> <id>`, MCP `gf_mediaqa_*`, and Studio `Media & VFX QA` at `/w/<slug>/media-qa`; thresholds in [craft checks](references/craft-checks.md)):
    - Non-empty silhouette coverage within target bounds (catches invisible or solid-fill regressions).
    - Edge clipping margin (`>= 4 px` around non-background pixels unless intentionally full-bleed).
    - Foreground-to-background luminance contrast floor.

@@ -1,6 +1,6 @@
 ---
 name: gewuyou-audio-asset-pipeline
-description: Design, synthesize, layer (CC0 field recordings + procedural DSP/Modal), acoustically audit, audition via single-file HTML, and export multi-variant game SFX/ambient packs with engine manifests and provenance ledgers.
+description: Design, synthesize, layer (CC0 field recordings + procedural DSP/Modal), acoustically audit, audition in GForge Studio Audio Lab, and export multi-variant game SFX/ambient packs with engine manifests and provenance ledgers.
 ---
 
 # Hybrid Procedural & Layered Audio Pipeline
@@ -11,7 +11,7 @@ Produce cohesive, reproducible game sound effects and ambient loops by combining
 
 - Read the target repository's audio architecture, bus layout, existing provenance ledger (`SOURCE.md`, `LICENSE.txt`), and cue inventory before designing or regenerating sounds.
 - Respect read-only, preview-only, and `--limit no-commit` constraints; never commit, push, or overwrite verified CC0/recorded assets without explicit authorization.
-- Keep authoring tools, raw CC0 source archives, and audition HTML pages outside packaged game bundles (e.g., `art/audio_synth/` for recipes/scripts and ignored `.local/` for HTML audition previews).
+- Keep authoring recipes and raw CC0 source archives outside packaged game bundles (e.g., `art/audio_synth/` or workspace `.gforge/audio/` for recipes and ignored `.local/` for scratch renders).
 
 ## 2. Acoustic Palette & Layered Recipe Design
 
@@ -26,35 +26,32 @@ Design cues as editable JSON recipes (see [recipe schema](references/recipe-sche
 3. **Prevent repetition fatigue**: Author `3` seeded variants (`{id}.wav`, `{id}_2.wav`, `{id}_3.wav`) for high-frequency combat, footstep, impact, and weapon cues; keep rare milestone/UI cues at `1–2` variants.
 4. **Sync with visual beats**: When an effect exposes hit/action beat timings (e.g., `act.hits`), align the cue's loudest peak within `<= 25 ms` of the visual contact beat.
 
-## 3. Render, Audit & Audition Loop
+## 3. Render, Audit & Audition Loop (via GForge)
 
-Run `scripts/audio_pipeline.py` (Python 3.10+ stdlib; optional `ffmpeg` on `PATH` for `.ogg`/`.mp3` decoding):
+Delegate rendering, acoustic QA gating, and interactive auditioning to **GForge** (`gforge >= 0.4.0`; pure-Go synthesis & WAV/ZIP loader with optional `ffmpeg` on `PATH` for `.ogg`/`.mp3` decoding, plus MCP tools `gf_audio_*` and Studio `Audio Lab` at `/w/<slug>/audio`):
 
 1. **Render + Export Manifest**:
    ```bash
-   python3 scripts/audio_pipeline.py render <recipes.json> \
+   gforge audio render <recipes.json> \
      --out <sfx-output-dir> \
      [--sources-dir <cc0-source-dir>] \
      --manifest <audio_manifest.json> \
      --res-prefix <res://assets/audio/sfx> \
-     [--sha256 <outputs.sha256>]
+     [--sha256 <outputs.sha256>] \
+     [--json]
    ```
-   Normalizes every cue to its category RMS target under a `-1.0 dBFS` peak ceiling and writes an engine-ready `audio_manifest.json` (variants, voice group, cooldown, concurrency cap, jitter, bus).
+   For workspace-managed packs, use `gforge audio sample` / `gforge audio save` / `gforge audio export --workspace <slug> <id> [--deliver]` (or MCP `gf_audio_save` / `gf_audio_export`). Every cue is normalized to its category RMS target under a `-1.0 dBFS` peak ceiling with an engine-ready `audio_manifest.json` (variants, voice group, cooldown, concurrency cap, jitter, bus).
 2. **Automated Acoustic QA Gate (Mandatory)**:
    ```bash
-   python3 scripts/audio_pipeline.py audit <sfx-output-dir> \
-     --manifest <audio_manifest.json> \
-     [--vfx-beats <beats.json>]
+   gforge audio audit <sfx-output-dir-or-pack-id> \
+     [--workspace <slug>] \
+     [--manifest <audio_manifest.json>] \
+     [--vfx-beats <beats.json>] \
+     [--json]
    ```
    Verifies finite non-empty waveforms, DC offset `< 0.01`, click-free start/end edges, peak `<= -1.0 dBFS`, category RMS band compliance, seamless loop boundary continuity, and optional beat-to-peak sync (`<= 25 ms`). Fix any failure in the recipe and re-render; never silence failures.
-3. **Human Ear Audition**:
-   ```bash
-   python3 scripts/audio_pipeline.py audition <sfx-output-dir> \
-     --manifest <audio_manifest.json> \
-     --out .local/audition.html \
-     [--bgm <bgm-file>]
-   ```
-   Generates a self-contained single-file HTML5 Web Audio audition page (individual play, random no-repeat variant shuffle, 120 ms rapid-fire stress test, loop-seam jump, BGM overlay volume, Keep/Revise/Drop tags, and structured feedback JSON export).
+3. **Human Ear Audition (GForge Studio `Audio Lab`)**:
+   Open the pack's `studioUrl` (`/w/<slug>/audio/<id>`) returned by `gforge audio show|save|export` or MCP `gf_audio_*` to audition live in the browser (Canvas2D waveform, Play Shuffle without repeats, 120 ms Rapid ×4 stress test, Loop Seam jump, and structured Keep/Revise/Drop feedback saved directly to the workspace Review Inbox).
 
 ## 4. Engine Integration & Provenance
 

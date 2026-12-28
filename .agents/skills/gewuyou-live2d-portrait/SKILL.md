@@ -64,12 +64,13 @@ Every portrait must pass all three rounds in order before engine integration or 
    - Confirm native 32-bit RGBA alpha (zero S1 opaque black-core artifacts, zero matte halos, preserved translucent alpha on veils).
    - Audit S1–S3 and S5 structural integrity: intact anatomy behind removed occluders, no S4 cut-along-occluder rims/holes, no static orphan drop shadows, and sufficient `fillUnder` coverage.
    - Visually inspect every layer and the full stack over **both** a checkerboard background and a pure-white background.
-2. **Round 2 — Dynamic Mesh & Motion Audit**:
-   - Run the stdlib auditor:
+2. **Round 2 — Dynamic Mesh & Motion Audit (via GForge)**:
+   - Run the pure-Go rig auditor in **GForge** (`gforge >= 0.4.0`, or MCP `gf_portrait_audit` / `gf_portrait_save`):
      ```bash
-     python3 scripts/audit_portrait_rig.py <portrait_rig.json>
+     gforge portrait audit <portrait_rig.json-or-rig-id> \
+       [--workspace <slug>] [--phases 12] [--grid 12] [--json]
      ```
-     (Supports `--phases 12`, `--grid 12`, and `--json` for CI or pipeline consumption.)
+     Inspect animated layer meshes, underlap clearance rings, eye blink ellipses, and protected shoulder points live in GForge Studio `Portrait Rig Lab` (`/w/<slug>/portraits/<id>`).
    - **Hard Gates (exit `1` on any failure)**:
      - **Gate A (Mesh Fold & Stretch)**: Zero flipped triangles (`signed_area > 0`) across all 12 phases, all mesh edge stretch ratios within `[0.65, 1.35]`, and `spline_flow` satisfies `amplitude * 2*pi * waveFreq < 0.30`.
      - **Gate B (Seamless Loop)**: Every `periodMult` is a positive integer (`>= 1`) and `eval(phase=0.0)` matches `eval(phase=1.0)` within `1e-5`.
