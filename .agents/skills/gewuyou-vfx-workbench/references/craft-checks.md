@@ -1,6 +1,6 @@
 # 2D Craft Audit Thresholds & `gl_compatibility` Checklist
 
-Reference metrics for automated preview audits (`audit_vector_craft.py`) and 2D shader reviews.
+Reference metrics for automated preview audits (`gforge vfx audit`, gates `VFX001–VFX005`) and 2D shader reviews.
 
 ## 1. Specimen PNG Quantitative Gates
 

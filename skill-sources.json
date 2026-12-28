@@ -743,6 +743,7 @@
           "sources": [
             ".agents/skills/jeff-live2d-skill/SKILL.md",
             ".agents/skills/jeff-live2d-skill/references/banana_prompts.md",
+            ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md",
             ".agents/skills/jeff-live2d-skill/references/review_rounds.md"
           ]
         },
@@ -757,13 +758,6 @@
           "sources": [
             ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md",
             ".agents/skills/jeff-live2d-skill/references/pitfalls_and_qa_checklist.md"
-          ]
-        },
-        {
-          "local": ".agents/skills/gewuyou-live2d-portrait/scripts/audit_portrait_rig.py",
-          "sources": [
-            ".agents/skills/jeff-live2d-skill/references/physics_motion_guide.md",
-            ".agents/skills/jeff-live2d-skill/references/review_rounds.md"
           ]
         },
         {
