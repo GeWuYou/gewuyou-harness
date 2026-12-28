@@ -56,14 +56,12 @@ Use when upgrading or fixing bipedal locomotion without regenerating verified `I
 - **Mandatory Near-vs-Far Leg Value Separation**: Paint the **near (camera-side) leg** in brighter armor steel with crisp knee/shin rim highlights, and paint the **far (background-side) leg** in **~40% darker shadow slate** tucked behind the torso. Never swap near/far luminance frame-by-frame:
   - **First half-cycle (Frames 1–4)**: Near (bright) leg leads forward at Contact -> weight down -> Passing vertical -> pushes off behind.
   - **Second half-cycle (Frames 5–8)**: Far (dark) leg leads forward at Contact while near (bright) leg trails behind -> weight down -> Passing -> near (bright) leg swings cleanly forward in front into Frame 1.
-- Splicing, hard gait gate & scrolling-ground preview:
+- Splicing & hard gait gate (inspect live scrolling-ground playback in GForge Studio `Sprite Sandbox`):
   ```bash
-  python3 scripts/process_art_asset.py splice-row \
+  gforge sprite splice-row \
     --base-sheet assets/units/{id}.png --strip walk_strip_raw.png \
-    --output assets/units/{id}.png --row-index 1 --strip-cols 8 --strip-rows 1 \
-    --gif-out scratch/{id}_preview.gif --audit-walk-gait
-  python3 scripts/process_art_asset.py preview-walk-scroll \
-    --sheet assets/units/{id}.png --output scratch/{id}_scroll.gif --fps 9 --render-height 64
+    --output assets/units/{id}.png --row-index 1 --strip-cols 8 --strip-rows 1 --json
+  gforge sprite audit-walk assets/units/{id}.png --row-index 1 --json
   ```
 
 ## Recipe G: Seamless Tileable Terrain Material & Regional Map Plates
@@ -88,7 +86,7 @@ Use when melee weapons need clear forward reach past defensive shields or armor:
 - **Native Transparent PNG Mode (Mode B — Preferred on Nano Banana 3 / transparent-capable backends)**:
   - Set `response_format: {"type": "image", "background": "transparent", "mime_type": "image/png"}` to produce native 32-bit RGBA without chroma-key spill on translucent fabrics, hair strands, glass, or soft rim glows.
   - **Strict Prompt Hygiene**: NEVER mention `checkerboard`, `green screen`, `solid background`, or `white background` anywhere in the prompt — **not even in negative phrasing** (e.g., avoid "no checkerboard", "no white background"), because mentioning those tokens triggers painted backdrop priors. Describe only the isolated subject, framing margin, lighting, and material palette.
-  - Always follow native transparent export with `alpha_bleed` (`--bleed-px 2`) and `scripts/audit_layer_integrity.py` to guarantee clean alpha borders (S1/S2/S3/S5).
+  - Always follow native transparent export with `alpha_bleed` (`--bleed-px 2`) and `gforge sprite audit-layers` to guarantee clean alpha borders (S1/S2/S3/S5).
 - **Detail-Reduced Scene Plates & Environments**:
   - Run a **3×3 exploration matrix** (`3 structural compositions × 3 lighting moods`) before locking the final plate direction; pick one structural winner and one lighting winner before high-resolution production.
   - Explicitly **strip pre-painted characters, standing NPCs, baked water reflections, floating particles, and high-frequency surface speckles** from the static plate. Keep planar surfaces clean and readable in the 70/20/10 value hierarchy so real-time engine shaders, reflection passes, and dynamic lighting own all motion without fighting baked-in paint noise.
@@ -102,17 +100,14 @@ Use these higher-leverage production routes before brute-forcing complex multi-r
   - Stage 2: Extract verified single front/back/side anchor frames from Stage 1 and pass them as identity references for combat, directional diagonals, or death animations.
   - **Deterministic Mirroring**: Never spend extra generation calls drawing symmetric left-facing rows — synthesize them around the exact horizontal anchor pivot using:
     ```bash
-    python3 scripts/process_art_asset.py mirror-row \
+    gforge sprite mirror-row \
       --sheet assets/units/{id}.png --source-row 1 --target-name walk_left \
-      --output assets/units/{id}.png
+      --output assets/units/{id}.png --json
     ```
-- **Video-to-Spritesheet (Complex Melee, Spells & Dynamic Cloth)**:
-  - Drive a short isolated-background clip from a verified start frame (plus optional matching end frame for seamless loops), extract numbered candidate frames (`extract-video`), pick 6–8 crisp keyframes from `contact_sheet.png`, and pack them (`pack-frames --indices ...`) with optional chroma-keying and `spritefusion-pixel-snapper` quantization.
-- **Interactive Offline Sign-Off (`export-workbench`)**:
-  - Export a standalone single-file HTML inspector and WASD test sandbox (`topdown` or `sidescroller`) to verify backdrops, onion-skin foot alignment, per-frame X/Y nudges, and bad-frame exclusions before engine import:
+- **Interactive Studio Sign-Off (`Sprite Sandbox`)**:
+  - Import the sheet into your GForge workspace (`gforge sprite import`) and open GForge Studio `Sprite Sandbox` (`/w/<slug>/sprites/{id}`) to verify 5-backdrop contrast, onion-skin foot alignment, scrolling-ground walk test, WASD `topdown`/`sidescroller` sandbox, per-frame X/Y nudges, and bad-frame exclusions before engine import:
     ```bash
-    python3 scripts/process_art_asset.py export-workbench \
-      --sheet assets/units/{id}.png --sandbox-mode topdown --output scratch/{id}_workbench.html
+    gforge sprite import --workspace <slug> --id {id} --mode raw --path assets/units/{id}.png --create-delivery --json
     ```
 
 ## Recipe J: Black/White Double-Background Physical Matting (`double-bg-matte`)
@@ -122,10 +117,10 @@ Use when a generator lacks native transparent RGBA output and translucent cloaks
 - Render the exact same locked composition once on pure black (`#000000`) and once on pure white (`#FFFFFF`).
 - Recover exact per-pixel Alpha and unpremultiplied foreground RGB cleanly:
   ```bash
-  python3 scripts/process_art_asset.py double-bg-matte \
+  gforge sprite double-bg-matte \
     --black raw/{id}_black.png --white raw/{id}_white.png \
     --erode-passes 1 --bleed-px 2 --crop-tight --pad 4 \
-    --output assets/sprites/{id}.png
+    --output assets/sprites/{id}.png --json
   ```
 
 ## Common Generation Failure Modes to Reject & Regenerate
