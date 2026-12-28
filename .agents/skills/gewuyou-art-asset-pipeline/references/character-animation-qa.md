@@ -2,7 +2,7 @@
 
 Use this product-neutral scoring rubric (conceptual reference informed by MIT-licensed `h3-character-studio` character animation QA principles) to evaluate every animated character loop before engine integration.
 
-> **Core Rule**: **Technical metric pass != visual sign-off.** Automated scripts (`audit-walk`, `audit_layer_integrity.py`) catch mechanical drift and alpha defects, but final sign-off ALWAYS requires inspecting the live animated loop (GIF / scrolling-ground preview) at actual in-game target resolution.
+> **Core Rule**: **Technical metric pass != visual sign-off.** Automated audits (`gforge sprite audit-walk`, `gforge sprite audit-layers`) catch mechanical drift and alpha defects, but final sign-off ALWAYS requires inspecting the live animated loop (in GForge Studio `Sprite Sandbox` scrolling-ground / WASD preview) at actual in-game target resolution.
 
 ## 1. Hard-Fail Vetoes (Immediate Reject Regardless of Score)
 
@@ -26,7 +26,7 @@ Any single veto below triggers an automatic **REJECT** (`0` tolerance; regenerat
 | 3 | **Torso Stability** | **15** | Pelvis/chest horizontal center of mass stays anchored (`torso_jitter_px <= 3.0`), vertical head bob stays natural and bounded (`head_bob_range_px <= 10.0` at normalized height), with zero erratic vertical snapping. |
 | 4 | **Character Consistency** | **15** | Proportions, head-to-body ratio, costume trim, palette values, near-vs-far limb value separation, and held weapon/prop geometry stay invariant across all frames. |
 | 5 | **Loop Seam** | **10** | Transition from last frame back to Frame 1 has matching stride velocity, limb momentum, cloth/hair phase, and zero hitch, freeze-frame duplicate, or pop. |
-| 6 | **Framing & Cleanliness** | **10** | Zero clipped extremities or weapons at cell edges, consistent foot baseline alignment, clean 32-bit alpha passing `scripts/audit_layer_integrity.py` (S1/S2/S3 pass, S5 bled), and zero background spill or gutter artifacts. |
+| 6 | **Framing & Cleanliness** | **10** | Zero clipped extremities or weapons at cell edges, consistent foot baseline alignment, clean 32-bit alpha passing `gforge sprite audit-layers` (S1/S2/S3 pass, S5 bled), and zero background spill or gutter artifacts. |
 | 7 | **Target-Pixel Readability** | **5** | Silhouette, facing read, limb separation, and focal accent remain unmistakable when viewed at real gameplay render heights (**64px / 128px / 256px**), with no muddy high-frequency shimmer. |
 
 ## 3. Dedicated Action-Specific Checks
@@ -39,7 +39,7 @@ Any single veto below triggers an automatic **REJECT** (`0` tolerance; regenerat
 ### Quiet Walk
 - Grounded bipedal locomotion: **at least one foot stays in contact with the ground on every frame** (never both feet airborne).
 - Clear 2-step alternating cycle (`Near-leg lead -> Passing -> Far-leg lead -> Passing`), maintaining consistent near-vs-far limb value separation (no frame-by-frame luminance strobing).
-- Smooth, modest vertical arc (lowest at Down, highest at Passing) and relaxed contralateral arm swing; passes `process_art_asset.py audit-walk` AND reads cleanly on `preview-walk-scroll`.
+- Smooth, modest vertical arc (lowest at Down, highest at Passing) and relaxed contralateral arm swing; passes `gforge sprite audit-walk` AND reads cleanly in GForge Studio `Sprite Sandbox` scrolling-ground mode.
 
 ### Run
 - Distinct forward torso lean (`~10°–20°`) sustained consistently across the entire loop.
