@@ -18,7 +18,7 @@ Reject generic dashboard templates and noisy AI-generated frames before writing 
 
 ## 2. Deterministic 4x-Supersampled 9-Slice Chrome Pipeline
 
-Bake every structural UI chrome texture deterministically via **GForge** (`gforge ui` CLI, `gf_ui_*` MCP tools, or GForge Studio `UI Chrome Lab` at `http://127.0.0.1:4173/w/<slug>/ui-chrome`) so corners, bevels, and stretch bands remain mathematically symmetric and reproducible:
+Bake every structural UI chrome texture deterministically via **GForge** (CLI-first `gforge ui` / `gforge observe --domain uichrome --json`, lean 6-tool MCP Core Facade `gf_context`/`gf_inbox`/`gf_feedback`/`gf_audit`/`gf_deliver`/`gf_schema` with optional `--profile uichrome`, or GForge Studio `UI Chrome Lab` at `http://127.0.0.1:4173/w/<slug>/ui-chrome`) so corners, bevels, and stretch bands remain mathematically symmetric and reproducible:
 
 1. **Render at 4x supersampled resolution** (`W*4 × H*4`) in exact `0..W*4-1` / `0..H*4-1` pixel coordinates, then downsample with `LANCZOS` to exact `1:1` logical pixels.
 2. **Compose layered physical surface cues** on each baked plate:
@@ -70,7 +70,8 @@ gforge ui audit path/to/ui_chrome_dir \
 
 # Workspace 4x 9-slice bake, palette-linked ramp, Godot .tres export, and Studio delivery link
 gforge ui sample --workspace <slug> --id hud-chrome --palette-id <palette-id> --biome-id <biome-id> --json
-gforge ui export hud-chrome --workspace <slug> --targets png,godot --create-delivery --json
+gforge ui export hud-chrome --workspace <slug> --targets png,godot --deliver --json
+gforge review inbox --workspace <slug> --domain uichrome --json
 ```
 
 ## 5. Interactive Visual Workbench UX

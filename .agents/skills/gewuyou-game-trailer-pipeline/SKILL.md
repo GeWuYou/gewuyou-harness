@@ -60,7 +60,7 @@ Follow [FFmpeg mixing & packaging guide](references/ffmpeg-mix-and-packaging.md)
 Never deliver uninspected video exports. Run both automated media checks and visual inspection:
 
 1. **Automated Media Audit (`TRL001–TRL005`, via GForge)**:
-   Delegate quantitative trailer validation to **GForge** (`gforge >= 0.4.0`, MCP `gf_mediaqa_*`, and Studio `Media & VFX QA` at `/w/<slug>/media-qa`):
+   Delegate quantitative trailer validation and review staging to **GForge** (CLI-first `gforge trailer` / `gforge stage` / `gforge review --json`, lean 6-tool MCP Core Facade `gf_audit`/`gf_inbox`/`gf_feedback`/`gf_deliver` with optional `--profile mediaqa`, and Studio `Media & VFX QA` at `/w/<slug>/media-qa`):
    ```bash
    gforge trailer audit \
      --manifest path/to/trailer_manifest.json \
@@ -69,10 +69,12 @@ Never deliver uninspected video exports. Run both automated media checks and vis
    ```
    (Also supports workspace IDs `gforge trailer audit --workspace <slug> <id>` and single-file inspection `--file path/to/trailer.mp4`.)
    Verifies video codec/pixel format/resolution/fps (`TRL001`), exact duration tolerance (`TRL002`), file size & chat `<= 20 MB` cap (`TRL003`), audio codec/sample rate/loudness/no-clipping (`TRL004`), and optional raw frame count & non-silent SFX WAV peaks (`TRL005`).
-2. **Generate QA Contact Sheets**:
+2. **Generate QA Contact Sheets & Stage for Studio Review**:
    ```bash
    gforge trailer contact-sheet path/to/trailer.mp4 \
      --out path/to/contact_sheet.png --cols 4 --rows 3 [--json]
+   gforge stage path/to/contact_sheet.png path/to/trailer.mp4 \
+     --domain mediaqa --title "Trailer QA" [--preview-store <uri>] --json
    ```
 3. **Visual & Copy Inspection**: Inspect every contact sheet, cover image, and end-card (delegate bulk screenshot inspection to a read-only visual QA subagent in long sessions):
    - Zero HUD/modal clipping on 9:16 portrait frames.

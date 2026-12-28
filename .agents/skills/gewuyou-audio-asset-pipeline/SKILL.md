@@ -28,7 +28,7 @@ Design cues as editable JSON recipes (see [recipe schema](references/recipe-sche
 
 ## 3. Render, Audit & Audition Loop (via GForge)
 
-Delegate rendering, acoustic QA gating, and interactive auditioning to **GForge** (`gforge >= 0.4.0`; pure-Go synthesis & WAV/ZIP loader with optional `ffmpeg` on `PATH` for `.ogg`/`.mp3` decoding, plus MCP tools `gf_audio_*` and Studio `Audio Lab` at `/w/<slug>/audio`):
+Delegate rendering, acoustic QA gating, candidate staging, and interactive auditioning to **GForge** (CLI-first `gforge audio` / `gforge observe` / `gforge stage` / `gforge review --json`, pure-Go synthesis & WAV/ZIP loader with optional `ffmpeg` on `PATH` for `.ogg`/`.mp3` decoding, lean 6-tool MCP Core Facade `gf_context`/`gf_inbox`/`gf_feedback`/`gf_audit`/`gf_deliver`/`gf_schema` with optional `--profile audio`, and Studio `Audio Lab` at `/w/<slug>/audio`):
 
 1. **Render + Export Manifest**:
    ```bash
@@ -50,8 +50,8 @@ Delegate rendering, acoustic QA gating, and interactive auditioning to **GForge*
      [--json]
    ```
    Verifies finite non-empty waveforms, DC offset `< 0.01`, click-free start/end edges, peak `<= -1.0 dBFS`, category RMS band compliance, seamless loop boundary continuity, and optional beat-to-peak sync (`<= 25 ms`). Fix any failure in the recipe and re-render; never silence failures.
-3. **Human Ear Audition (GForge Studio `Audio Lab`)**:
-   Open the pack's `studioUrl` (`/w/<slug>/audio/<id>`) returned by `gforge audio show|save|export` or MCP `gf_audio_*` to audition live in the browser (Canvas2D waveform, Play Shuffle without repeats, 120 ms Rapid ×4 stress test, Loop Seam jump, and structured Keep/Revise/Drop feedback saved directly to the workspace Review Inbox).
+3. **Human Ear Audition & Pluggable Staging (GForge Studio `Audio Lab`)**:
+   Stage candidate takes from any local worktree or scratch directory without hardcoding paths (`gforge stage ./takes/*.wav --domain audio --preview-store cas://local --json`, or custom `dir://...`/`repo://...` URI), inspect observed repository audio banks (`gforge observe --domain audio --json`), and open Studio (`/w/<slug>/audio`) for zero-modal batch table auditioning (`Space`/`S`/`L`), Canvas2D waveforms, and structured Approve/Revise/Drop feedback (`gforge review inbox --domain audio --json`, configurable `--review-store`).
 
 ## 4. Engine Integration & Provenance
 

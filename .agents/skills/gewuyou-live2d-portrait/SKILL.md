@@ -65,12 +65,12 @@ Every portrait must pass all three rounds in order before engine integration or 
    - Audit S1–S3 and S5 structural integrity: intact anatomy behind removed occluders, no S4 cut-along-occluder rims/holes, no static orphan drop shadows, and sufficient `fillUnder` coverage.
    - Visually inspect every layer and the full stack over **both** a checkerboard background and a pure-white background.
 2. **Round 2 — Dynamic Mesh & Motion Audit (via GForge)**:
-   - Run the pure-Go rig auditor in **GForge** (`gforge >= 0.4.0`, or MCP `gf_portrait_audit` / `gf_portrait_save`):
+   - Run the pure-Go rig auditor in **GForge** (CLI-first `gforge portrait` / `gforge observe --domain portrait --json`, lean 6-tool MCP Core Facade `gf_audit`/`gf_inbox`/`gf_feedback`/`gf_deliver` with optional `--profile portrait`):
      ```bash
      gforge portrait audit <portrait_rig.json-or-rig-id> \
        [--workspace <slug>] [--phases 12] [--grid 12] [--json]
      ```
-     Inspect animated layer meshes, underlap clearance rings, eye blink ellipses, and protected shoulder points live in GForge Studio `Portrait Rig Lab` (`/w/<slug>/portraits/<id>`).
+     Inspect animated layer meshes, observed cel-strip portraits, underlap clearance rings, eye blink ellipses, and protected shoulder points live in GForge Studio `Portrait Lab` (`/w/<slug>/portraits`) and read structured review notes via `gforge review inbox --domain portrait --json` (with pluggable `--review-store` / `--preview-store` URIs).
    - **Hard Gates (exit `1` on any failure)**:
      - **Gate A (Mesh Fold & Stretch)**: Zero flipped triangles (`signed_area > 0`) across all 12 phases, all mesh edge stretch ratios within `[0.65, 1.35]`, and `spline_flow` satisfies `amplitude * 2*pi * waveFreq < 0.30`.
      - **Gate B (Seamless Loop)**: Every `periodMult` is a positive integer (`>= 1`) and `eval(phase=0.0)` matches `eval(phase=1.0)` within `1e-5`.
