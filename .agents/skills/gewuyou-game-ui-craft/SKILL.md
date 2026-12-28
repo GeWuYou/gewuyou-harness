@@ -18,7 +18,7 @@ Reject generic dashboard templates and noisy AI-generated frames before writing 
 
 ## 2. Deterministic 4x-Supersampled 9-Slice Chrome Pipeline
 
-Bake every structural UI chrome texture deterministically in code (Python/Pillow or engine build script) so corners, bevels, and stretch bands remain mathematically symmetric and reproducible:
+Bake every structural UI chrome texture deterministically via **GForge** (`gforge ui` CLI, `gf_ui_*` MCP tools, or GForge Studio `UI Chrome Lab` at `http://127.0.0.1:4173/w/<slug>/ui-chrome`) so corners, bevels, and stretch bands remain mathematically symmetric and reproducible:
 
 1. **Render at 4x supersampled resolution** (`W*4 × H*4`) in exact `0..W*4-1` / `0..H*4-1` pixel coordinates, then downsample with `LANCZOS` to exact `1:1` logical pixels.
 2. **Compose layered physical surface cues** on each baked plate:
@@ -52,20 +52,25 @@ Run these five gates whenever adding or modifying 9-slice textures, theme styles
 
 | Gate | Invariant | Verification |
 | :--- | :--- | :--- |
-| **UIB001** | **4-Edge Visibility & Symmetry**: Outer 2px strips across the `25%..75%` midpoint band are visibly distinct from the surface background on all 4 edges, left/right edges are mirror-symmetric in `0..w-1` / `0..h-1` coordinates, and top/bottom edges maintain `>= 90%` opaque closure. | Run [audit_ui_chrome.py](scripts/audit_ui_chrome.py) |
-| **UIB002** | **Theme State Margin Parity**: Every interactive control (`Button`, `TabBar`, `CheckBox`, `LineEdit`, etc.) uses identical `content_margin_*` and `texture_margin_*` across `normal`, `hover`, `pressed`, and `disabled` states. | Inspect theme `.tres` / theme builder |
-| **UIB003** | **Complete Border Contrast Closure**: No pitch-black vanished top/bottom edges blending into dark backdrops and no half-pixel clipped seams along straight borders. | Run [audit_ui_chrome.py](scripts/audit_ui_chrome.py) + light/dark backdrop check |
+| **UIB001** | **4-Edge Visibility & Symmetry**: Outer 2px strips across the `25%..75%` midpoint band are visibly distinct from the surface background on all 4 edges, left/right edges are mirror-symmetric in `0..w-1` / `0..h-1` coordinates, and top/bottom edges maintain `>= 90%` opaque closure. | Run `gforge ui audit` (CLI / MCP `gf_ui_audit`) |
+| **UIB002** | **Theme State Margin Parity**: Every interactive control (`Button`, `TabBar`, `CheckBox`, `LineEdit`, etc.) uses identical `content_margin_*` and `texture_margin_*` across `normal`, `hover`, `pressed`, and `disabled` states. | Inspect theme `.tres` / `gforge ui audit` |
+| **UIB003** | **Complete Border Contrast Closure**: No pitch-black vanished top/bottom edges blending into dark backdrops and no half-pixel clipped seams along straight borders. | Run `gforge ui audit` + Studio 5-backdrop check |
 | **UIB004** | **ScrollContainer Safe-Margin Padding**: Wrap every `ScrollContainer` content child in a `MarginContainer` (or equivalent padding) with `margin_right >= 6` and `margin_left / top / bottom >= 1` so vertical scrollbars and clip rects never slice off right or top borders. | Audit all `ScrollContainer` scenes/builders |
-| **UIB005** | **Minimum Size & Overlay Preset Safety**: Every 9-slice control enforces `custom_minimum_size.x >= texture_margin_left + texture_margin_right` and `.y >= texture_margin_top + texture_margin_bottom` (with texture dimensions strictly exceeding margin sums). Programmatic fullscreen overlays and modals must call `SetAnchorsAndOffsetsPreset(...)` — **never** bare `SetAnchorsPreset(...)`, which leaves stale offsets and clips edges. | Run [audit_ui_chrome.py](scripts/audit_ui_chrome.py) `--margins L,T,R,B` + code review |
+| **UIB005** | **Minimum Size & Overlay Preset Safety**: Every 9-slice control enforces `custom_minimum_size.x >= texture_margin_left + texture_margin_right` and `.y >= texture_margin_top + texture_margin_bottom` (with texture dimensions strictly exceeding margin sums). Programmatic fullscreen overlays and modals must call `SetAnchorsAndOffsetsPreset(...)` — **never** bare `SetAnchorsPreset(...)`, which leaves stale offsets and clips edges. | Run `gforge ui audit --margins L,T,R,B` + code review |
 
-Example audit invocation:
+Example GForge audit & export invocations:
 
 ```bash
-python3 scripts/audit_ui_chrome.py path/to/ui_chrome_dir \
+# Standalone PNG or directory UIB001/UIB003/UIB005 audit
+gforge ui audit path/to/ui_chrome_dir \
   --bg-rgb 21,23,28 \
   --symmetry-tol 8 \
   --min-edge-delta 8.0 \
-  --margins 12,12,12,12
+  --margins 12,12,12,12 --json
+
+# Workspace 4x 9-slice bake, palette-linked ramp, Godot .tres export, and Studio delivery link
+gforge ui sample --workspace <slug> --id hud-chrome --palette-id <palette-id> --biome-id <biome-id> --json
+gforge ui export hud-chrome --workspace <slug> --targets png,godot --create-delivery --json
 ```
 
 ## 5. Interactive Visual Workbench UX

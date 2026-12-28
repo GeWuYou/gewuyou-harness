@@ -769,12 +769,7 @@
         {
           "local": ".agents/skills/gewuyou-art-asset-pipeline/SKILL.md",
           "sources": [
-            ".agents/skills/jeff-live2d-skill/references/banana_prompts.md"
-          ]
-        },
-        {
-          "local": ".agents/skills/gewuyou-art-asset-pipeline/scripts/audit_layer_integrity.py",
-          "sources": [
+            ".agents/skills/jeff-live2d-skill/references/banana_prompts.md",
             ".agents/skills/jeff-live2d-skill/references/review_rounds.md",
             ".agents/skills/jeff-live2d-skill/references/pitfalls_and_qa_checklist.md"
           ]
