@@ -220,3 +220,7 @@ Adopted external skill sources and weekly drift reports follow
 Original licenses and attribution are retained. Multi-agent work uses native
 collaboration for bounded requests or the explicit team-lead skill for a durable
 requirements and delivery board.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) for copyright and attribution; adopted third-party skill licenses are retained under `licenses/` and tracked in [skill-sources.json](skill-sources.json).
