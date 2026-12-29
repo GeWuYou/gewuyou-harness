@@ -12,6 +12,7 @@ run('scripts/validate_skills.py')
 run('scripts/validate_navigation.py')
 run('scripts/agent_adapters.py', 'check')
 run('scripts/check_skill_sources.py', '--offline')
+run('scripts/check_license.py', '--expected', 'Apache-2.0', '--require-notice')
 ui_skill = '.agents/skills/gewuyou-ui-ux-pro-max/scripts'
 run(f'{ui_skill}/validate_data.py')
 run('-m', 'unittest', 'discover', '-s', f'{ui_skill}/tests')

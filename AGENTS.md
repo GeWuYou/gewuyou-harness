@@ -147,6 +147,10 @@ the PR fully resolves. Follow `.agents/skills/gewuyou-pr-create/SKILL.md`.
 - Treat harness hooks and helpers as local guardrails rather than replacements for repository CI.
 - Preserve user changes and action-specific authorization: commit, push, publish, deploy, or clean a member
   repository only when that operation is authorized for the current scope.
+- Never hand-write or paraphrase `LICENSE` files from memory. Always copy verbatim canonical SPDX texts
+  (e.g. `gh api /licenses/<key> --jq .body`), pair unmodified ASF `Apache-2.0` `LICENSE` files with a root
+  `NOTICE` file (unless a repository generates `NOTICE` dynamically during release), and verify with
+  `python3 scripts/check_license.py` and the remote `/repos/{owner}/{repo}/license` API.
 
 ## Validation
 
